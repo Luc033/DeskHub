@@ -1,31 +1,85 @@
 services:
+
+  # ==========================================================
+  # POSTGRESQL
+  # ==========================================================
+
   postgres:
     image: postgres:16-alpine
     container_name: deskhub_postgres
     restart: unless-stopped
+
     environment:
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: ${DB_NAME}
+
     ports:
       - "5432:5432"
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
+
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 5s
       timeout: 5s
       retries: 10
+
     networks:
       - deskhub_net
 
+
+  # ==========================================================
+  # SERVIÇO PYTHON - ANALISADOR DE NF-e
+  # ==========================================================
+
+  nfe-analyzer:
+    container_name: deskhub_nfe_analyzer
+
+    build:
+      context: ./nfe-analyzer
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+
+    environment:
+      MAX_ZIP_SIZE_MB: 50
+      MAX_XML_FILES: 2000
+      MAX_UNCOMPRESSED_MB: 250
+
+    expose:
+      - "8000"
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+    networks:
+      - deskhub_net
+
+
+  # ==========================================================
+  # BACKEND NODE
+  # ==========================================================
+
   backend:
     container_name: deskhub_backend
+
     build:
       context: ./backend
       dockerfile: Dockerfile
+
     restart: unless-stopped
+
     environment:
       DATABASE_URL: postgresql://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}?schema=public
       PORT: 3333
@@ -36,40 +90,76 @@ services:
       GOOGLE_API_KEY: ${GOOGLE_API_KEY}
       CORS_ORIGINS: ${CORS_ORIGINS}
       LOG_LEVEL: ${LOG_LEVEL}
+
+      # Serviço Python interno
+      NFE_ANALYZER_URL: http://nfe-analyzer:8000
+      MAX_NFE_ZIP_SIZE_MB: 50
+
     ports:
       - "3333:3333"
+
     volumes:
       - ./backend:/app
       - /app/node_modules
+
     depends_on:
+
       postgres:
         condition: service_healthy
+
+      nfe-analyzer:
+        condition: service_healthy
+
     networks:
       - deskhub_net
+
+
+  # ==========================================================
+  # FRONTEND REACT / VITE
+  # ==========================================================
 
   frontend:
     container_name: deskhub_frontend
+
     build:
       context: ./frontend
       dockerfile: Dockerfile
+
     restart: unless-stopped
+
     environment:
       VITE_API_URL: ${API_URL}
       VITE_ENV: ${NODE_ENV}
+
     ports:
       - "5173:5173"
+
     volumes:
       - ./frontend:/app
       - /app/node_modules
+
     depends_on:
       - backend
+
     networks:
       - deskhub_net
 
+
+# ============================================================
+# VOLUMES
+# ============================================================
+
 volumes:
+
   postgres_data:
     driver: local
 
+
+# ============================================================
+# NETWORKS
+# ============================================================
+
 networks:
+
   deskhub_net:
     driver: bridge

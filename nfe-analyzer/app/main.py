@@ -1,0 +1,417 @@
+import os
+
+from fastapi import (
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+)
+
+from pydantic import (
+    ValidationError,
+)
+
+from app.catalog import (
+    get_catalog,
+)
+
+from app.nfe_parser import (
+    BatchInspectionError,
+    inspect_nfe_zip,
+    parse_nfe_zip,
+)
+
+from app.query_engine import (
+    QueryEngineError,
+    run_analysis,
+)
+
+from app.schemas import (
+    AnalysisConfig,
+)
+
+
+# ============================================================
+# APP
+# ============================================================
+
+app = FastAPI(
+    title="DeskHub NF-e Analyzer",
+    description=(
+        "Serviço interno para processamento "
+        "e análise em lote de XMLs de NF-e."
+    ),
+    version="1.0.0"
+)
+
+
+# ============================================================
+# CONFIGURAÇÕES
+# ============================================================
+
+def get_limits():
+
+    max_zip_size_mb = int(
+        os.getenv(
+            "MAX_ZIP_SIZE_MB",
+            "50"
+        )
+    )
+
+    max_xml_files = int(
+        os.getenv(
+            "MAX_XML_FILES",
+            "2000"
+        )
+    )
+
+    max_uncompressed_mb = int(
+        os.getenv(
+            "MAX_UNCOMPRESSED_MB",
+            "250"
+        )
+    )
+
+    return {
+
+        "maxZipSizeMb":
+            max_zip_size_mb,
+
+        "maxZipSizeBytes":
+            max_zip_size_mb
+            * 1024
+            * 1024,
+
+        "maxXmlFiles":
+            max_xml_files,
+
+        "maxUncompressedBytes":
+            max_uncompressed_mb
+            * 1024
+            * 1024,
+    }
+
+
+def validate_uploaded_zip(
+    file
+):
+
+    if not file.filename:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Arquivo não informado."
+        )
+
+
+    if not file.filename.lower().endswith(
+        ".zip"
+    ):
+
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Envie um arquivo "
+                "no formato ZIP."
+            )
+        )
+
+
+    limits = get_limits()
+
+
+    file.file.seek(
+        0,
+        os.SEEK_END
+    )
+
+    file_size = (
+        file.file.tell()
+    )
+
+    file.file.seek(0)
+
+
+    if file_size == 0:
+
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "O arquivo ZIP está vazio."
+            )
+        )
+
+
+    if (
+        file_size
+        > limits[
+            "maxZipSizeBytes"
+        ]
+    ):
+
+        raise HTTPException(
+            status_code=413,
+            detail=(
+                "O arquivo ZIP excede "
+                f"o limite de "
+                f"{limits['maxZipSizeMb']} MB."
+            )
+        )
+
+
+    return (
+        file_size,
+        limits
+    )
+
+
+# ============================================================
+# HEALTH
+# ============================================================
+
+@app.get("/health")
+def health():
+
+    return {
+        "status": "ok",
+        "service": "nfe-analyzer"
+    }
+
+
+# ============================================================
+# CATÁLOGO
+# ============================================================
+
+@app.get("/catalog")
+def catalog():
+
+    return get_catalog()
+
+
+# ============================================================
+# INSPECIONAR ZIP
+# ============================================================
+
+@app.post("/batch/inspect")
+async def inspect_batch(
+    file: UploadFile = File(...)
+):
+
+    file_size, limits = (
+        validate_uploaded_zip(
+            file
+        )
+    )
+
+
+    try:
+
+        result = inspect_nfe_zip(
+
+            zip_stream=file.file,
+
+            max_xml_files=limits[
+                "maxXmlFiles"
+            ],
+
+            max_uncompressed_bytes=(
+                limits[
+                    "maxUncompressedBytes"
+                ]
+            )
+        )
+
+
+    except BatchInspectionError as error:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
+
+
+    except Exception as error:
+
+        print(
+            "[NF-e Analyzer] "
+            "Erro inesperado:",
+            str(error)
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Erro interno durante "
+                "o processamento do ZIP."
+            )
+        )
+
+
+    result["file"] = {
+
+        "name": file.filename,
+
+        "sizeBytes": file_size,
+    }
+
+
+    return result
+
+
+# ============================================================
+# ANALISAR ZIP
+# ============================================================
+
+@app.post("/batch/analyze")
+async def analyze_batch(
+
+    file: UploadFile = File(...),
+
+    config: str = Form(...)
+):
+
+    # ========================================================
+    # VALIDAR ZIP
+    # ========================================================
+
+    file_size, limits = (
+        validate_uploaded_zip(
+            file
+        )
+    )
+
+
+    # ========================================================
+    # VALIDAR CONFIGURAÇÃO
+    # ========================================================
+
+    try:
+
+        analysis_config = (
+            AnalysisConfig
+            .model_validate_json(
+                config
+            )
+        )
+
+
+    except ValidationError as error:
+
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": (
+                    "Configuração de análise inválida."
+                ),
+                "errors": error.errors(),
+            }
+        )
+
+
+    # ========================================================
+    # PROCESSAR ZIP
+    # ========================================================
+
+    try:
+
+        parsed = parse_nfe_zip(
+
+            zip_stream=file.file,
+
+            max_xml_files=limits[
+                "maxXmlFiles"
+            ],
+
+            max_uncompressed_bytes=(
+                limits[
+                    "maxUncompressedBytes"
+                ]
+            )
+        )
+
+
+        analysis = run_analysis(
+
+            nfes=parsed[
+                "nfes"
+            ],
+
+            config=analysis_config
+        )
+
+
+    except BatchInspectionError as error:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
+
+
+    except QueryEngineError as error:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
+
+
+    except Exception as error:
+
+        print(
+            "[NF-e Analyzer] "
+            "Erro na análise:",
+            str(error)
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Erro interno durante "
+                "a análise das NF-es."
+            )
+        )
+
+
+    # ========================================================
+    # RESULTADO
+    # ========================================================
+
+    return {
+
+        "file": {
+
+            "name":
+                file.filename,
+
+            "sizeBytes":
+                file_size,
+        },
+
+        "batch":
+            parsed[
+                "metadata"
+            ],
+
+        "analysis":
+            analysis,
+
+        "warnings": {
+
+            "duplicates":
+                parsed[
+                    "duplicates"
+                ][:100],
+
+            "cancellations":
+                parsed[
+                    "cancellations"
+                ][:100],
+
+            "errors":
+                parsed[
+                    "errors"
+                ][:100],
+        }
+    }

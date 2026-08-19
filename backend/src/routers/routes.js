@@ -14,6 +14,8 @@ const NoteController = require('../controllers/NoteController');
 const AlertController = require('../controllers/AlertController');
 const AuthController = require('../controllers/AuthController');
 const CategoryController = require('../controllers/CategoryController');
+const NfeBatchController = require('../controllers/NfeBatchController');
+const nfeBatchUpload = require('../middlewares/nfeBatchUpload');
 
 // O nosso Porteiro
 const authMiddleware = require('../middlewares/auth');
@@ -99,8 +101,41 @@ routes.put('/settings/ai', requireAdmin, SettingController.updateAi);
 // AI
 routes.post('/ai/categorize', AiController.categorize);
 
+// ==========================================
 // NF-e
-routes.get('/nfe/download/:chave', NfeController.downloadXML);
+// ==========================================
+
+// Leitura / consulta individual
+routes.get(
+  '/nfe/download/:chave',
+  NfeController.downloadXML
+);
+
+
+// ==========================================
+// NF-e - Análise em lote
+// ==========================================
+
+// Retorna os campos disponíveis para análise
+routes.get(
+  '/nfe/batch/catalog',
+  NfeBatchController.catalog
+);
+
+
+// Recebe um ZIP e solicita inspeção ao serviço Python
+routes.post(
+  '/nfe/batch/inspect',
+  nfeBatchUpload,
+  NfeBatchController.inspect
+);
+
+// Executa filtros, agrupamentos e métricas
+routes.post(
+  '/nfe/batch/analyze',
+  nfeBatchUpload,
+  NfeBatchController.analyze
+);
 
 // Notes
 routes.get('/notes', NoteController.index);

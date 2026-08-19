@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { 
-  UploadCloud, Code, FileCode, Search, ArrowRight, AlertCircle, Key, Info, 
+  UploadCloud, Code, FileCode, Search, ArrowLeft, ArrowRight, AlertCircle, Key, Info, 
   FileX2, Store, User, CircleDollarSign, PieChart, TrendingDown, Tags, 
   List, ChevronDown, ChevronUp, Percent, Map, Landmark, Receipt, RefreshCw,
-  Clock, CheckCircle2, Users, MessageSquare // <-- Adicionados aqui!
+  Clock, CheckCircle2, Users, MessageSquare, FileArchive, PackageOpen
 } from 'lucide-react';
-
+import BatchNfeAnalyzer from './BatchNfeAnalyzer';
 // ================= DICIONÁRIOS E UTILITÁRIOS =================
 const dicCST = {
   "00": "Tributada integralmente", "10": "Tributada e com cobrança do ICMS por ST", "20": "Com redução de base de cálculo",
@@ -116,7 +116,7 @@ const InfoBoxColor = ({ color, label, value, sub }) => (
 
 // ================= COMPONENTE PRINCIPAL =================
 export default function LeitorNfe() {
-  const [view, setView] = useState('upload'); // 'upload', 'chave', 'nfe', 'cancelamento'
+  const [view, setView] = useState('menu');
   const [xmlText, setXmlText] = useState('');
   const [chaveInput, setChaveInput] = useState('');
   const [error, setError] = useState(null);
@@ -131,7 +131,7 @@ export default function LeitorNfe() {
   const [allExpanded, setAllExpanded] = useState(false);
 
   const resetarApp = () => {
-    setView('upload');
+    setView('menu');
     setXmlText('');
     setChaveInput('');
     setError(null);
@@ -478,11 +478,137 @@ export default function LeitorNfe() {
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-12 animate-in fade-in duration-500">
       
-      <div className="flex justify-end mb-4">
-        <button onClick={resetarApp} className="text-sm font-medium text-slate-500 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white transition-colors flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm hover:bg-slate-100 dark:hover:bg-slate-700 px-4 py-2 rounded-lg">
-          <RefreshCw className="h-4 w-4" /> Nova Consulta
-        </button>
+{view !== 'menu' && (
+  <div className="fixed top-20 left-6 z-40">
+    <button
+      onClick={resetarApp}
+      className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+    >
+      <ArrowLeft className="h-4 w-4" />
+      Voltar
+    </button>
+  </div>
+)}      {/* ==========================================================
+    ESCOLHA DO MODO
+========================================================== */}
+
+{view === 'menu' && (
+
+  <div className="max-w-4xl mx-auto mt-8 animate-in slide-in-from-bottom-4">
+
+    <div className="text-center mb-8">
+
+      <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100">
+        Leitor de NF-e
+      </h2>
+
+      <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">
+        Escolha como deseja trabalhar com os documentos fiscais.
+      </p>
+
+    </div>
+
+
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+      {/* ====================================================
+          LEITURA INDIVIDUAL
+      ==================================================== */}
+
+      <button
+        type="button"
+        onClick={() => setView('upload')}
+        className="group text-left bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md hover:border-[#175676]/50 dark:hover:border-[#F2C94C]/50 transition-all p-6"
+      >
+
+        <div className="h-14 w-14 rounded-xl bg-[#175676]/10 dark:bg-[#F2C94C]/10 flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
+
+          <FileCode className="h-7 w-7 text-[#175676] dark:text-[#F2C94C]" />
+
+        </div>
+
+
+        <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">
+          Leitura individual
+        </h3>
+
+
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
+          Consulte uma NF-e individualmente através do XML, texto ou chave de acesso.
+        </p>
+
+
+        <div className="mt-5 flex items-center gap-2 text-sm font-bold text-[#175676] dark:text-[#F2C94C]">
+
+          Abrir leitor
+
+          <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+
+        </div>
+
+      </button>
+
+
+      {/* ====================================================
+          ANÁLISE EM LOTE
+      ==================================================== */}
+
+      <button
+        type="button"
+        onClick={() => setView('batch')}
+        className="group text-left bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm hover:shadow-md hover:border-[#1FA697]/50 dark:hover:border-[#F2C94C]/50 transition-all p-6"
+      >
+
+        <div className="h-14 w-14 rounded-xl bg-[#1FA697]/10 dark:bg-[#F2C94C]/10 flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
+
+          <PackageOpen className="h-7 w-7 text-[#1FA697] dark:text-[#F2C94C]" />
+
+        </div>
+
+
+        <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">
+          Análise em lote
+        </h3>
+
+
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
+          Analise várias NF-es de um ZIP, agrupando e calculando valores de forma personalizada.
+        </p>
+
+
+        <div className="mt-5 flex items-center gap-2 text-sm font-bold text-[#1FA697] dark:text-[#F2C94C]">
+
+          Analisar lote
+
+          <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+
+        </div>
+
+      </button>
+
+    </div>
+
+
+    <div className="mt-6 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
+
+      <div className="flex items-start gap-3">
+
+        <Info className="h-5 w-5 text-slate-400 shrink-0 mt-0.5" />
+
+        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+
+          A leitura individual mostra o detalhamento completo de uma nota.
+          A análise em lote é indicada para consolidações, conferências,
+          agrupamentos fiscais e análises de grandes volumes de XMLs.
+
+        </p>
+
       </div>
+
+    </div>
+
+  </div>
+)}
 
       {view === 'upload' && (
         <div className="max-w-2xl mx-auto mt-6 animate-in slide-in-from-bottom-4">
@@ -544,6 +670,13 @@ export default function LeitorNfe() {
           )}
         </div>
       )}
+
+
+{view === 'batch' && (
+
+  <BatchNfeAnalyzer />
+
+)}
 
       {/* VIEW: APENAS CHAVE DE ACESSO */}
       {view === 'chave' && chaveData && (
