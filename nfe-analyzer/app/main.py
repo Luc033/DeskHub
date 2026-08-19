@@ -7,29 +7,21 @@ from fastapi import (
     HTTPException,
     UploadFile,
 )
+from pydantic import ValidationError
 
-from pydantic import (
-    ValidationError,
-)
-
-from app.catalog import (
-    get_catalog,
-)
-
+from app.catalog import get_catalog
 from app.nfe_parser import (
     BatchInspectionError,
+    SingleNfeParseError,
     inspect_nfe_zip,
     parse_nfe_zip,
+    parse_single_nfe,
 )
-
 from app.query_engine import (
     QueryEngineError,
     run_analysis,
 )
-
-from app.schemas import (
-    AnalysisConfig,
-)
+from app.schemas import AnalysisConfig
 
 
 # ============================================================
@@ -39,10 +31,10 @@ from app.schemas import (
 app = FastAPI(
     title="DeskHub NF-e Analyzer",
     description=(
-        "Serviço interno para processamento "
-        "e análise em lote de XMLs de NF-e."
+        "Serviço interno para leitura individual e análise em lote "
+        "de XMLs de NF-e."
     ),
-    version="1.0.0"
+    version="1.1.0",
 )
 
 
@@ -51,119 +43,123 @@ app = FastAPI(
 # ============================================================
 
 def get_limits():
-
     max_zip_size_mb = int(
-        os.getenv(
-            "MAX_ZIP_SIZE_MB",
-            "50"
-        )
+        os.getenv("MAX_ZIP_SIZE_MB", "50")
     )
 
     max_xml_files = int(
-        os.getenv(
-            "MAX_XML_FILES",
-            "2000"
-        )
+        os.getenv("MAX_XML_FILES", "2000")
     )
 
     max_uncompressed_mb = int(
-        os.getenv(
-            "MAX_UNCOMPRESSED_MB",
-            "250"
-        )
+        os.getenv("MAX_UNCOMPRESSED_MB", "250")
+    )
+
+    max_single_xml_mb = int(
+        os.getenv("MAX_SINGLE_XML_MB", "10")
     )
 
     return {
-
-        "maxZipSizeMb":
-            max_zip_size_mb,
-
-        "maxZipSizeBytes":
+        "maxZipSizeMb": max_zip_size_mb,
+        "maxZipSizeBytes": (
             max_zip_size_mb
             * 1024
-            * 1024,
-
-        "maxXmlFiles":
-            max_xml_files,
-
-        "maxUncompressedBytes":
+            * 1024
+        ),
+        "maxXmlFiles": max_xml_files,
+        "maxUncompressedBytes": (
             max_uncompressed_mb
             * 1024
-            * 1024,
+            * 1024
+        ),
+        "maxSingleXmlMb": max_single_xml_mb,
+        "maxSingleXmlBytes": (
+            max_single_xml_mb
+            * 1024
+            * 1024
+        ),
     }
 
 
-def validate_uploaded_zip(
-    file
-):
-
-    if not file.filename:
-
-        raise HTTPException(
-            status_code=400,
-            detail="Arquivo não informado."
-        )
-
-
-    if not file.filename.lower().endswith(
-        ".zip"
-    ):
-
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "Envie um arquivo "
-                "no formato ZIP."
-            )
-        )
-
-
-    limits = get_limits()
-
-
+def get_upload_size(file):
     file.file.seek(
         0,
-        os.SEEK_END
+        os.SEEK_END,
     )
 
-    file_size = (
-        file.file.tell()
-    )
+    file_size = file.file.tell()
 
     file.file.seek(0)
 
+    return file_size
 
-    if file_size == 0:
 
+def validate_uploaded_zip(file):
+    if not file.filename:
         raise HTTPException(
             status_code=400,
-            detail=(
-                "O arquivo ZIP está vazio."
-            )
+            detail="Arquivo não informado.",
         )
 
+    if not file.filename.lower().endswith(".zip"):
+        raise HTTPException(
+            status_code=400,
+            detail="Envie um arquivo no formato ZIP.",
+        )
 
-    if (
-        file_size
-        > limits[
-            "maxZipSizeBytes"
-        ]
-    ):
+    limits = get_limits()
+    file_size = get_upload_size(file)
 
+    if file_size == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="O arquivo ZIP está vazio.",
+        )
+
+    if file_size > limits["maxZipSizeBytes"]:
         raise HTTPException(
             status_code=413,
             detail=(
-                "O arquivo ZIP excede "
-                f"o limite de "
+                "O arquivo ZIP excede o limite de "
                 f"{limits['maxZipSizeMb']} MB."
-            )
+            ),
         )
 
+    return file_size, limits
 
-    return (
-        file_size,
-        limits
-    )
+
+def validate_uploaded_xml(file):
+    if not file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="Arquivo XML não informado.",
+        )
+
+    if not file.filename.lower().endswith(".xml"):
+        raise HTTPException(
+            status_code=400,
+            detail="Envie um arquivo no formato XML.",
+        )
+
+    limits = get_limits()
+    file_size = get_upload_size(file)
+
+    if file_size == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="O arquivo XML está vazio.",
+        )
+
+    if file_size > limits["maxSingleXmlBytes"]:
+        raise HTTPException(
+            status_code=413,
+            detail=(
+                "O arquivo XML excede o limite de "
+                f"{limits['maxSingleXmlMb']} MB."
+            ),
+        )
+
+    return file_size, limits
 
 
 # ============================================================
@@ -172,10 +168,9 @@ def validate_uploaded_zip(
 
 @app.get("/health")
 def health():
-
     return {
         "status": "ok",
-        "service": "nfe-analyzer"
+        "service": "nfe-analyzer",
     }
 
 
@@ -185,8 +180,54 @@ def health():
 
 @app.get("/catalog")
 def catalog():
-
     return get_catalog()
+
+
+# ============================================================
+# LEITURA INDIVIDUAL
+# ============================================================
+
+@app.post("/nfe/normalize")
+async def normalize_single_nfe(
+    file: UploadFile = File(...),
+):
+    file_size, _ = validate_uploaded_xml(file)
+
+    try:
+        xml_content = file.file.read()
+
+        parsed = parse_single_nfe(
+            xml_content=xml_content,
+            filename=file.filename,
+        )
+
+    except SingleNfeParseError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=str(error),
+        ) from error
+
+    except Exception as error:
+        print(
+            "[NF-e Analyzer] "
+            "Erro inesperado ao processar XML individual:",
+            str(error),
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Erro interno durante o processamento "
+                "do XML da NF-e."
+            ),
+        ) from error
+
+    parsed["file"] = {
+        "name": file.filename,
+        "sizeBytes": file_size,
+    }
+
+    return parsed
 
 
 # ============================================================
@@ -195,66 +236,46 @@ def catalog():
 
 @app.post("/batch/inspect")
 async def inspect_batch(
-    file: UploadFile = File(...)
+    file: UploadFile = File(...),
 ):
-
-    file_size, limits = (
-        validate_uploaded_zip(
-            file
-        )
-    )
-
+    file_size, limits = validate_uploaded_zip(file)
 
     try:
-
         result = inspect_nfe_zip(
-
             zip_stream=file.file,
-
-            max_xml_files=limits[
-                "maxXmlFiles"
-            ],
-
+            max_xml_files=limits["maxXmlFiles"],
             max_uncompressed_bytes=(
-                limits[
-                    "maxUncompressedBytes"
-                ]
-            )
+                limits["maxUncompressedBytes"]
+            ),
+            max_single_xml_bytes=(
+                limits["maxSingleXmlBytes"]
+            ),
         )
-
 
     except BatchInspectionError as error:
-
         raise HTTPException(
             status_code=422,
-            detail=str(error)
-        )
-
+            detail=str(error),
+        ) from error
 
     except Exception as error:
-
         print(
             "[NF-e Analyzer] "
             "Erro inesperado:",
-            str(error)
+            str(error),
         )
 
         raise HTTPException(
             status_code=500,
             detail=(
-                "Erro interno durante "
-                "o processamento do ZIP."
-            )
-        )
-
+                "Erro interno durante o processamento do ZIP."
+            ),
+        ) from error
 
     result["file"] = {
-
         "name": file.filename,
-
         "sizeBytes": file_size,
     }
-
 
     return result
 
@@ -265,153 +286,79 @@ async def inspect_batch(
 
 @app.post("/batch/analyze")
 async def analyze_batch(
-
     file: UploadFile = File(...),
-
-    config: str = Form(...)
+    config: str = Form(...),
 ):
-
-    # ========================================================
-    # VALIDAR ZIP
-    # ========================================================
-
-    file_size, limits = (
-        validate_uploaded_zip(
-            file
-        )
-    )
-
-
-    # ========================================================
-    # VALIDAR CONFIGURAÇÃO
-    # ========================================================
+    file_size, limits = validate_uploaded_zip(file)
 
     try:
-
         analysis_config = (
             AnalysisConfig
-            .model_validate_json(
-                config
-            )
+            .model_validate_json(config)
         )
 
-
     except ValidationError as error:
-
         raise HTTPException(
             status_code=422,
             detail={
-                "message": (
-                    "Configuração de análise inválida."
-                ),
+                "message": "Configuração de análise inválida.",
                 "errors": error.errors(),
-            }
-        )
-
-
-    # ========================================================
-    # PROCESSAR ZIP
-    # ========================================================
+            },
+        ) from error
 
     try:
-
         parsed = parse_nfe_zip(
-
             zip_stream=file.file,
-
-            max_xml_files=limits[
-                "maxXmlFiles"
-            ],
-
+            max_xml_files=limits["maxXmlFiles"],
             max_uncompressed_bytes=(
-                limits[
-                    "maxUncompressedBytes"
-                ]
-            )
+                limits["maxUncompressedBytes"]
+            ),
+            max_single_xml_bytes=(
+                limits["maxSingleXmlBytes"]
+            ),
         )
-
 
         analysis = run_analysis(
-
-            nfes=parsed[
-                "nfes"
-            ],
-
-            config=analysis_config
+            nfes=parsed["nfes"],
+            config=analysis_config,
         )
-
 
     except BatchInspectionError as error:
-
         raise HTTPException(
             status_code=422,
-            detail=str(error)
-        )
-
+            detail=str(error),
+        ) from error
 
     except QueryEngineError as error:
-
         raise HTTPException(
             status_code=422,
-            detail=str(error)
-        )
-
+            detail=str(error),
+        ) from error
 
     except Exception as error:
-
         print(
             "[NF-e Analyzer] "
             "Erro na análise:",
-            str(error)
+            str(error),
         )
 
         raise HTTPException(
             status_code=500,
             detail=(
-                "Erro interno durante "
-                "a análise das NF-es."
-            )
-        )
-
-
-    # ========================================================
-    # RESULTADO
-    # ========================================================
+                "Erro interno durante a análise das NF-es."
+            ),
+        ) from error
 
     return {
-
         "file": {
-
-            "name":
-                file.filename,
-
-            "sizeBytes":
-                file_size,
+            "name": file.filename,
+            "sizeBytes": file_size,
         },
-
-        "batch":
-            parsed[
-                "metadata"
-            ],
-
-        "analysis":
-            analysis,
-
+        "batch": parsed["metadata"],
+        "analysis": analysis,
         "warnings": {
-
-            "duplicates":
-                parsed[
-                    "duplicates"
-                ][:100],
-
-            "cancellations":
-                parsed[
-                    "cancellations"
-                ][:100],
-
-            "errors":
-                parsed[
-                    "errors"
-                ][:100],
-        }
+            "duplicates": parsed["duplicates"][:100],
+            "cancellations": parsed["cancellations"][:100],
+            "errors": parsed["errors"][:100],
+        },
     }

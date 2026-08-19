@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { 
-  UploadCloud, Code, FileCode, Search, ArrowLeft, ArrowRight, AlertCircle, Key, Info, 
+  UploadCloud, Code, FileCode, Search, ArrowRight, AlertCircle, Key, Info, 
   FileX2, Store, User, CircleDollarSign, PieChart, TrendingDown, Tags, 
-  List, ChevronDown, ChevronUp, Percent, Map, Landmark, Receipt, RefreshCw,
-  Clock, CheckCircle2, Users, MessageSquare, FileArchive, PackageOpen
+  List, ChevronDown, ChevronUp, Percent, Map, Landmark, Receipt, Loader2,
+  Clock, CheckCircle2, Users, MessageSquare, FileArchive, ArrowLeft,
+  PackageOpen
 } from 'lucide-react';
 import BatchNfeAnalyzer from './BatchNfeAnalyzer';
 // ================= DICIONÁRIOS E UTILITÁRIOS =================
@@ -121,7 +122,7 @@ export default function LeitorNfe() {
   const [chaveInput, setChaveInput] = useState('');
   const [error, setError] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [isLoadingSefaz, setIsLoadingSefaz] = useState(false);
+  const [isProcessingXml, setIsProcessingXml] = useState(false);
   
   const [nfeData, setNfeData] = useState(null);
   const [chaveData, setChaveData] = useState(null);
@@ -142,260 +143,367 @@ export default function LeitorNfe() {
     setAllExpanded(false);
   };
 
-  const getTagText = (node, tagName) => {
-    if (!node) return "";
-    let elements = node.getElementsByTagName(tagName);
-    if (elements.length > 0) return elements[0].textContent.trim();
-    elements = node.getElementsByTagNameNS("*", tagName);
-    if (elements.length > 0) return elements[0].textContent.trim();
-    const allElements = node.getElementsByTagName("*");
-    for (let i = 0; i < allElements.length; i++) {
-        if (allElements[i].localName === tagName) return allElements[i].textContent.trim();
+  const toNumber = (value) => {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : 0;
+  };
+
+  const normalizarRespostaParaViewModel = (nfe) => {
+    const produtos = (nfe.itens || []).map((item) => {
+      const hasDifal =
+        toNumber(item.baseDIFAL) > 0 ||
+        toNumber(item.valorICMSDestino) > 0 ||
+        toNumber(item.valorFCPUFDestino) > 0;
+
+      return {
+        item: item.item,
+        cProd: item.codigoProduto,
+        descricao: item.descricaoProduto,
+        ean: item.ean,
+        eanTributavel: item.eanTributavel,
+        cest: item.cest,
+        ncm: item.ncm,
+        cBenef: item.cBenef,
+        cfop: item.cfop,
+        xPed: item.pedido,
+        nItemPed: item.itemPedido,
+
+        und: item.unidade,
+        qtd: item.quantidade,
+        vUn: item.valorUnitario,
+        vTot: item.valorProduto,
+
+        undTrib: item.unidadeTributavel,
+        qtdTrib: item.quantidadeTributavel,
+        vUnTrib: item.valorUnitarioTributavel,
+
+        vDescItem: item.valorDesconto,
+        vFreteItem: item.valorFrete,
+        vSegItem: item.valorSeguro,
+        vOutroItem: item.valorOutro,
+        infAdProd: item.informacaoAdicional,
+
+        origem: item.origemMercadoria,
+        cst: item.cstCsosn || "-",
+        cstICMS: item.cst,
+        csosn: item.csosn,
+
+        modBC: item.modalidadeBC,
+        pICMS: item.aliquotaICMS,
+        pRedBC: item.percentualReducaoBC,
+        vBC_ICMS: item.baseICMS,
+        vICMS: item.valorICMS,
+        vICMSOp: item.valorICMSOperacao,
+        pDif: item.percentualDiferimento,
+        vICMSDif: item.valorICMSDiferido,
+        vICMSDeson: item.valorICMSDesonerado,
+        motDesICMS: item.motivoDesoneracao,
+
+        modBCST: item.modalidadeBCST,
+        pMVAST: item.percentualMVA,
+        pRedBCST: item.percentualReducaoBCST,
+        pICMSST: item.aliquotaICMSST,
+        vBC_ICMSST: item.baseICMSST,
+        vICMSST: item.valorICMSST,
+
+        vBCSTRet: item.baseICMSSTRetido,
+        pST: item.aliquotaICMSSTRetido,
+        vICMSSubstituto: item.valorICMSSubstituto,
+        vICMSSTRet: item.valorICMSSTRetido,
+
+        vBCFCP: item.baseFCP,
+        pFCPNormal: item.aliquotaFCP,
+        vFCPNormal: item.valorFCP,
+
+        vBCFCPST: item.baseFCPST,
+        pFCPST: item.aliquotaFCPST,
+        vFCPST: item.valorFCPST,
+
+        vBCFCPSTRet: item.baseFCPSTRetido,
+        pFCPSTRet: item.aliquotaFCPSTRetido,
+        vFCPSTRet: item.valorFCPSTRetido,
+
+        pRedBCEfet: item.percentualReducaoBCEfetiva,
+        vBCEfet: item.baseICMSEfetivo,
+        pICMSEfet: item.aliquotaICMSEfetivo,
+        vICMSEfet: item.valorICMSEfetivo,
+
+        pCredSN: item.aliquotaCreditoSN,
+        vCredICMSSN: item.valorCreditoSN,
+
+        hasDifal,
+        vBCUFDest: item.baseDIFAL,
+        vBCFCPUFDest: item.baseFCPUFDestino,
+        pFCPUFDest: item.aliquotaFCPUFDestino,
+        vFCPUFDest: item.valorFCPUFDestino,
+        pICMSUFDest: item.aliquotaDestino,
+        pICMSInter: item.aliquotaInterestadual,
+        pICMSInterPart: item.percentualPartilhaDestino,
+        vICMSUFDest: item.valorICMSDestino,
+        vICMSUFRemet: item.valorICMSRemetente,
+
+        cstIPI: item.cstIPI,
+        cEnqIPI: item.codigoEnquadramentoIPI,
+        pIPI: item.aliquotaIPI,
+        vBC_IPI: item.baseIPI,
+        vIPI: item.valorIPI,
+
+        cstPIS: item.cstPIS,
+        pPIS: item.aliquotaPIS,
+        vBC_PIS: item.basePIS,
+        vPIS: item.valorPIS,
+
+        cstCOFINS: item.cstCOFINS,
+        pCOFINS: item.aliquotaCOFINS,
+        vBC_COFINS: item.baseCOFINS,
+        vCOFINS: item.valorCOFINS,
+
+        vBC_II: item.baseII,
+        vDespAdu: item.despesasAduaneiras,
+        vII: item.valorII,
+        vIOF: item.valorIOF,
+
+        vBC_ISSQN: item.baseISSQN,
+        vAliq_ISSQN: item.aliquotaISSQN,
+        vISSQN: item.valorISSQN,
+        cListServ: item.codigoListaServico,
+
+        cstIBSCBS: item.cstIBSCBS,
+        cClassTrib: item.classificacaoTributariaIBSCBS,
+        pIBS: item.aliquotaIBSUF,
+        pIBSMun: item.aliquotaIBSMunicipio,
+        pCBS: item.aliquotaCBS,
+        vBC_IBSCBS: item.baseIBSCBS,
+        vIBS: item.valorIBS,
+        vCBS: item.valorCBS,
+
+        vTotTribItem: item.valorTributosAproximados,
+      };
+    });
+
+    const vBCISS = toNumber(nfe.vBCISSQN);
+    const vISS = toNumber(nfe.vISSQN);
+
+    const globalAliqISSQN =
+      vBCISS > 0 && vISS > 0
+        ? (vISS / vBCISS) * 100
+        : 0;
+
+    const totFCP =
+      toNumber(nfe.vFCP) +
+      toNumber(nfe.vFCPST) +
+      toNumber(nfe.vFCPUFDest);
+
+    return {
+      tipo: "NFE",
+      chave: nfe.chave,
+      statusTipo: nfe.status,
+      cStat: nfe.cStat,
+      xMotivo: nfe.motivoStatus,
+
+      numero: nfe.numero,
+      serie: nfe.serie,
+      modelo: nfe.modelo,
+      dataEmissaoRaw: nfe.dataEmissao,
+      dataSaidaEntrada: nfe.dataSaidaEntrada,
+      natOp: nfe.naturezaOperacao,
+      tipoOperacao: nfe.tipoOperacao,
+      finalidade: nfe.finalidade,
+      destinoOperacao: nfe.destinoOperacao,
+      tipoEmissao: nfe.tipoEmissao,
+      ambiente: nfe.ambiente,
+      consumidorFinal: nfe.consumidorFinal,
+      presencaComprador: nfe.presencaComprador,
+
+      numeroProtocolo: nfe.numeroProtocolo,
+      dataRecebimento: nfe.dataRecebimento,
+
+      infCpl:
+        nfe.informacaoComplementarFormatada ||
+        "Nenhuma informação complementar registrada na nota.",
+
+      emitNome: nfe.emitenteNome,
+      emitFantasia: nfe.emitenteFantasia,
+      emitCNPJ: nfe.emitenteDocumento,
+      emitIE: nfe.emitenteIE,
+      emitEmail: nfe.emitenteEmail,
+      emitEnd: nfe.emitenteEndereco || "Endereço não informado.",
+
+      destNome: nfe.destinatarioNome,
+      destDoc: formatarDocumento(nfe.destinatarioDocumento) || "N/A",
+      destIE: nfe.destinatarioIE,
+      destEmail: nfe.destinatarioEmail,
+      destEnd: nfe.destinatarioEndereco || "Endereço não informado.",
+
+      vNF: nfe.vNF,
+      totProd: nfe.vProd,
+      totServ: nfe.vServ,
+      totDesc: nfe.vDesc,
+      totFrete: nfe.vFrete,
+      totSeg: nfe.vSeg,
+      totOutro: nfe.vOutro,
+      totTribAprox: nfe.vTotTrib,
+
+      totBC_ICMS: nfe.vBC,
+      totICMS: nfe.vICMS,
+      totBC_ICMS_ST: nfe.vBCST,
+      totICMS_ST: nfe.vST,
+      totBC_ICMSDif: nfe.baseICMSDiferidoTotalItens,
+      totICMSDif: nfe.valorICMSDiferidoTotalItens,
+      totICMSDeson: nfe.vICMSDeson,
+      totCredSN: nfe.creditoSNTotalItens,
+
+      totFCP: totFCP.toFixed(2),
+      totFCPNormal: nfe.vFCP,
+      totFCPST: nfe.vFCPST,
+      totFCPSTRet: nfe.vFCPSTRet,
+      totFCPUFDest: nfe.vFCPUFDest,
+
+      totDIFAL: nfe.vICMSUFDest,
+
+      vBC_ISSQNTot: nfe.vBCISSQN,
+      vISSQNTot: nfe.vISSQN,
+      globalAliqISSQN,
+
+      totBC_PIS: nfe.basePISTotalItens,
+      totBC_COFINS: nfe.baseCOFINSTotalItens,
+      totIPI: nfe.vIPI,
+      totII: nfe.vII,
+      totPIS: nfe.vPIS,
+      totCOFINS: nfe.vCOFINS,
+
+      totIBS: nfe.vIBS,
+      totCBS: nfe.vCBS,
+
+      pagamentos: (nfe.pagamentos || []).map((pagamento) => ({
+        ...pagamento,
+        valor: pagamento.valorPagamento,
+      })),
+      valorTroco: nfe.valorTroco,
+      transporte: nfe.transporte || null,
+
+      produtos,
+    };
+  };
+
+  const processXMLFile = async (file) => {
+    if (!file) {
+      return;
     }
-    return "";
-  };
 
-  const getTagsArray = (node, tagName) => {
-    if (!node) return [];
-    let els = node.getElementsByTagName(tagName);
-    if (els.length > 0) return Array.from(els);
-    els = node.getElementsByTagNameNS("*", tagName);
-    if (els.length > 0) return Array.from(els);
-    return Array.from(node.getElementsByTagName("*")).filter(el => el.localName === tagName);
-  };
+    if (!file.name.toLowerCase().endsWith(".xml")) {
+      setError({
+        title: "Formato Inválido",
+        message: "Por favor, selecione um arquivo XML válido.",
+      });
+      return;
+    }
 
-  const extrairEndereco = (node) => {
-    if (!node) return "Endereço não informado.";
-    const lgr = getTagText(node, "xLgr");
-    const nro = getTagText(node, "nro");
-    const cpl = getTagText(node, "xCpl");
-    const bairro = getTagText(node, "xBairro");
-    const mun = getTagText(node, "xMun");
-    const uf = getTagText(node, "UF");
-    const cepRaw = getTagText(node, "CEP");
-    let endereco = `${lgr || ''}, ${nro || 'S/N'}`;
-    if (cpl) endereco += ` - ${cpl}`;
-    if (bairro) endereco += ` - ${bairro}`;
-    if (mun && uf) endereco += `, ${mun} - ${uf}`;
-    if (cepRaw && cepRaw.length === 8) endereco += ` | CEP: ${cepRaw.substring(0,5)}-${cepRaw.substring(5,8)}`;
-    return endereco.replace(/^[\s,]+|[\s,]+$/g, '');
-  };
-
-  const processXML = (xmlString) => {
     setError(null);
+    setIsProcessingXml(true);
+
     try {
-      const parser = new DOMParser();
-      const xmlDoc = parser.parseFromString(xmlString, "application/xml");
+      const formData = new FormData();
+      formData.append("file", file);
 
-      if (xmlDoc.getElementsByTagName("parsererror").length > 0) {
-          throw new Error("O arquivo XML encontra-se malformado ou corrompido.");
+      const response = await fetch(
+        "/api/nfe/normalize",
+        {
+          method: "POST",
+          body: formData,
+        },
+      );
+
+      const text = await response.text();
+
+      let data = {};
+
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch {
+          data = {
+            error: text,
+          };
+        }
       }
 
-      if (getTagsArray(xmlDoc, "procEventoNFe").length > 0) {
-        const infEvento = getTagsArray(xmlDoc, "infEvento")[0];
-        const detEvento = getTagsArray(xmlDoc, "detEvento")[0];
-        if (!detEvento || getTagText(detEvento, "descEvento").toUpperCase() !== "CANCELAMENTO") {
-            throw new Error("O evento enviado não corresponde a um Cancelamento.");
-        }
-        setNfeData({
-            tipo: 'CANCELAMENTO',
-            chave: getTagText(infEvento, "chNFe"),
-            data: getTagText(infEvento, "dhEvento"),
-            protocolo: getTagText(detEvento, "nProt"),
-            justificativa: getTagText(detEvento, "xJust")
-        });
-        setView('cancelamento');
-      } else {
-        const infNFe = getTagsArray(xmlDoc, "infNFe")[0];
-        if (!infNFe) throw new Error("Estrutura não reconhecida. Não é uma NF-e válida.");
-        
-        const chaveFull = infNFe.getAttribute("Id") || "";
-        const chave = chaveFull.replace("NFe", ""); 
-        const ide = getTagsArray(infNFe, "ide")[0];
-
-        const infProt = getTagsArray(xmlDoc, "infProt")[0];
-        let cStat = "", xMotivo = "Nenhum protocolo de autorização encontrado.", statusTipo = "PENDENTE";
-
-        if (infProt) {
-            cStat = getTagText(infProt, "cStat");
-            xMotivo = getTagText(infProt, "xMotivo") || xMotivo;
-            if (cStat === "100" || cStat === "150") statusTipo = "AUTORIZADA";
-            else if (cStat === "101" || cStat === "151" || cStat === "135") statusTipo = "CANCELADA";
-            else if (cStat === "110" || cStat === "205" || cStat === "301" || cStat === "302" || cStat === "303") statusTipo = "DENEGADA";
-            else statusTipo = "REJEITADA";
-        }
-        
-        const emitente = getTagsArray(xmlDoc, "emit")[0];
-        const destinatario = getTagsArray(xmlDoc, "dest")[0];
-        const destDocText = destinatario ? (getTagText(destinatario, "CNPJ") || getTagText(destinatario, "CPF")) : null;
-
-        const total = getTagsArray(xmlDoc, "total")[0];
-        const icmsTot = getTagsArray(total, "ICMSTot")[0];
-        const issqnTot = getTagsArray(total, "ISSQNtot")[0];
-        
-        const infAdic = getTagsArray(infNFe, "infAdic")[0];
-        let infCplText = infAdic ? getTagText(infAdic, "infCpl") : "";
-        let infAdFiscoText = infAdic ? getTagText(infAdic, "infAdFisco") : "";
-        
-        let infoCombinada = [];
-        if (infAdFiscoText) infoCombinada.push("FISCO: " + infAdFiscoText);
-        if (infCplText) infoCombinada.push(infCplText);
-        let infoFinalTexto = infoCombinada.length > 0 ? infoCombinada.join("\n\n") : "Nenhuma informação complementar registrada na nota.";
-        infoFinalTexto = infoFinalTexto.replace(/&lt;br\s*\/?&gt;/gi, '\n').replace(/<br\s*\/?>/gi, '\n').replace(/\\n/gi, '\n');
-
-        let totBC_PIS = 0, totBC_COFINS = 0, totBC_ICMSDif = 0, totICMSDif = 0, totCredSN = 0;
-        const dets = getTagsArray(infNFe, "det");
-        const produtos = [];
-
-        for (let i = 0; i < dets.length; i++) {
-            const prod = getTagsArray(dets[i], "prod")[0];
-            const imposto = getTagsArray(dets[i], "imposto")[0];
-            const icmsNode = imposto ? getTagsArray(imposto, "ICMS")[0] : null;
-            const ipiNode = imposto ? getTagsArray(imposto, "IPI")[0] : null;
-            const pisNode = imposto ? getTagsArray(imposto, "PIS")[0] : null;
-            const cofinsNode = imposto ? getTagsArray(imposto, "COFINS")[0] : null;
-            const ibscbsNode = imposto ? getTagsArray(imposto, "IBSCBS")[0] : null;
-            const issqnNode = imposto ? getTagsArray(imposto, "ISSQN")[0] : null;
-            const icmsUfDestNode = imposto ? getTagsArray(imposto, "ICMSUFDest")[0] : null;
-            const hasDifal = !!icmsUfDestNode;
-
-            const vBC_PIS = pisNode ? getTagText(pisNode, "vBC") : "0.00";
-            const vBC_COFINS = cofinsNode ? getTagText(cofinsNode, "vBC") : "0.00";
-            const vCredICMSSN = icmsNode ? getTagText(icmsNode, "vCredICMSSN") : "0.00";
-            const vICMSDifItem = icmsNode ? getTagText(icmsNode, "vICMSDif") : "0.00";
-            const vBC_ICMS = icmsNode ? (getTagText(icmsNode, "vBC") || getTagText(icmsNode, "vBCSTRet")) : "0.00";
-
-            totBC_PIS += parseFloat(vBC_PIS || 0);
-            totBC_COFINS += parseFloat(vBC_COFINS || 0);
-            totCredSN += parseFloat(vCredICMSSN || 0);
-            if (parseFloat(vICMSDifItem) > 0) {
-                totBC_ICMSDif += parseFloat(vBC_ICMS || 0);
-                totICMSDif += parseFloat(vICMSDifItem || 0);
-            }
-
-            produtos.push({
-                item: dets[i].getAttribute("nItem") || (i+1).toString(),
-                cProd: getTagText(prod, "cProd"),
-                xPed: getTagText(prod, "xPed"),
-                vDescItem: getTagText(prod, "vDesc") || "0.00",
-                vFreteItem: getTagText(prod, "vFrete") || "0.00",
-                vSegItem: getTagText(prod, "vSeg") || "0.00",
-                vOutroItem: getTagText(prod, "vOutro") || "0.00",
-                infAdProd: getTagText(dets[i], "infAdProd"),
-                descricao: getTagText(prod, "xProd"),
-                cBenef: getTagText(prod, "cBenef"),
-                ncm: getTagText(prod, "NCM"),
-                und: getTagText(prod, "uCom"),
-                qtd: getTagText(prod, "qCom"),
-                vUn: getTagText(prod, "vUnCom"),
-                vTot: getTagText(prod, "vProd"), 
-                cfop: getTagText(prod, "CFOP"),
-                
-                cst: icmsNode ? (getTagText(icmsNode, "CST") || getTagText(icmsNode, "CSOSN") || "-") : "-",
-                pICMS: getTagText(icmsNode, "pICMS") || getTagText(icmsNode, "pST") || "0.00",
-                pRedBC: getTagText(icmsNode, "pRedBC") || "0.00",
-                vBC_ICMS: vBC_ICMS,
-                vICMS: getTagText(icmsNode, "vICMS") || "0.00",
-                vICMSOp: getTagText(icmsNode, "vICMSOp") || "0.00",
-                pDif: getTagText(icmsNode, "pDif") || "0.00",
-                vICMSDif: vICMSDifItem,
-                hasDifal,
-                vBCUFDest: hasDifal ? getTagText(icmsUfDestNode, "vBCUFDest") : "0.00",
-                pFCPUFDest: hasDifal ? getTagText(icmsUfDestNode, "pFCPUFDest") : "0.00",
-                vFCPUFDest: hasDifal ? getTagText(icmsUfDestNode, "vFCPUFDest") : "0.00",
-                pICMSUFDest: hasDifal ? getTagText(icmsUfDestNode, "pICMSUFDest") : "0.00",
-                pICMSInter: hasDifal ? getTagText(icmsUfDestNode, "pICMSInter") : "0.00",
-                pICMSInterPart: hasDifal ? getTagText(icmsUfDestNode, "pICMSInterPart") : "0.00",
-                vICMSUFDest: hasDifal ? getTagText(icmsUfDestNode, "vICMSUFDest") : "0.00",
-                vICMSUFRemet: hasDifal ? getTagText(icmsUfDestNode, "vICMSUFRemet") : "0.00",
-                vFCPNormal: icmsNode ? (getTagText(icmsNode, "vFCP") || "0.00") : "0.00",
-                pFCPNormal: icmsNode ? (getTagText(icmsNode, "pFCP") || "0.00") : "0.00",
-                vFCPST: icmsNode ? (getTagText(icmsNode, "vFCPST") || "0.00") : "0.00",
-                pICMSST: getTagText(icmsNode, "pICMSST") || getTagText(icmsNode, "pST") || "0.00",
-                vBC_ICMSST: getTagText(icmsNode, "vBCST") || getTagText(icmsNode, "vBCSTRet") || "0.00",
-                vICMSST: getTagText(icmsNode, "vICMSST") || getTagText(icmsNode, "vICMSSTRet") || getTagText(icmsNode, "vST") || "0.00",
-                vBC_ISSQN: issqnNode ? getTagText(issqnNode, "vBC") : "0.00",
-                vAliq_ISSQN: issqnNode ? getTagText(issqnNode, "vAliq") : "0.00",
-                vISSQN: issqnNode ? getTagText(issqnNode, "vISSQN") : "0.00",
-                cListServ: issqnNode ? getTagText(issqnNode, "cListServ") : "",
-                pIPI: ipiNode ? getTagText(ipiNode, "pIPI") : "0.00",
-                vBC_IPI: getTagText(imposto, "vBC") || "0.00", 
-                vIPI: getTagText(imposto, "vIPI") || "0.00",
-                pPIS: pisNode ? getTagText(pisNode, "pPIS") : "0.00",
-                vBC_PIS: vBC_PIS,
-                vPIS: getTagText(imposto, "vPIS") || "0.00",
-                pCOFINS: cofinsNode ? getTagText(cofinsNode, "pCOFINS") : "0.00",
-                vBC_COFINS: vBC_COFINS,
-                vCOFINS: getTagText(imposto, "vCOFINS") || "0.00",
-                pIBS: ibscbsNode ? (getTagText(ibscbsNode, "pIBSUF") || getTagText(ibscbsNode, "pIBS")) : "0.00",
-                pCBS: ibscbsNode ? getTagText(ibscbsNode, "pCBS") : "0.00",
-                vBC_IBSCBS: ibscbsNode ? getTagText(ibscbsNode, "vBC") : "0.00",
-                vIBS: getTagText(imposto, "vIBS") || "0.00",
-                vCBS: getTagText(imposto, "vCBS") || "0.00"
-            });
-        }
-
-        const vServ = issqnTot ? getTagText(issqnTot, "vServ") : "0.00";
-        const vBC_ISSQNTot = issqnTot ? getTagText(issqnTot, "vBC") : "0.00";
-        const vISSQNTot = issqnTot ? getTagText(issqnTot, "vISSQN") : "0.00";
-        let globalAliqISSQN = 0;
-        if (parseFloat(vBC_ISSQNTot) > 0 && parseFloat(vISSQNTot) > 0) {
-            globalAliqISSQN = (parseFloat(vISSQNTot) / parseFloat(vBC_ISSQNTot)) * 100;
-        }
-
-        const totFCP = (Number(getTagText(icmsTot, "vFCP")) || 0) + (Number(getTagText(icmsTot, "vFCPST")) || 0) + (Number(getTagText(icmsTot, "vFCPUFDest")) || 0);
-
-        setNfeData({
-            tipo: 'NFE', chave, statusTipo, cStat, xMotivo,
-            numero: getTagText(ide, "nNF"), serie: getTagText(ide, "serie"), 
-            dataEmissaoRaw: getTagText(ide, "dhEmi"), natOp: getTagText(ide, "natOp"), 
-            infCpl: infoFinalTexto,
-            emitNome: getTagText(emitente, "xNome") || getTagText(emitente, "xFant"), 
-            emitCNPJ: getTagText(emitente, "CNPJ"), emitIE: getTagText(emitente, "IE"), 
-            emitEnd: extrairEndereco(getTagsArray(emitente, "enderEmit")[0]),
-            destNome: destinatario ? getTagText(destinatario, "xNome") : null, 
-            destDoc: formatarDocumento(destDocText) || "N/A", 
-            destEnd: destinatario ? extrairEndereco(getTagsArray(destinatario, "enderDest")[0]) : "Endereço não informado.",
-            vNF: getTagText(icmsTot, "vNF") || "0.00", totProd: getTagText(icmsTot, "vProd") || "0.00", 
-            totServ: vServ, totDesc: getTagText(icmsTot, "vDesc") || "0.00",
-            totFrete: getTagText(icmsTot, "vFrete") || "0.00", totSeg: getTagText(icmsTot, "vSeg") || "0.00",
-            totOutro: getTagText(icmsTot, "vOutro") || "0.00", totTribAprox: getTagText(icmsTot, "vTotTrib") || "0.00", 
-            totBC_ICMS: getTagText(icmsTot, "vBC") || "0.00", totICMS: getTagText(icmsTot, "vICMS") || "0.00", 
-            totBC_ICMS_ST: getTagText(icmsTot, "vBCST") || "0.00", totICMS_ST: getTagText(icmsTot, "vST") || "0.00", 
-            totBC_ICMSDif, totICMSDif, totICMSDeson: getTagText(icmsTot, "vICMSDeson") || "0.00",
-            totCredSN, totDIFAL: getTagText(icmsTot, "vICMSUFDest") || "0.00", totFCP: totFCP.toFixed(2), 
-            vBC_ISSQNTot, vISSQNTot, globalAliqISSQN,
-            totBC_PIS, totBC_COFINS,
-            totIPI: getTagText(icmsTot, "vIPI") || "0.00", totII: getTagText(icmsTot, "vII") || "0.00",
-            totPIS: getTagText(icmsTot, "vPIS") || "0.00", totCOFINS: getTagText(icmsTot, "vCOFINS") || "0.00",
-            totIBS: getTagText(total, "vIBS") || "0.00", totCBS: getTagText(total, "vCBS") || "0.00", 
-            produtos
-        });
-        setView('nfe');
+      if (!response.ok) {
+        throw new Error(
+          data.error ||
+            data.detail ||
+            "Não foi possível processar o XML da NF-e.",
+        );
       }
+
+      if (data.documentType === "CANCELLATION") {
+        const cancellation = data.cancellation || {};
+
+        setNfeData({
+          tipo: "CANCELAMENTO",
+          chave: cancellation.chave,
+          data: cancellation.dataEvento,
+          protocolo: cancellation.numeroProtocolo,
+          justificativa: cancellation.justificativa,
+          cStat: cancellation.cStat,
+          motivo: cancellation.motivo,
+        });
+
+        setView("cancelamento");
+        return;
+      }
+
+      if (
+        data.documentType !== "NFE" ||
+        !data.nfe
+      ) {
+        throw new Error(
+          "O serviço não retornou uma NF-e válida.",
+        );
+      }
+
+      setNfeData(
+        normalizarRespostaParaViewModel(data.nfe),
+      );
+
+      setView("nfe");
+
     } catch (err) {
-      setError({ title: "Erro na Validação", message: err.message });
+      setError({
+        title: "Erro na Validação",
+        message: err.message,
+      });
+
+    } finally {
+      setIsProcessingXml(false);
     }
   };
 
-  const handleFileUpload = (file) => {
-    if (!file || !file.name.toLowerCase().endsWith('.xml')) {
-      setError({ title: "Formato Inválido", message: "Por favor, faça o upload de um ficheiro XML válido da NF-e." });
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = (e) => processXML(e.target.result.trim());
-    reader.onerror = () => setError({ title: "Erro de Leitura", message: "Não foi possível ler o ficheiro selecionado." });
-    reader.readAsText(file);
+  const handleFileUpload = async (file) => {
+    await processXMLFile(file);
   };
 
-  const handleAnalisarTextoXML = () => {
+  const handleAnalisarTextoXML = async () => {
     const text = xmlText.trim();
-    if (!text || (!text.includes('nfeProc') && !text.includes('NFe'))) {
-      setError({ title: "Texto Inválido", message: "O texto inserido não parece ser um XML válido de NF-e." });
+
+    if (!text) {
+      setError({
+        title: "Texto Inválido",
+        message: "Cole o conteúdo do XML antes de processar.",
+      });
+
       return;
     }
-    processXML(text);
+
+    const xmlFile = new File(
+      [text],
+      "nfe-colada.xml",
+      {
+        type: "application/xml",
+      },
+    );
+
+    await processXMLFile(xmlFile);
   };
 
   const handleAnalisarChave = () => {
@@ -427,38 +535,6 @@ export default function LeitorNfe() {
     setView('chave');
   };
 
-  // FUTURO: Integração com o Backend para buscar XML pela chave
- const handleBuscarXmlNaSefaz = async () => {
-    setIsLoadingSefaz(true);
-    setError(null);
-    
-    const chaveLimpa = chaveInput.replace(/\D/g, '');
-
-    try {
-      // Bate no nosso backend (que vai fazer o trabalho sujo de ir no consultadanfe)
-      const res = await fetch(`/api/nfe/download/${chaveLimpa}`);
-      const data = await res.json();
-
-      if (!res.ok || data.error) {
-        throw new Error(data.error || "Bloqueio de segurança. O site pode ter exigido um Captcha.");
-      }
-
-      if (data.xml) {
-        // Encontrou o XML! Manda pra função que a gente já tem que processa e desenha a nota
-        processXML(data.xml);
-      } else {
-        throw new Error("XML não retornado na resposta.");
-      }
-    } catch(e) {
-      setError({ 
-        title: "Aviso de Consulta Externa", 
-        message: `${e.message} Tente fazer o upload manual do arquivo XML da nota.` 
-      });
-    } finally {
-      setIsLoadingSefaz(false);
-    }
-  };
-
   const toggleTaxRow = (idx) => {
     setExpandedRows(prev => ({ ...prev, [idx]: !prev[idx] }));
   };
@@ -476,25 +552,66 @@ export default function LeitorNfe() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 pb-12 animate-in fade-in duration-500">
+  <div className="w-full max-w-none min-w-0 mx-0 h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain space-y-6 px-1 sm:px-2 pb-12 animate-in fade-in duration-500">
       
-{view !== 'menu' && (
-  <div className="fixed top-20 left-6 z-40">
-    <button
-      onClick={resetarApp}
-      className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-    >
-      <ArrowLeft className="h-4 w-4" />
-      Voltar
-    </button>
-  </div>
-)}      {/* ==========================================================
+      {/* {view !== 'menu' && (
+        <div className="fixed top-20 left-6 z-40">
+          <button
+            type="button"
+            onClick={resetarApp}
+            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Voltar
+          </button>
+        </div>
+      )} */}
+
+      {/* ==========================================================
     ESCOLHA DO MODO
 ========================================================== */}
 
+{view !== 'menu' && view !== 'batch' && (
+  <div className="w-50 flex items-center gap-3">
+    <button
+      type="button"
+      onClick={resetarApp}
+      title="Voltar"
+      aria-label="Voltar"
+      className="
+        flex h-9 w-9 shrink-0
+        items-center justify-center
+        rounded-lg
+        border border-slate-300
+        bg-white
+        text-slate-500
+        shadow-sm
+        transition-all
+        hover:border-[#175676]/60
+        hover:bg-[#175676]/5
+        hover:text-[#175676]
+        dark:border-slate-700
+        dark:bg-slate-800
+        dark:text-slate-400
+        dark:hover:border-[#F2C94C]/60
+        dark:hover:bg-[#F2C94C]/5
+        dark:hover:text-[#F2C94C]
+      "
+    >
+      <ArrowLeft className="h-4 w-4" />
+    </button>
+
+    <FileCode className="h-6 w-6 shrink-0 text-[#175676] dark:text-[#F2C94C]" />
+
+    <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100">
+      Leitura individual de NF-e
+    </h2>
+  </div>
+)}
+
 {view === 'menu' && (
 
-  <div className="max-w-4xl mx-auto mt-8 animate-in slide-in-from-bottom-4">
+  <div className="max-w-4xl mx-auto animate-in slide-in-from-bottom-4">
 
     <div className="text-center mb-8">
 
@@ -611,22 +728,26 @@ export default function LeitorNfe() {
 )}
 
       {view === 'upload' && (
-        <div className="max-w-2xl mx-auto mt-6 animate-in slide-in-from-bottom-4">
-          <div 
+  <div className="w-full max-w-none min-w-0 animate-in slide-in-from-bottom-4">
+              <div 
             className={`transition-all duration-300 bg-white dark:bg-slate-800 p-12 rounded-t-2xl shadow-sm border-2 border-b-0 border-dashed text-center relative group cursor-pointer overflow-hidden ${isDragging ? 'border-[#1FA697] bg-[#1FA697]/10 dark:bg-[#F2C94C]/10 dark:border-[#F2C94C] scale-[1.02]' : 'border-slate-200 dark:border-slate-700'}`}
             onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
             onDragEnter={(e) => { e.preventDefault(); setIsDragging(true); }}
             onDragLeave={(e) => { e.preventDefault(); setIsDragging(false); }}
             onDrop={(e) => { e.preventDefault(); setIsDragging(false); handleFileUpload(e.dataTransfer.files[0]); }}
           >
-            <input type="file" accept=".xml" onChange={(e) => handleFileUpload(e.target.files[0])} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+            <input type="file" accept=".xml,application/xml,text/xml" disabled={isProcessingXml} onChange={(e) => handleFileUpload(e.target.files[0])} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10 disabled:cursor-not-allowed" />
             <div className="flex flex-col items-center justify-center space-y-4 pointer-events-none">
               <div className={`h-16 w-16 rounded-2xl flex items-center justify-center transition-all duration-300 ${isDragging ? 'bg-[#1FA697]/20 text-[#1FA697] dark:text-[#F2C94C] scale-110' : 'bg-[#175676]/10 dark:bg-[#F2C94C]/10 text-[#175676] dark:text-[#F2C94C]'}`}>
-                <UploadCloud className="h-8 w-8" />
+                {isProcessingXml ? (
+                  <Loader2 className="h-8 w-8 animate-spin" />
+                ) : (
+                  <UploadCloud className="h-8 w-8" />
+                )}
               </div>
               <div>
-                <h3 className="text-xl font-semibold text-slate-800 dark:text-slate-100 transition-colors duration-300">{isDragging ? "Solte o ficheiro agora!" : "Importar arquivo XML"}</h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 transition-colors duration-300">{isDragging ? "Iremos processar o seu XML instantaneamente." : "Arraste e solte o ficheiro da NF-e aqui para consultar."}</p>
+                <h3 className="text-xl font-semibold text-slate-800 dark:text-slate-100 transition-colors duration-300">{isProcessingXml ? "Processando XML..." : isDragging ? "Solte o ficheiro agora!" : "Importar arquivo XML"}</h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 transition-colors duration-300">{isProcessingXml ? "Aguarde enquanto o serviço fiscal interpreta e normaliza a NF-e." : isDragging ? "Iremos processar o seu XML instantaneamente." : "Arraste e solte o ficheiro da NF-e aqui para consultar."}</p>
               </div>
             </div>
           </div>
@@ -639,8 +760,21 @@ export default function LeitorNfe() {
               <div className="flex flex-col gap-2">
                 <textarea value={xmlText} onChange={e => setXmlText(e.target.value)} rows="3" placeholder="Cole todo o conteúdo do XML aqui..." className="w-full px-4 py-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg text-sm font-mono dark:text-slate-200 focus:ring-2 focus:ring-[#175676] dark:focus:ring-[#F2C94C] outline-none transition-shadow resize-y"></textarea>
                 <div className="flex justify-end">
-                  <button onClick={handleAnalisarTextoXML} className="bg-[#175676] dark:bg-[#F2C94C] hover:opacity-90 text-white dark:text-slate-900 font-bold px-6 py-2.5 rounded-lg text-sm transition-opacity flex items-center justify-center gap-2">
-                    Processar Texto <FileCode className="h-4 w-4" />
+                  <button
+                    onClick={handleAnalisarTextoXML}
+                    disabled={isProcessingXml}
+                    className="bg-[#175676] dark:bg-[#F2C94C] hover:opacity-90 text-white dark:text-slate-900 font-bold px-6 py-2.5 rounded-lg text-sm transition-opacity flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isProcessingXml ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Processando...
+                      </>
+                    ) : (
+                      <>
+                        Processar Texto <FileCode className="h-4 w-4" />
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
@@ -674,13 +808,16 @@ export default function LeitorNfe() {
 
 {view === 'batch' && (
 
-  <BatchNfeAnalyzer />
+  <div className="w-full min-w-0">
+    <BatchNfeAnalyzer onBack={resetarApp} />
+  </div>
+
 
 )}
 
       {/* VIEW: APENAS CHAVE DE ACESSO */}
       {view === 'chave' && chaveData && (
-        <div className="space-y-6 max-w-4xl mx-auto mt-6 animate-in fade-in">
+        <div className="w-full max-w-none min-w-0 space-y-6 animate-in fade-in">
           <div className="bg-[#175676] dark:bg-slate-800 rounded-xl p-8 text-white dark:text-slate-100 shadow-md border border-transparent dark:border-slate-700 relative overflow-hidden">
             <Key className="absolute -right-6 -bottom-6 h-48 w-48 text-white/20 dark:text-slate-600 opacity-30" />
             <div className="relative z-10">
@@ -699,15 +836,15 @@ export default function LeitorNfe() {
             </div>
           </div>
           
-          <div className="bg-[#F2C94C]/10 dark:bg-yellow-900/10 border border-[#F2C94C]/30 dark:border-yellow-700/50 text-slate-800 dark:text-yellow-100 p-4 rounded-lg text-sm flex flex-col sm:flex-row justify-between gap-4 items-start sm:items-center">
+          <div className="bg-[#F2C94C]/10 dark:bg-yellow-900/10 border border-[#F2C94C]/30 dark:border-yellow-700/50 text-slate-800 dark:text-yellow-100 p-4 rounded-lg text-sm">
             <div className="flex items-start gap-3">
               <Info className="h-5 w-5 shrink-0 mt-0.5 text-[#C9A02A]" />
-              <p>Como você informou apenas a chave, não é possível ler os itens e impostos. Deseja buscar o XML completo automaticamente?</p>
+              <p>
+                A chave permite apenas a decodificação das informações contidas nos 44 dígitos.
+                Para visualizar produtos, impostos, MVA, ICMS ST, FCP e demais dados fiscais,
+                importe o XML ou cole o conteúdo completo do documento.
+              </p>
             </div>
-            <button onClick={handleBuscarXmlNaSefaz} disabled={isLoadingSefaz} className="shrink-0 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 px-4 py-2 rounded-lg font-bold text-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors flex items-center gap-2">
-              {isLoadingSefaz ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-              Buscar XML Completo
-            </button>
           </div>
         </div>
       )}
@@ -756,6 +893,11 @@ export default function LeitorNfe() {
                   <CheckCircle2 className="h-4 w-4" /> Autorizada
                 </span>
               )}
+              {nfeData.statusTipo === 'CANCELADA' && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-bold bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800/50" title={nfeData.xMotivo}>
+                  <FileX2 className="h-4 w-4" /> Cancelada {nfeData.cStat ? `- ${nfeData.cStat}` : ''}
+                </span>
+              )}
               {nfeData.statusTipo === 'PENDENTE' && (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-bold bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50" title="Sem protocolo SEFAZ">
                   <Clock className="h-4 w-4" /> Pendente
@@ -794,6 +936,68 @@ export default function LeitorNfe() {
                       <p className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase mt-1 line-clamp-2">{nfeData.natOp || "N/A"}</p>
                   </div>
               </div>
+
+              <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+                <div className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 px-5 py-3">
+                  <h3 className="font-bold text-slate-800 dark:text-slate-200">Identificação e Protocolo</h3>
+                </div>
+                <div className="p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                  <InfoBox label="Modelo" value={nfeData.modelo || "N/A"} />
+                  <InfoBox label="Tipo Operação" value={nfeData.tipoOperacao || "N/A"} sub={nfeData.tipoOperacao === "0" ? "Entrada" : nfeData.tipoOperacao === "1" ? "Saída" : undefined} />
+                  <InfoBox label="Finalidade" value={nfeData.finalidade || "N/A"} />
+                  <InfoBox label="Destino Operação" value={nfeData.destinoOperacao || "N/A"} />
+                  <InfoBox label="Tipo Emissão" value={nfeData.tipoEmissao || "N/A"} />
+                  <InfoBox label="Ambiente" value={nfeData.ambiente || "N/A"} sub={nfeData.ambiente === "1" ? "Produção" : nfeData.ambiente === "2" ? "Homologação" : undefined} />
+                  <InfoBox label="Consumidor Final" value={nfeData.consumidorFinal || "N/A"} />
+                  <InfoBox label="Presença Comprador" value={nfeData.presencaComprador || "N/A"} />
+                  {nfeData.numeroProtocolo && (
+                    <InfoBox label="Protocolo SEFAZ" value={nfeData.numeroProtocolo} sub={nfeData.dataRecebimento ? formatarData(nfeData.dataRecebimento) : undefined} />
+                  )}
+                  {nfeData.dataSaidaEntrada && (
+                    <InfoBox label="Saída / Entrada" value={formatarData(nfeData.dataSaidaEntrada)} />
+                  )}
+                </div>
+              </div>
+
+              {(nfeData.pagamentos?.length > 0 || nfeData.transporte) && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {nfeData.pagamentos?.length > 0 && (
+                    <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+                      <div className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 px-5 py-3">
+                        <h3 className="font-bold text-slate-800 dark:text-slate-200">Pagamento</h3>
+                      </div>
+                      <div className="p-5 flex flex-wrap gap-2">
+                        {nfeData.pagamentos.map((pagamento, index) => (
+                          <InfoBox
+                            key={`${pagamento.tipoPagamento}-${index}`}
+                            label={`Forma ${pagamento.tipoPagamento || "N/A"}`}
+                            value={formatarMoeda(pagamento.valor)}
+                            sub={pagamento.indicadorPagamento ? `Indicador: ${pagamento.indicadorPagamento}` : undefined}
+                          />
+                        ))}
+                        {parseFloat(nfeData.valorTroco || 0) > 0 && (
+                          <InfoBox label="Troco" value={formatarMoeda(nfeData.valorTroco)} />
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {nfeData.transporte && (
+                    <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+                      <div className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 px-5 py-3">
+                        <h3 className="font-bold text-slate-800 dark:text-slate-200">Transporte</h3>
+                      </div>
+                      <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <InfoBox label="Modalidade Frete" value={nfeData.transporte.modalidadeFrete || "N/A"} />
+                        {nfeData.transporte.transportadoraNome && <InfoBox label="Transportadora" value={nfeData.transporte.transportadoraNome} />}
+                        {nfeData.transporte.transportadoraDocumento && <InfoBox label="Documento" value={formatarDocumento(nfeData.transporte.transportadoraDocumento)} />}
+                        {nfeData.transporte.placa && <InfoBox label="Veículo" value={nfeData.transporte.placa} sub={nfeData.transporte.ufVeiculo || undefined} />}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
                   <div className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 px-5 py-3 flex items-center gap-2">
                       <MessageSquare className="h-5 w-5 text-slate-500" />
@@ -815,8 +1019,11 @@ export default function LeitorNfe() {
                   </div>
                   <div className="p-5 space-y-4">
                       <div>
-                          <p className="text-[11px] font-bold text-slate-400 uppercase">Razão Social / Nome Fantasia</p>
+                          <p className="text-[11px] font-bold text-slate-400 uppercase">Razão Social</p>
                           <p className="font-bold text-slate-800 dark:text-slate-100 mt-0.5 text-lg">{nfeData.emitNome}</p>
+                          {nfeData.emitFantasia && nfeData.emitFantasia !== nfeData.emitNome && (
+                            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{nfeData.emitFantasia}</p>
+                          )}
                       </div>
                       <div className="grid grid-cols-2 gap-4">
                           <div>
@@ -832,6 +1039,12 @@ export default function LeitorNfe() {
                           <p className="text-[11px] font-bold text-slate-400 uppercase">Endereço Completo</p>
                           <p className="text-sm text-slate-700 dark:text-slate-300 mt-1">{nfeData.emitEnd}</p>
                       </div>
+                      {nfeData.emitEmail && (
+                        <div>
+                          <p className="text-[11px] font-bold text-slate-400 uppercase">E-mail</p>
+                          <p className="text-sm text-slate-700 dark:text-slate-300 mt-1 break-all">{nfeData.emitEmail}</p>
+                        </div>
+                      )}
                   </div>
               </div>
               <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
@@ -844,10 +1057,24 @@ export default function LeitorNfe() {
                           <p className="text-[11px] font-bold text-slate-400 uppercase">Razão Social / Nome Completo</p>
                           <p className="font-bold text-slate-800 dark:text-slate-100 mt-0.5 text-lg">{nfeData.destNome || "Consumidor Final"}</p>
                       </div>
-                      <div>
-                          <p className="text-[11px] font-bold text-slate-400 uppercase">CPF / CNPJ</p>
-                          <p className="font-medium text-slate-700 dark:text-slate-300 mt-0.5">{nfeData.destDoc}</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <p className="text-[11px] font-bold text-slate-400 uppercase">CPF / CNPJ</p>
+                            <p className="font-medium text-slate-700 dark:text-slate-300 mt-0.5">{nfeData.destDoc}</p>
+                        </div>
+                        {nfeData.destIE && (
+                          <div>
+                            <p className="text-[11px] font-bold text-slate-400 uppercase">Inscrição Estadual</p>
+                            <p className="font-medium text-slate-700 dark:text-slate-300 mt-0.5">{nfeData.destIE}</p>
+                          </div>
+                        )}
                       </div>
+                      {nfeData.destEmail && (
+                        <div>
+                          <p className="text-[11px] font-bold text-slate-400 uppercase">E-mail</p>
+                          <p className="text-sm text-slate-700 dark:text-slate-300 mt-1 break-all">{nfeData.destEmail}</p>
+                        </div>
+                      )}
                       <div className="pt-2 border-t border-slate-100 dark:border-slate-700">
                           <p className="text-[11px] font-bold text-slate-400 uppercase">Endereço Completo</p>
                           <p className="text-sm text-slate-700 dark:text-slate-300 mt-1">{nfeData.destEnd}</p>
@@ -911,6 +1138,10 @@ export default function LeitorNfe() {
                       <InfoBox label="Valor Crédito SN" value={formatarMoeda(nfeData.totCredSN)} />
                       <InfoBox label="DIFAL (UF Destino)" value={formatarMoeda(nfeData.totDIFAL)} />
                       <InfoBox label="FCP Total" value={formatarMoeda(nfeData.totFCP)} />
+                      {parseFloat(nfeData.totFCPNormal || 0) > 0 && <InfoBox label="FCP Próprio" value={formatarMoeda(nfeData.totFCPNormal)} />}
+                      {parseFloat(nfeData.totFCPST || 0) > 0 && <InfoBox label="FCP ST" value={formatarMoeda(nfeData.totFCPST)} />}
+                      {parseFloat(nfeData.totFCPSTRet || 0) > 0 && <InfoBox label="FCP ST Retido" value={formatarMoeda(nfeData.totFCPSTRet)} />}
+                      {parseFloat(nfeData.totFCPUFDest || 0) > 0 && <InfoBox label="FCP UF Destino" value={formatarMoeda(nfeData.totFCPUFDest)} />}
 
                       {(parseFloat(nfeData.vBC_ISSQNTot) > 0 || parseFloat(nfeData.totServ) > 0) && (
                         <>
@@ -1023,7 +1254,18 @@ export default function LeitorNfe() {
                                         </h4>
                                         <div className="flex flex-wrap gap-2 text-xs">
                                           <InfoBox label="CFOP / CST" value={`${prod.cfop} / ${prod.cst}`} tooltip={`${obterDescricaoCFOP(prod.cfop)} | ${obterDescricaoCST(prod.cst)}`} />
+                                          {prod.origem !== undefined && prod.origem !== null && prod.origem !== '' && <InfoBox label="Origem Mercadoria" value={prod.origem} />}
+                                          {prod.cest && <InfoBox label="CEST" value={prod.cest} />}
                                           {prod.cBenef && prod.cBenef !== 'SEM CBENEF' && <InfoBoxColor color="amber" label="Benefício (cBenef)" value={prod.cBenef} />}
+                                          {prod.nItemPed && <InfoBox label="Item Pedido" value={prod.nItemPed} sub={prod.xPed ? `Pedido: ${prod.xPed}` : undefined} />}
+                                          {(prod.undTrib || prod.qtdTrib || prod.vUnTrib) && (
+                                            <InfoBox
+                                              label="Unidade Tributável"
+                                              value={`${formatarNumero(prod.qtdTrib || 0)} ${prod.undTrib || ''}`.trim()}
+                                              sub={prod.vUnTrib ? `V. unitário: ${formatarMoeda(prod.vUnTrib)}` : undefined}
+                                            />
+                                          )}
+                                          {prod.ean && prod.ean !== 'SEM GTIN' && <InfoBox label="GTIN / EAN" value={prod.ean} />}
                                           
                                           {parseFloat(prod.vBC_ISSQN) > 0 || parseFloat(prod.vISSQN) > 0 || prod.cListServ ? (
                                             <>
@@ -1035,7 +1277,7 @@ export default function LeitorNfe() {
                                               <InfoBox 
                                                 label={`${parseFloat(prod.vICMSDif) > 0 ? 'ICMS Operação' : 'ICMS Efetivo'} (${formatarNumero(prod.pICMS)}%)`} 
                                                 value={formatarMoeda(parseFloat(prod.vICMSDif) > 0 ? prod.vICMSOp : prod.vICMS)} 
-                                                sub={`BC: ${formatarMoeda(prod.vBC_ICMS)} ${parseFloat(prod.pRedBC) > 0 ? `<br><span class="text-[9px] font-bold text-amber-600">RED. BC ${formatarNumero(prod.pRedBC)}%</span>` : ''}`} 
+                                                sub={parseFloat(prod.pRedBC) > 0 ? `BC: ${formatarMoeda(prod.vBC_ICMS)} | Redução BC: ${formatarNumero(prod.pRedBC)}%` : `BC: ${formatarMoeda(prod.vBC_ICMS)}`} 
                                               />
                                               {parseFloat(prod.vICMSDif) > 0 && (
                                                 <>
@@ -1043,9 +1285,106 @@ export default function LeitorNfe() {
                                                   <InfoBoxColor color="emerald" label={`ICMS Cobrado (${formatarNumero(prod.pICMS)}%)`} value={formatarMoeda(prod.vICMS)} sub={`BC: ${formatarMoeda(prod.vBC_ICMS)}`} />
                                                 </>
                                               )}
-                                              <InfoBox label={`ICMS ST (${formatarNumero(prod.pICMSST)}%)`} value={formatarMoeda(prod.vICMSST)} sub={`BC: ${formatarMoeda(prod.vBC_ICMSST)}`} />
-                                              {parseFloat(prod.vFCPNormal) > 0 && <InfoBox label={`FCP (${formatarNumero(prod.pFCPNormal)}%)`} value={formatarMoeda(prod.vFCPNormal)} sub={`BC: ${formatarMoeda(prod.vBC_ICMS)}`} />}
-                                              {parseFloat(prod.vFCPST) > 0 && <InfoBox label={`FCP ST`} value={formatarMoeda(prod.vFCPST)} sub={`BC: ${formatarMoeda(prod.vBC_ICMSST)}`} />}
+                                              {(parseFloat(prod.vBC_ICMSST) > 0 ||
+                                                parseFloat(prod.vICMSST) > 0 ||
+                                                parseFloat(prod.pMVAST) > 0 ||
+                                                parseFloat(prod.pRedBCST) > 0) && (
+                                                <>
+                                                  <InfoBox
+                                                    label={`ICMS ST (${formatarNumero(prod.pICMSST)}%)`}
+                                                    value={formatarMoeda(prod.vICMSST)}
+                                                    sub={`BC ST: ${formatarMoeda(prod.vBC_ICMSST)}`}
+                                                  />
+                                                  {prod.modBCST && (
+                                                    <InfoBox
+                                                      label="Modalidade BC ST"
+                                                      value={prod.modBCST}
+                                                    />
+                                                  )}
+                                                  {parseFloat(prod.pMVAST) > 0 && (
+                                                    <InfoBoxColor
+                                                      color="amber"
+                                                      label="MVA ICMS ST"
+                                                      value={`${formatarNumero(prod.pMVAST)}%`}
+                                                    />
+                                                  )}
+                                                  {parseFloat(prod.pRedBCST) > 0 && (
+                                                    <InfoBoxColor
+                                                      color="amber"
+                                                      label="Redução BC ST"
+                                                      value={`${formatarNumero(prod.pRedBCST)}%`}
+                                                    />
+                                                  )}
+                                                </>
+                                              )}
+
+                                              {(parseFloat(prod.vBCSTRet) > 0 ||
+                                                parseFloat(prod.vICMSSTRet) > 0 ||
+                                                parseFloat(prod.vICMSSubstituto) > 0) && (
+                                                <>
+                                                  <InfoBox
+                                                    label={`ST Retido (${formatarNumero(prod.pST)}%)`}
+                                                    value={formatarMoeda(prod.vICMSSTRet)}
+                                                    sub={`BC ST retida: ${formatarMoeda(prod.vBCSTRet)}`}
+                                                  />
+                                                  {parseFloat(prod.vICMSSubstituto) > 0 && (
+                                                    <InfoBox
+                                                      label="ICMS Substituto"
+                                                      value={formatarMoeda(prod.vICMSSubstituto)}
+                                                    />
+                                                  )}
+                                                </>
+                                              )}
+
+                                              {parseFloat(prod.vFCPNormal) > 0 && (
+                                                <InfoBox
+                                                  label={`FCP (${formatarNumero(prod.pFCPNormal)}%)`}
+                                                  value={formatarMoeda(prod.vFCPNormal)}
+                                                  sub={`BC FCP: ${formatarMoeda(prod.vBCFCP)}`}
+                                                />
+                                              )}
+
+                                              {parseFloat(prod.vFCPST) > 0 && (
+                                                <InfoBox
+                                                  label={`FCP ST (${formatarNumero(prod.pFCPST)}%)`}
+                                                  value={formatarMoeda(prod.vFCPST)}
+                                                  sub={`BC FCP ST: ${formatarMoeda(prod.vBCFCPST)}`}
+                                                />
+                                              )}
+
+                                              {parseFloat(prod.vFCPSTRet) > 0 && (
+                                                <InfoBox
+                                                  label={`FCP ST Retido (${formatarNumero(prod.pFCPSTRet)}%)`}
+                                                  value={formatarMoeda(prod.vFCPSTRet)}
+                                                  sub={`BC FCP ST retida: ${formatarMoeda(prod.vBCFCPSTRet)}`}
+                                                />
+                                              )}
+
+                                              {parseFloat(prod.vICMSDeson) > 0 && (
+                                                <InfoBoxColor
+                                                  color="amber"
+                                                  label="ICMS Desonerado"
+                                                  value={formatarMoeda(prod.vICMSDeson)}
+                                                  sub={prod.motDesICMS ? `Motivo: ${prod.motDesICMS}` : undefined}
+                                                />
+                                              )}
+
+                                              {parseFloat(prod.vCredICMSSN) > 0 && (
+                                                <InfoBoxColor
+                                                  color="emerald"
+                                                  label={`Crédito SN (${formatarNumero(prod.pCredSN)}%)`}
+                                                  value={formatarMoeda(prod.vCredICMSSN)}
+                                                />
+                                              )}
+
+                                              {(parseFloat(prod.vBCEfet) > 0 ||
+                                                parseFloat(prod.vICMSEfet) > 0) && (
+                                                <InfoBox
+                                                  label={`ICMS Efetivo (${formatarNumero(prod.pICMSEfet)}%)`}
+                                                  value={formatarMoeda(prod.vICMSEfet)}
+                                                  sub={`BC efetiva: ${formatarMoeda(prod.vBCEfet)} | Red.: ${formatarNumero(prod.pRedBCEfet)}%`}
+                                                />
+                                              )}
                                             </>
                                           )}
                                         </div>
@@ -1066,9 +1405,13 @@ export default function LeitorNfe() {
                                       <div>
                                         <h4 className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2 border-b border-slate-200 dark:border-slate-700 pb-1 mt-4"><Landmark className="w-3 h-3 inline mr-1 -mt-0.5" /> Impostos Federais</h4>
                                         <div className="flex flex-wrap gap-2 text-xs">
-                                          <InfoBox label={`IPI (${formatarNumero(prod.pIPI)}%)`} value={formatarMoeda(prod.vIPI)} sub={`BC: ${formatarMoeda(prod.vBC_IPI)}`} />
-                                          <InfoBox label={`PIS (${formatarNumero(prod.pPIS)}%)`} value={formatarMoeda(prod.vPIS)} sub={`BC: ${formatarMoeda(prod.vBC_PIS)}`} />
-                                          <InfoBox label={`COFINS (${formatarNumero(prod.pCOFINS)}%)`} value={formatarMoeda(prod.vCOFINS)} sub={`BC: ${formatarMoeda(prod.vBC_COFINS)}`} />
+                                          <InfoBox label={`IPI (${formatarNumero(prod.pIPI)}%)`} value={formatarMoeda(prod.vIPI)} sub={`CST: ${prod.cstIPI || '-'} | BC: ${formatarMoeda(prod.vBC_IPI)}${prod.cEnqIPI ? ` | Enq.: ${prod.cEnqIPI}` : ''}`} />
+                                          <InfoBox label={`PIS (${formatarNumero(prod.pPIS)}%)`} value={formatarMoeda(prod.vPIS)} sub={`CST: ${prod.cstPIS || '-'} | BC: ${formatarMoeda(prod.vBC_PIS)}`} />
+                                          <InfoBox label={`COFINS (${formatarNumero(prod.pCOFINS)}%)`} value={formatarMoeda(prod.vCOFINS)} sub={`CST: ${prod.cstCOFINS || '-'} | BC: ${formatarMoeda(prod.vBC_COFINS)}`} />
+                                          {(parseFloat(prod.vII || 0) > 0 || parseFloat(prod.vBC_II || 0) > 0) && (
+                                            <InfoBox label="Imposto de Importação" value={formatarMoeda(prod.vII)} sub={`BC: ${formatarMoeda(prod.vBC_II)}${parseFloat(prod.vDespAdu || 0) > 0 ? ` | Desp. aduaneiras: ${formatarMoeda(prod.vDespAdu)}` : ''}`} />
+                                          )}
+                                          {parseFloat(prod.vIOF || 0) > 0 && <InfoBox label="IOF" value={formatarMoeda(prod.vIOF)} />}
                                         </div>
                                       </div>
 
@@ -1076,8 +1419,11 @@ export default function LeitorNfe() {
                                         <div>
                                           <h4 className="text-[10px] font-bold text-emerald-600 dark:text-emerald-500 uppercase tracking-widest mb-2 border-b border-emerald-100 dark:border-emerald-800/30 pb-1 mt-4"><Receipt className="w-3 h-3 inline mr-1 -mt-0.5" /> Reforma Tributária</h4>
                                           <div className="flex flex-wrap gap-2 text-xs">
-                                            <InfoBoxColor color="emerald" label={`IBS (${formatarNumero(prod.pIBS)}%)`} value={formatarMoeda(prod.vIBS)} sub={`BC: ${formatarMoeda(prod.vBC_IBSCBS)}`} />
+                                            <InfoBoxColor color="emerald" label={`IBS UF (${formatarNumero(prod.pIBS)}%)`} value={formatarMoeda(prod.vIBS)} sub={`BC: ${formatarMoeda(prod.vBC_IBSCBS)}`} />
+                                            {parseFloat(prod.pIBSMun || 0) > 0 && <InfoBoxColor color="emerald" label="IBS Municipal %" value={`${formatarNumero(prod.pIBSMun)}%`} />}
                                             <InfoBoxColor color="emerald" label={`CBS (${formatarNumero(prod.pCBS)}%)`} value={formatarMoeda(prod.vCBS)} sub={`BC: ${formatarMoeda(prod.vBC_IBSCBS)}`} />
+                                            {prod.cstIBSCBS && <InfoBox label="CST IBS/CBS" value={prod.cstIBSCBS} />}
+                                            {prod.cClassTrib && <InfoBox label="Classificação Tributária" value={prod.cClassTrib} />}
                                           </div>
                                         </div>
                                       )}

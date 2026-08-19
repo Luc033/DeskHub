@@ -1,22 +1,26 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  UploadCloud,
-  FileArchive,
-  Loader2,
   AlertCircle,
-  CheckCircle2,
-  Settings2,
-  Plus,
-  Trash2,
+  FileArchive,
+  Filter,
+  Layers3,
+  Loader2,
   Play,
   RotateCw,
-  Layers3,
+  Settings2,
   Sigma,
-  Filter,
-  Table2,
-  FileCheck2,
-  Info,
+  SlidersHorizontal,
+  X,
+  ArrowLeft,
 } from "lucide-react";
+
+import AnalysisAccordion from "./nfe-batch/AnalysisAccordion";
+import AnalysisSidebar from "./nfe-batch/AnalysisSidebar";
+import FileSection from "./nfe-batch/FileSection";
+import GroupBySection from "./nfe-batch/GroupBySection";
+import MetricsSection from "./nfe-batch/MetricsSection";
+import FiltersSection from "./nfe-batch/FiltersSection";
+import AnalysisResults from "./nfe-batch/AnalysisResults";
 
 // ============================================================
 // CONSTANTES
@@ -235,7 +239,7 @@ function parseSingleFilterValue(value, field) {
 // COMPONENTE
 // ============================================================
 
-export default function BatchNfeAnalyzer() {
+export default function BatchNfeAnalyzer({ onBack }) {
   const inputRef = useRef(null);
 
   // ----------------------------------------------------------
@@ -257,10 +261,19 @@ export default function BatchNfeAnalyzer() {
   // UI
   // ----------------------------------------------------------
 
-  const [isDragging, setIsDragging] = useState(false);
   const [isInspecting, setIsInspecting] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState("");
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileConfigOpen, setMobileConfigOpen] = useState(false);
+
+  const [openSections, setOpenSections] = useState({
+    files: true,
+    groupBy: false,
+    metrics: false,
+    filters: false,
+  });
 
   // ----------------------------------------------------------
   // CONFIGURAÇÃO
@@ -376,6 +389,18 @@ export default function BatchNfeAnalyzer() {
 
   const inspectionSummary = inspection?.summary || inspection?.metadata || {};
 
+  function toggleSection(section) {
+    setOpenSections((current) => ({
+      ...current,
+      [section]: !current[section],
+    }));
+  }
+
+  function handleIncludeCancelledChange(checked) {
+    setIncludeCancelled(checked);
+    setResult(null);
+  }
+
   // ==========================================================
   // ALTERAÇÃO DO ESCOPO
   // ==========================================================
@@ -427,6 +452,11 @@ export default function BatchNfeAnalyzer() {
     setError("");
     setInspection(null);
     setResult(null);
+
+    setOpenSections((current) => ({
+      ...current,
+      files: true,
+    }));
 
     if (!selectedFile) {
       setFile(null);
@@ -481,6 +511,13 @@ export default function BatchNfeAnalyzer() {
       }
 
       setInspection(data);
+
+      setOpenSections({
+        files: false,
+        groupBy: true,
+        metrics: false,
+        filters: false,
+      });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -904,6 +941,15 @@ export default function BatchNfeAnalyzer() {
     setFilters([]);
     setIncludeCancelled(false);
 
+    setSidebarCollapsed(false);
+    setMobileConfigOpen(false);
+    setOpenSections({
+      files: true,
+      groupBy: false,
+      metrics: false,
+      filters: false,
+    });
+
     if (inputRef.current) {
       inputRef.current.value = "";
     }
@@ -919,666 +965,469 @@ export default function BatchNfeAnalyzer() {
   // RENDER
   // ==========================================================
 
+  const executeDisabled =
+    !inspection || catalogLoading || metrics.length === 0 || isInspecting;
+
+  const configurationContent = (
+    <>
+      {/* =====================================================
+          ESCOPO
+      ===================================================== */}
+
+      <section className="border-b border-slate-200 px-4 py-4 dark:border-slate-700">
+        <div className="mb-2.5 flex items-center gap-2">
+          <Settings2 className="h-3.5 w-3.5 text-slate-400" />
+
+          <span className="text-[10px] font-black uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">
+            Escopo da análise
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+          <button
+            type="button"
+            onClick={() => changeScope("nfe")}
+            className={`
+              rounded-lg px-3 py-2 text-xs font-bold transition-all
+              ${
+                scope === "nfe"
+                  ? "bg-white text-[#175676] shadow-sm dark:bg-slate-900 dark:text-[#F2C94C]"
+                  : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+              }
+            `}
+          >
+            NF-e
+          </button>
+
+          <button
+            type="button"
+            onClick={() => changeScope("item")}
+            className={`
+              rounded-lg px-3 py-2 text-xs font-bold transition-all
+              ${
+                scope === "item"
+                  ? "bg-white text-[#175676] shadow-sm dark:bg-slate-900 dark:text-[#F2C94C]"
+                  : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+              }
+            `}
+          >
+            Itens
+          </button>
+        </div>
+
+        <p className="mt-2 text-[9px] leading-relaxed text-slate-400 dark:text-slate-500">
+          {scope === "nfe"
+            ? "Uma linha de origem representa uma NF-e normalizada."
+            : "Uma linha de origem representa um item das NF-es processadas."}
+        </p>
+      </section>
+
+      {/* =====================================================
+          1. ARQUIVOS
+      ===================================================== */}
+
+      <AnalysisAccordion
+        number={1}
+        title="Arquivos"
+        icon={FileArchive}
+        open={openSections.files}
+        onToggle={() => toggleSection("files")}
+        badge={inspection ? "Pronto" : file ? "1" : null}
+      >
+        <FileSection
+          file={file}
+          inspected={Boolean(inspection)}
+          onSelectFile={selectFile}
+          onRemoveFile={() => selectFile(null)}
+          onInspect={inspectZip}
+          isInspecting={isInspecting}
+        />
+      </AnalysisAccordion>
+
+      {/* =====================================================
+          2. AGRUPAMENTOS
+      ===================================================== */}
+
+      <AnalysisAccordion
+        number={2}
+        title="Agrupamentos"
+        icon={Layers3}
+        open={openSections.groupBy}
+        onToggle={() => toggleSection("groupBy")}
+        badge={groupBy.length}
+        disabled={!inspection}
+      >
+        <GroupBySection
+          groups={groupBy}
+          fields={groupableFields}
+          maxGroups={MAX_GROUPS}
+          onAdd={addGroup}
+          onUpdate={updateGroup}
+          onRemove={removeGroup}
+        />
+      </AnalysisAccordion>
+
+      {/* =====================================================
+          3. MÉTRICAS
+      ===================================================== */}
+
+      <AnalysisAccordion
+        number={3}
+        title="Métricas"
+        icon={Sigma}
+        open={openSections.metrics}
+        onToggle={() => toggleSection("metrics")}
+        badge={metrics.length}
+        disabled={!inspection}
+      >
+        <MetricsSection
+          metrics={metrics}
+          fields={metricFields}
+          getAggregations={getFieldAggregations}
+          onAdd={addMetric}
+          onUpdateField={updateMetricField}
+          onUpdateAggregation={updateMetricAggregation}
+          onRemove={removeMetric}
+        />
+      </AnalysisAccordion>
+
+      {/* =====================================================
+          4. FILTROS
+      ===================================================== */}
+
+      <AnalysisAccordion
+        number={4}
+        title="Filtros"
+        icon={Filter}
+        open={openSections.filters}
+        onToggle={() => toggleSection("filters")}
+        badge={filters.length || null}
+        disabled={!inspection}
+      >
+        <FiltersSection
+          filters={filters}
+          fields={fields}
+          getOperators={getFieldOperators}
+          onAdd={addFilter}
+          onUpdateField={updateFilterField}
+          onUpdateOperator={updateFilterOperator}
+          onUpdateValue={updateFilterValue}
+          onRemove={removeFilter}
+        />
+      </AnalysisAccordion>
+    </>
+  );
+
   return (
-    <div className="h-[calc(100dvh-5.5rem)] min-h-0 overflow-y-auto overscroll-contain pr-1 sm:pr-2 pb-12">
-      <div className="space-y-6 animate-in fade-in duration-300">
-        {/* =====================================================
-            CABEÇALHO
-        ===================================================== */}
+    <div
+      className="
+        flex min-h-[calc(100dvh-5.5rem)] flex-col
+        gap-3 pb-4
+        xl:h-[calc(100dvh-5.5rem)]
+        xl:min-h-0
+        xl:overflow-hidden
+      "
+    >
+      {/* =====================================================
+          CABEÇALHO DA WORKSPACE
+      ===================================================== */}
 
+      <header className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
-              <FileArchive className="h-6 w-6 text-[#1FA697]" />
-              Análise de NF-e em lote
-            </h2>
+          <div className="flex min-w-0 items-start gap-3">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                title="Voltar"
+                aria-label="Voltar"
+                className="
+          flex h-9 w-9 shrink-0
+          items-center justify-center
+          rounded-lg
+          border border-slate-300
+          bg-white
+          text-slate-500
+          shadow-sm
+          transition-all
+          hover:border-[#1FA697]/60
+          hover:bg-[#1FA697]/5
+          hover:text-[#1FA697]
+          dark:border-slate-700
+          dark:bg-slate-800
+          dark:text-slate-400
+          dark:hover:border-[#F2C94C]/60
+          dark:hover:bg-[#F2C94C]/5
+          dark:hover:text-[#F2C94C]
+        "
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+            )}
 
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Importe um ZIP com XMLs e configure a análise de forma personalizada.
-            </p>
+            <FileArchive className="mt-1.5 h-6 w-6 shrink-0 text-[#1FA697] dark:text-[#F2C94C]" />
+
+            <div className="min-w-0">
+              <h2 className="text-2xl font-black text-slate-800 dark:text-slate-100">
+                Análise de NF-e em lote
+              </h2>
+
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Importe um ZIP com XMLs e configure a análise de forma
+                personalizada.
+              </p>
+            </div>
           </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          {/* Drawer em notebooks/telas menores */}
+
+          <button
+            type="button"
+            onClick={() => setMobileConfigOpen(true)}
+            className="
+              inline-flex items-center justify-center gap-2
+              rounded-lg border border-slate-200
+              bg-white px-3 py-2
+              text-xs font-bold text-slate-600
+              shadow-sm transition-all
+              hover:border-[#175676]/40
+              hover:text-[#175676]
+              xl:hidden
+              dark:border-slate-700
+              dark:bg-slate-900
+              dark:text-slate-300
+              dark:hover:border-[#F2C94C]/40
+              dark:hover:text-[#F2C94C]
+            "
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            Configurar análise
+          </button>
 
           {(file || inspection || result) && (
             <button
               type="button"
               onClick={resetAnalyzer}
-              className="self-start md:self-auto flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white transition-colors"
+              className="
+                inline-flex items-center justify-center gap-2
+                rounded-lg border border-slate-200
+                bg-white px-3 py-2
+                text-xs font-bold text-slate-500
+                shadow-sm transition-colors
+                hover:bg-slate-50
+                hover:text-slate-800
+                dark:border-slate-700
+                dark:bg-slate-900
+                dark:text-slate-400
+                dark:hover:bg-slate-800
+                dark:hover:text-white
+              "
             >
-              <RotateCw className="h-4 w-4" />
+              <RotateCw className="h-3.5 w-3.5" />
               Limpar análise
             </button>
           )}
         </div>
-
-        {/* =====================================================
-            ERRO
-        ===================================================== */}
-
-        {error && (
-          <div className="flex items-start gap-3 p-4 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 animate-in fade-in slide-in-from-top-2 duration-300">
-            <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
-
-            <div>
-              <strong className="block text-sm">
-                Não foi possível concluir a operação
-              </strong>
-
-              <p className="text-sm mt-1">{error}</p>
-            </div>
-          </div>
-        )}
-
-        {/* =====================================================
-            ANTES DA INSPEÇÃO
-        ===================================================== */}
-
-        {!inspection ? (
-          <div className="max-w-3xl mx-auto animate-in fade-in zoom-in-95 duration-500">
-            <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
-              <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700">
-                <h3 className="font-bold text-slate-800 dark:text-slate-100">
-                  1. Arquivo
-                </h3>
-
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  O ZIP é processado temporariamente e os XMLs não são persistidos.
-                </p>
-              </div>
-
-              <div className="p-6">
-                <div
-                  className={`
-                    relative rounded-xl border-2 border-dashed
-                    transition-all duration-300 cursor-pointer
-                    ${
-                      isDragging
-                        ? "border-[#1FA697] bg-[#1FA697]/10 scale-[1.01] shadow-sm"
-                        : "border-slate-300 dark:border-slate-600 hover:border-[#1FA697] hover:bg-slate-50/80 dark:hover:bg-slate-900/30"
-                    }
-                  `}
-                  onDragOver={(event) => {
-                    event.preventDefault();
-                    setIsDragging(true);
-                  }}
-                  onDragLeave={(event) => {
-                    event.preventDefault();
-                    setIsDragging(false);
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    setIsDragging(false);
-                    selectFile(event.dataTransfer.files?.[0]);
-                  }}
-                >
-                  <input
-                    ref={inputRef}
-                    type="file"
-                    accept=".zip,application/zip"
-                    className="absolute inset-0 z-10 opacity-0 cursor-pointer"
-                    onChange={(event) => selectFile(event.target.files?.[0])}
-                  />
-
-                  <div className="p-10 text-center pointer-events-none">
-                    <div
-                      className={`
-                        h-16 w-16 mx-auto rounded-2xl
-                        flex items-center justify-center
-                        transition-all duration-300
-                        ${
-                          file
-                            ? "bg-[#1FA697]/10 scale-105"
-                            : "bg-slate-100 dark:bg-slate-700"
-                        }
-                      `}
-                    >
-                      {file ? (
-                        <FileArchive className="h-8 w-8 text-[#1FA697]" />
-                      ) : (
-                        <UploadCloud className="h-8 w-8 text-slate-400" />
-                      )}
-                    </div>
-
-                    <p className="font-bold text-slate-700 dark:text-slate-200 mt-4">
-                      {file ? file.name : "Selecione ou arraste um arquivo ZIP"}
-                    </p>
-
-                    {!file && (
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
-                        ZIP contendo arquivos XML de NF-e
-                      </p>
-                    )}
-
-                    {file && (
-                      <span className="inline-flex mt-3 px-2.5 py-1 rounded-full bg-[#1FA697]/10 text-[#1FA697] text-xs font-bold">
-                        {(file.size / 1024 / 1024).toFixed(2)} MB
-                      </span>
-                    )}
-
-                    <p className="text-[11px] text-slate-400 mt-3">
-                      Limite de {MAX_ZIP_SIZE_MB} MB
-                    </p>
-                  </div>
-                </div>
-
-                {file && (
-                  <div className="flex justify-end mt-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                    <button
-                      type="button"
-                      onClick={inspectZip}
-                      disabled={isInspecting}
-                      className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#175676] dark:bg-[#F2C94C] text-white dark:text-slate-900 font-bold text-sm hover:opacity-90 disabled:opacity-50 transition-all active:scale-[0.98]"
-                    >
-                      {isInspecting ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          Inspecionando...
-                        </>
-                      ) : (
-                        <>
-                          <FileCheck2 className="h-4 w-4" />
-                          Inspecionar ZIP
-                        </>
-                      )}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        ) : (
-          /* =====================================================
-              DEPOIS DA INSPEÇÃO — GRID PRINCIPAL
-          ===================================================== */
-
-          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.35fr)] gap-6 items-start animate-in fade-in duration-700">
-            {/* ===================================================
-                COLUNA ESQUERDA — ARQUIVO + CONFIGURAÇÃO
-            =================================================== */}
-
-            <div className="min-w-0 space-y-6">
-              {/* ARQUIVO COMPACTO */}
-
-              {file && (
-                <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden animate-in fade-in slide-in-from-top-4 zoom-in-95 duration-500">
-                  <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-4">
-                    <div>
-                      <h3 className="font-bold text-slate-800 dark:text-slate-100">
-                        1. Arquivo
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        ZIP inspecionado e pronto para análise.
-                      </p>
-                    </div>
-
-                    <CheckCircle2 className="h-5 w-5 text-[#1FA697] shrink-0" />
-                  </div>
-
-                  <div className="p-5">
-                    <div className="flex items-center gap-4 p-4 rounded-xl border border-[#1FA697]/20 bg-[#1FA697]/5 dark:bg-[#1FA697]/10">
-                      <div className="h-11 w-11 rounded-xl bg-[#1FA697]/10 flex items-center justify-center shrink-0">
-                        <FileArchive className="h-5 w-5 text-[#1FA697]" />
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#1FA697]">
-                          Arquivo carregado
-                        </p>
-
-                        <p
-                          className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate mt-0.5"
-                          title={file.name}
-                        >
-                          {file.name}
-                        </p>
-
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                          {(file.size / 1024 / 1024).toFixed(2)} MB
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* RESUMO DA INSPEÇÃO */}
-
-              <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-500">
-                <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
-                  <CheckCircle2 className="h-5 w-5 text-[#1FA697]" />
-
-                  <div>
-                    <h3 className="font-bold text-slate-800 dark:text-slate-100">
-                      Arquivo validado
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Resumo encontrado durante a inspeção do ZIP.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-5 grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  <SummaryCard
-                    label="XMLs"
-                    value={inspectionSummary.arquivosXml ?? 0}
-                  />
-
-                  <SummaryCard
-                    label="NF-es únicas"
-                    value={inspectionSummary.nfesUnicas ?? 0}
-                  />
-
-                  <SummaryCard
-                    label="Duplicadas"
-                    value={inspectionSummary.nfesDuplicadas ?? 0}
-                  />
-
-                  <SummaryCard
-                    label="Cancelamentos"
-                    value={inspectionSummary.eventosCancelamento ?? 0}
-                  />
-
-                  <SummaryCard
-                    label="Outros XMLs"
-                    value={inspectionSummary.outrosXmls ?? 0}
-                  />
-
-                  <SummaryCard
-                    label="Erros"
-                    value={inspectionSummary.erros ?? 0}
-                  />
-                </div>
-              </div>
+      </header>
 
       {/* =====================================================
-          CONSTRUTOR
+          ERRO
       ===================================================== */}
 
-      {inspection && (
-        <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden animate-in fade-in slide-in-from-bottom-6 duration-700">
-          <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700">
-            <h3 className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-              <Settings2 className="h-5 w-5 text-[#175676] dark:text-[#F2C94C]" />
-              2. Configurar análise
-            </h3>
+      {error && (
+        <div
+          className="
+            flex shrink-0 items-start gap-3
+            rounded-xl border border-red-200
+            bg-red-50 px-4 py-3
+            text-red-700
+            animate-in fade-in slide-in-from-top-2 duration-200
+            dark:border-red-900/50
+            dark:bg-red-900/20
+            dark:text-red-400
+          "
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+
+          <div className="min-w-0">
+            <strong className="block text-xs font-black">
+              Não foi possível concluir a operação
+            </strong>
+
+            <p className="mt-0.5 break-words text-xs">{error}</p>
           </div>
+        </div>
+      )}
 
-          <div className="p-6 space-y-8">
-            {/* =================================================
-                ESCOPO
-            ================================================= */}
+      {/* =====================================================
+          WORKSPACE
+      ===================================================== */}
 
-            <section>
-              <label className="block text-xs font-bold uppercase tracking-wide text-slate-400 mb-3">
-                Escopo da análise
-              </label>
+      <div
+        className="
+          flex min-h-[620px] min-w-0 flex-1 gap-3
+          xl:min-h-0
+        "
+      >
+        <AnalysisSidebar
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((current) => !current)}
+          includeCancelled={includeCancelled}
+          onIncludeCancelledChange={handleIncludeCancelledChange}
+          onExecute={analyze}
+          isAnalyzing={isAnalyzing}
+          executeDisabled={executeDisabled}
+        >
+          {configurationContent}
+        </AnalysisSidebar>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <ScopeButton
-                  active={scope === "nfe"}
-                  title="NF-e"
-                  description="Uma linha lógica por nota fiscal."
-                  onClick={() => changeScope("nfe")}
-                />
+        <AnalysisResults
+          inspectionSummary={inspectionSummary}
+          analysis={analysis}
+          isAnalyzing={isAnalyzing}
+          hasFile={Boolean(file)}
+          hasInspection={Boolean(inspection)}
+          onExecute={analyze}
+          sidebarCollapsed={sidebarCollapsed}
+          onOpenSidebar={() => setSidebarCollapsed(false)}
+        />
+      </div>
 
-                <ScopeButton
-                  active={scope === "item"}
-                  title="Itens da NF-e"
-                  description="Uma linha lógica por produto/item."
-                  onClick={() => changeScope("item")}
-                />
+      {/* =====================================================
+          DRAWER RESPONSIVO DE CONFIGURAÇÕES
+      ===================================================== */}
+
+      {mobileConfigOpen && (
+        <>
+          <button
+            type="button"
+            aria-label="Fechar configurações"
+            onClick={() => setMobileConfigOpen(false)}
+            className="
+              fixed inset-0 z-[80]
+              bg-slate-950/30
+              backdrop-blur-[1px]
+              animate-in fade-in duration-150
+              xl:hidden
+            "
+          />
+
+          <aside
+            className="
+              fixed bottom-0 left-0 top-0 z-[90]
+              flex w-[min(360px,calc(100vw-1rem))]
+              flex-col overflow-hidden
+              border-r border-slate-200
+              bg-white shadow-2xl
+              animate-in slide-in-from-left-4 duration-200
+              xl:hidden
+              dark:border-slate-700
+              dark:bg-slate-900
+            "
+          >
+            <div
+              className="
+                flex h-[58px] shrink-0
+                items-center justify-between gap-3
+                border-b border-slate-200
+                px-4
+                dark:border-slate-700
+              "
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div
+                  className="
+                    flex h-8 w-8 shrink-0
+                    items-center justify-center
+                    rounded-lg
+                    bg-[#175676]/10
+                    dark:bg-[#F2C94C]/10
+                  "
+                >
+                  <Settings2 className="h-4 w-4 text-[#175676] dark:text-[#F2C94C]" />
+                </div>
+
+                <div className="min-w-0">
+                  <h3 className="truncate text-sm font-black text-slate-800 dark:text-slate-100">
+                    Configurações da análise
+                  </h3>
+
+                  <p className="truncate text-[10px] text-slate-400 dark:text-slate-500">
+                    Ajuste o processamento dos XMLs
+                  </p>
+                </div>
               </div>
 
-              <div className="flex items-start gap-2 mt-3 text-xs text-slate-500 dark:text-slate-400">
-                <Info className="h-4 w-4 shrink-0 mt-0.5" />
+              <button
+                type="button"
+                onClick={() => setMobileConfigOpen(false)}
+                className="
+                  flex h-8 w-8 shrink-0
+                  items-center justify-center
+                  rounded-lg
+                  text-slate-400
+                  transition-colors
+                  hover:bg-slate-100
+                  hover:text-slate-700
+                  dark:hover:bg-slate-800
+                  dark:hover:text-slate-200
+                "
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-                <span>
-                  Use NF-e para analisar valores totais da nota. Use Itens para
-                  análises de CFOP, NCM, produtos e impostos por item.
-                </span>
-              </div>
-            </section>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain custom-scrollbar">
+              {configurationContent}
+            </div>
 
-            {/* =================================================
-                AGRUPAMENTOS
-            ================================================= */}
-
-            <section className="border-t border-slate-200 dark:border-slate-700 pt-6">
-              <SectionHeader
-                icon={Layers3}
-                title="Agrupamentos"
-                description="Define como os resultados serão separados."
-                action={
-                  <button
-                    type="button"
-                    onClick={addGroup}
-                    disabled={groupBy.length >= MAX_GROUPS}
-                    className="flex items-center gap-1.5 text-xs font-bold text-[#175676] dark:text-[#F2C94C] disabled:opacity-40"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Adicionar
-                  </button>
-                }
-              />
-
-              {groupBy.length === 0 ? (
-                <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-900/40 text-sm text-slate-500">
-                  Nenhum agrupamento. O resultado será um total consolidado.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {groupBy.map((group, index) => (
-                    <div key={group.id} className="flex gap-3 items-center">
-                      <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-xs font-bold text-slate-500 shrink-0">
-                        {index + 1}
-                      </div>
-
-                      <select
-                        value={group.field}
-                        onChange={(event) =>
-                          updateGroup(group.id, event.target.value)
-                        }
-                        className="flex-1 px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#175676]"
-                      >
-                        {groupableFields.map((field) => (
-                          <option key={field.id} value={field.id}>
-                            {field.label || field.id}
-                          </option>
-                        ))}
-                      </select>
-
-                      <button
-                        type="button"
-                        onClick={() => removeGroup(group.id)}
-                        className="p-2.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-                        title="Remover agrupamento"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <p className="text-[11px] text-slate-400 mt-2">
-                Máximo de {MAX_GROUPS} agrupamentos.
-              </p>
-            </section>
-
-            {/* =================================================
-                MÉTRICAS
-            ================================================= */}
-
-            <section className="border-t border-slate-200 dark:border-slate-700 pt-6">
-              <SectionHeader
-                icon={Sigma}
-                title="Métricas"
-                description="Valores que serão calculados para cada grupo."
-                action={
-                  <button
-                    type="button"
-                    onClick={addMetric}
-                    className="flex items-center gap-1.5 text-xs font-bold text-[#175676] dark:text-[#F2C94C]"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Adicionar
-                  </button>
-                }
-              />
-
-              <div className="space-y-3">
-                {metrics.map((metric, index) => {
-                  const currentField = fieldMap[metric.field];
-
-                  const aggregations = getFieldAggregations(currentField);
-
-                  return (
-                    <div
-                      key={metric.id}
-                      className="grid grid-cols-1 md:grid-cols-[32px_1fr_1fr_44px] gap-3 items-center"
-                    >
-                      <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-xs font-bold text-slate-500">
-                        {index + 1}
-                      </div>
-
-                      <select
-                        value={metric.field}
-                        onChange={(event) =>
-                          updateMetricField(metric.id, event.target.value)
-                        }
-                        className="px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#175676]"
-                      >
-                        {metricFields.map((field) => (
-                          <option key={field.id} value={field.id}>
-                            {field.label || field.id}
-                          </option>
-                        ))}
-                      </select>
-
-                      <select
-                        value={metric.aggregation}
-                        onChange={(event) =>
-                          updateMetricAggregation(metric.id, event.target.value)
-                        }
-                        className="px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#175676]"
-                      >
-                        {aggregations.map((aggregation) => (
-                          <option key={aggregation} value={aggregation}>
-                            {AGGREGATION_LABELS[aggregation] || aggregation}
-                          </option>
-                        ))}
-                      </select>
-
-                      <button
-                        type="button"
-                        disabled={metrics.length <= 1}
-                        onClick={() => removeMetric(metric.id)}
-                        className="p-2.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-30 transition-colors"
-                        title="Remover métrica"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* =================================================
-                FILTROS
-            ================================================= */}
-
-            <section className="border-t border-slate-200 dark:border-slate-700 pt-6">
-              <SectionHeader
-                icon={Filter}
-                title="Filtros"
-                description="Restringe os registros considerados no cálculo."
-                action={
-                  <button
-                    type="button"
-                    onClick={addFilter}
-                    className="flex items-center gap-1.5 text-xs font-bold text-[#175676] dark:text-[#F2C94C]"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Adicionar filtro
-                  </button>
-                }
-              />
-
-              {filters.length === 0 ? (
-                <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-900/40 text-sm text-slate-500">
-                  Nenhum filtro aplicado.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {filters.map((filter) => {
-                    const currentField = fieldMap[filter.field];
-
-                    const operators = getFieldOperators(currentField);
-
-                    const noValue = EMPTY_VALUE_OPERATORS.includes(
-                      filter.operator,
-                    );
-
-                    const between = filter.operator === "between";
-
-                    const isList =
-                      filter.operator === "in" || filter.operator === "notIn";
-
-                    return (
-                      <div
-                        key={filter.id}
-                        className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30"
-                      >
-                        <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr_1.5fr_44px] gap-3">
-                          <select
-                            value={filter.field}
-                            onChange={(event) =>
-                              updateFilterField(filter.id, event.target.value)
-                            }
-                            className="px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm dark:text-slate-200"
-                          >
-                            {fields.map((field) => (
-                              <option key={field.id} value={field.id}>
-                                {field.label || field.id}
-                              </option>
-                            ))}
-                          </select>
-
-                          <select
-                            value={filter.operator}
-                            onChange={(event) =>
-                              updateFilterOperator(
-                                filter.id,
-                                event.target.value,
-                              )
-                            }
-                            className="px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm dark:text-slate-200"
-                          >
-                            {operators.map((operator) => (
-                              <option key={operator} value={operator}>
-                                {OPERATOR_LABELS[operator] || operator}
-                              </option>
-                            ))}
-                          </select>
-
-                          <div>
-                            {!noValue && (
-                              <>
-                                {between ? (
-                                  <div className="grid grid-cols-2 gap-2">
-                                    <FilterInput
-                                      field={currentField}
-                                      value={filter.value}
-                                      onChange={(value) =>
-                                        updateFilterValue(
-                                          filter.id,
-                                          "value",
-                                          value,
-                                        )
-                                      }
-                                      placeholder="Inicial"
-                                    />
-
-                                    <FilterInput
-                                      field={currentField}
-                                      value={filter.valueTo}
-                                      onChange={(value) =>
-                                        updateFilterValue(
-                                          filter.id,
-                                          "valueTo",
-                                          value,
-                                        )
-                                      }
-                                      placeholder="Final"
-                                    />
-                                  </div>
-                                ) : (
-                                  <FilterInput
-                                    field={currentField}
-                                    value={filter.value}
-                                    onChange={(value) =>
-                                      updateFilterValue(
-                                        filter.id,
-                                        "value",
-                                        value,
-                                      )
-                                    }
-                                    placeholder={
-                                      isList ? "Ex.: PR, SC, RS" : "Valor"
-                                    }
-                                  />
-                                )}
-
-                                {isList && (
-                                  <p className="text-[10px] text-slate-400 mt-1">
-                                    Separe vários valores por vírgula.
-                                  </p>
-                                )}
-                              </>
-                            )}
-
-                            {noValue && (
-                              <div className="h-[42px] flex items-center px-3 text-xs text-slate-400">
-                                Este operador não exige valor.
-                              </div>
-                            )}
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => removeFilter(filter.id)}
-                            className="p-2.5 h-[42px] rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            {/* =================================================
-                CANCELADAS
-            ================================================= */}
-
-            <section className="border-t border-slate-200 dark:border-slate-700 pt-6">
-              <label className="flex items-start gap-3 cursor-pointer">
+            <div
+              className="
+                shrink-0 border-t border-slate-200
+                bg-white px-4 py-4
+                dark:border-slate-700
+                dark:bg-slate-900
+              "
+            >
+              <label className="flex cursor-pointer items-start gap-3">
                 <input
                   type="checkbox"
                   checked={includeCancelled}
-                  onChange={(event) => {
-                    setIncludeCancelled(event.target.checked);
-
-                    setResult(null);
-                  }}
-                  className="mt-1 h-4 w-4 accent-[#175676]"
+                  onChange={(event) =>
+                    handleIncludeCancelledChange(event.target.checked)
+                  }
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#175676]"
                 />
 
-                <div>
-                  <span className="block text-sm font-bold text-slate-700 dark:text-slate-200">
+                <div className="min-w-0">
+                  <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">
                     Incluir NF-es canceladas
                   </span>
 
-                  <span className="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Por padrão, notas identificadas como canceladas não
-                    participam dos cálculos.
+                  <span className="mt-1 block text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">
+                    Por padrão, notas canceladas não participam dos cálculos.
                   </span>
                 </div>
               </label>
-            </section>
 
-            {/* =================================================
-                EXECUTAR
-            ================================================= */}
-
-            <div className="border-t border-slate-200 dark:border-slate-700 pt-6 flex justify-end">
               <button
                 type="button"
                 onClick={analyze}
-                disabled={isAnalyzing || catalogLoading || metrics.length === 0}
-                className="flex items-center gap-2 px-6 py-3 rounded-lg bg-[#175676] dark:bg-[#F2C94C] text-white dark:text-slate-900 font-bold text-sm hover:opacity-90 disabled:opacity-50 transition-opacity"
+                disabled={executeDisabled || isAnalyzing}
+                className="
+                  mt-4 flex w-full
+                  items-center justify-center gap-2
+                  rounded-xl bg-[#175676]
+                  px-4 py-3
+                  text-sm font-black text-white
+                  transition-all hover:opacity-90
+                  disabled:cursor-not-allowed
+                  disabled:opacity-50
+                  dark:bg-[#F2C94C]
+                  dark:text-slate-900
+                "
               >
                 {isAnalyzing ? (
                   <>
@@ -1593,239 +1442,9 @@ export default function BatchNfeAnalyzer() {
                 )}
               </button>
             </div>
-          </div>
-        </div>
+          </aside>
+        </>
       )}
-
-
-            </div>
-
-            {/* ===================================================
-                COLUNA DIREITA — RESULTADO
-            =================================================== */}
-
-            <div className="min-w-0 xl:sticky xl:top-0">
-              {analysis ? (
-                <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden animate-in fade-in slide-in-from-right-6 duration-500">
-                  <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-4">
-                    <div>
-                      <h3 className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                        <Table2 className="h-5 w-5 text-[#1FA697]" />
-                        Resultado da análise
-                      </h3>
-
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        {analysis.summary?.groups ?? 0} grupos encontrados
-                      </p>
-                    </div>
-
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#1FA697]/10 text-[#1FA697] text-[11px] font-bold">
-                      {scope === "nfe" ? "NF-e" : "Itens"}
-                    </span>
-                  </div>
-
-                  {/* RESUMO DO RESULTADO */}
-
-                  <div className="p-4 grid grid-cols-2 lg:grid-cols-3 gap-3 border-b border-slate-200 dark:border-slate-700">
-                    <SummaryCard
-                      label="Registros origem"
-                      value={analysis.summary?.sourceRecords ?? 0}
-                    />
-
-                    <SummaryCard
-                      label="Após filtros"
-                      value={analysis.summary?.filteredRecords ?? 0}
-                    />
-
-                    <SummaryCard
-                      label="Grupos"
-                      value={analysis.summary?.groups ?? 0}
-                    />
-
-                    <SummaryCard
-                      label="NF-es canceladas excluídas"
-                      value={analysis.summary?.excludedCancelledNfes ?? 0}
-                    />
-
-                    <SummaryCard
-                      label="Registros cancelados excluídos"
-                      value={analysis.summary?.excludedCancelledRecords ?? 0}
-                    />
-                  </div>
-
-                  {/* TABELA */}
-
-                  <div className="max-h-[calc(100dvh-17rem)] min-h-[320px] overflow-auto">
-                    <table className="w-full text-sm">
-                      <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-900 shadow-sm">
-                        <tr>
-                          {(analysis.columns || []).map((column) => (
-                            <th
-                              key={column.id}
-                              className="text-left px-5 py-3.5 text-[11px] uppercase tracking-wide font-black text-slate-500 dark:text-slate-400 whitespace-nowrap"
-                            >
-                              {column.label || column.id}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                        {(analysis.rows || []).map((row, rowIndex) => (
-                          <tr
-                            key={rowIndex}
-                            className="even:bg-slate-50/60 dark:even:bg-slate-900/20 hover:bg-[#1FA697]/5 dark:hover:bg-[#1FA697]/10 transition-colors"
-                          >
-                            {(analysis.columns || []).map((column) => (
-                              <td
-                                key={column.id}
-                                className="px-5 py-3.5 text-slate-700 dark:text-slate-200 whitespace-nowrap"
-                              >
-                                {formatCell(row[column.id], column)}
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-
-                    {(!analysis.rows || analysis.rows.length === 0) && (
-                      <div className="p-12 text-center">
-                        <div className="h-14 w-14 mx-auto rounded-2xl bg-slate-100 dark:bg-slate-700 flex items-center justify-center">
-                          <Table2 className="h-6 w-6 text-slate-400" />
-                        </div>
-
-                        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400 mt-3">
-                          Nenhum resultado encontrado.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="min-h-[420px] bg-white dark:bg-slate-800 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center p-8 animate-in fade-in slide-in-from-right-4 duration-700">
-                  <div className="text-center max-w-sm">
-                    <div className="h-16 w-16 mx-auto rounded-2xl bg-slate-100 dark:bg-slate-700 flex items-center justify-center">
-                      <Table2 className="h-7 w-7 text-slate-400" />
-                    </div>
-
-                    <h3 className="font-bold text-slate-700 dark:text-slate-200 mt-4">
-                      Resultado da análise
-                    </h3>
-
-                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
-                      Configure os agrupamentos, métricas e filtros ao lado e clique em{" "}
-                      <strong className="text-slate-700 dark:text-slate-200">
-                        Executar análise
-                      </strong>
-                      .
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
     </div>
-  );
-}
-
-// ============================================================
-// COMPONENTES AUXILIARES
-// ============================================================
-
-function SummaryCard({ label, value }) {
-  return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40 p-3">
-      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
-        {label}
-      </p>
-
-      <p className="text-lg font-black text-slate-800 dark:text-slate-100 mt-1">
-        {formatNumber(value)}
-      </p>
-    </div>
-  );
-}
-
-function ScopeButton({ active, title, description, onClick }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`
-        text-left p-4 rounded-xl border transition-all
-        ${
-          active
-            ? "border-[#175676] dark:border-[#F2C94C] bg-[#175676]/5 dark:bg-[#F2C94C]/5"
-            : "border-slate-200 dark:border-slate-700 hover:border-slate-400"
-        }
-      `}
-    >
-      <p
-        className={`
-          font-bold
-          ${
-            active
-              ? "text-[#175676] dark:text-[#F2C94C]"
-              : "text-slate-700 dark:text-slate-200"
-          }
-        `}
-      >
-        {title}
-      </p>
-
-      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-        {description}
-      </p>
-    </button>
-  );
-}
-
-function SectionHeader({ icon: Icon, title, description, action }) {
-  return (
-    <div className="flex items-start justify-between gap-4 mb-4">
-      <div className="flex items-start gap-3">
-        <div className="h-9 w-9 rounded-lg bg-slate-100 dark:bg-slate-700 flex items-center justify-center shrink-0">
-          <Icon className="h-4 w-4 text-slate-500 dark:text-slate-300" />
-        </div>
-
-        <div>
-          <h4 className="text-sm font-bold text-slate-700 dark:text-slate-200">
-            {title}
-          </h4>
-
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            {description}
-          </p>
-        </div>
-      </div>
-
-      {action}
-    </div>
-  );
-}
-
-function FilterInput({ field, value, onChange, placeholder }) {
-  let type = "text";
-
-  if (isDateType(field?.type)) {
-    type = "date";
-  }
-
-  if (isNumericType(field?.type)) {
-    type = "number";
-  }
-
-  return (
-    <input
-      type={type}
-      value={value ?? ""}
-      step={isNumericType(field?.type) ? "any" : undefined}
-      onChange={(event) => onChange(event.target.value)}
-      placeholder={placeholder}
-      className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#175676]"
-    />
   );
 }
