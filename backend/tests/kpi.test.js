@@ -36,6 +36,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     if (req.body.query === 'atrasada') return setTimeout(() => res.json({ items: [], total: 0 }), 850);
     next();
   });
+  app.post('/api/cnpj/lookup',(_req,res)=>res.status(503).json({code:'UNAVAILABLE'}));
   app.use('/api', routes);
   const server = app.listen(0, '127.0.0.1');
   await require('node:events').once(server, 'listening');

@@ -1,10 +1,11 @@
+import CompanyIdentity from './features/attendances/company/CompanyIdentity';
 import AttendanceHistory from './features/attendances/search/AttendanceHistory';
 import DeleteAttendance from './features/attendances/DeleteAttendance';
 import AttendanceEditor from './features/attendances/editor/AttendanceEditor';
 import EditorToolbar from './features/attendances/editor/EditorToolbar';
 import {replace} from './features/attendances/editor/editorCommands';
 import {descriptionText,writeText} from './lib/attendanceClipboard';
-import {normalizeCNPJ,isValidCNPJ} from './lib/cnpj';
+import {normalizeCNPJ,isValidCNPJ,maskCNPJ} from './lib/cnpj';
 import CnpjInput from './CnpjInput';
 import { operationalDate } from "./lib/kpi";
 import { useDailyKpi } from "./lib/useDailyKpi";
@@ -172,17 +173,20 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   const timerRef = useRef(null);
   const manualCategory = useRef(false);
   const [autoCategory,setAutoCategory] = useState(false);
+  const [context,setContext]=useState({});
   const [lookup,setLookup] = useState(false);
   const [saveError,setSaveError] = useState('');
 
-  const showToast = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3000);
+  const toastTimer=useRef();
+  const showToast = (msg,tone="success") => {
+    clearTimeout(toastTimer.current);
+    setToast({msg,tone});
+    toastTimer.current=setTimeout(() => setToast(null), 3000);
   };
 
   async function copyToClipboard(text, success = 'Copiado com sucesso!') {
     const copied = await writeText(text);
-    showToast(copied ? success : 'Não foi possível copiar. Selecione o texto e copie manualmente.');
+    showToast(copied ? success : 'Não foi possível copiar. Selecione o texto e copie manualmente.',copied?'success':'error');
     return copied;
   }
 
@@ -258,6 +262,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   }, []);
 
   function openForm(draft, finalized = false) {
+    setContext({id:draft.attendanceId,draftId:draft.draftId,attached:draft.attached,complement:draft.complement});
     session.current = finalized ? null : attendanceSession(draft);
     manualCategory.current=false;
     activeEditor.current=tratativaRef;
@@ -281,28 +286,6 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   useEffect(()=>{
     if (recovery) restore(recovery);
   },[recovery]);
-
-  useEffect(() => {
-    if (!lookup || !isModalOpen || isSubmitting) return;
-    const controller = new AbortController();
-    const fetchCompany = async () => {
-      if (!form.cnpj) return;
-      const cnpjNormalized = normalizeCNPJ(form.cnpj);
-      if (cnpjNormalized.length === 14 && isValidCNPJ(form.cnpj)) {
-        try {
-          const response = await fetch(
-            `https://brasilapi.com.br/api/cnpj/v1/${cnpjNormalized}`, {signal:controller.signal},
-          );
-          if (response.ok) {
-            const data = await response.json();
-            if (!controller.signal.aborted) setForm(prev => prev.cnpj === form.cnpj ? {...prev,companyName:data.razao_social} : prev);
-          }
-        } catch { /* Consulta opcional. */ }
-      }
-    };
-    const timeoutId = setTimeout(fetchCompany, 800);
-    return () => { controller.abort(); clearTimeout(timeoutId); };
-  }, [form.cnpj,lookup,isModalOpen,isSubmitting]);
 
   useEffect(() => {
     let cancelled = false;
@@ -383,6 +366,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     };
     const base = att ? Object.fromEntries(Object.keys(form).map(k=>[k,att[k]])) : null;
     openForm({schemaVersion:2,userId:user.id,draftId:newDraftId(),revision:0,
+      attached:att?.cnpjSnapshotAttachedAt,complement:att?.cnpjComplement,
       attendanceId:att?.id ?? null,attendanceType:type,form,base},att?.status==='finalized');
   }
 
@@ -392,6 +376,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     const active = session.current;
     if (!active) return setIsModalOpen(false);
     clearTimeout(timerRef.current);
+    setLookup(false);
     setIsSubmitting(true);
     try {
       const saved = await active.persist(finalize);
@@ -405,6 +390,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
         setAutoCategory(false);
         setActiveDropdown(null);
         close();
+        setContext(prev=>({...prev,id:saved.id}));
         setReadOnly(true);
         setAttendances(prev=>[saved,...prev.filter(row=>row.id!==saved.id)]);
         setSaveError('Atendimento finalizado. Copie a tratativa manualmente.');
@@ -595,8 +581,8 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     <div className="animate-in fade-in duration-500 max-w-[1650px] mx-auto pb-12 mt-4">
       {toast && (
         <div className="fixed bottom-8 right-8 bg-slate-800 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 z-[100] dark:bg-slate-800 dark:border dark:border-slate-700">
-          <CheckCircle2 className="h-5 w-5 text-[#1FA697] dark:text-[#1FA697]" />
-          <span className="font-medium text-sm">{toast}</span>
+          {toast.tone==="success"?<CheckCircle2 className="h-5 w-5 text-teal-400"/>:<AlertTriangle className={toast.tone==="error"?"text-red-400":"text-amber-300"}/>}
+          <span role="status" className="font-medium text-sm">{toast.msg}</span>
         </div>
       )}
       {deletion && <DeleteAttendance selection={deletion} onDismiss={()=>setDeletion(null)} onConfirm={confirmDelete}/>}
@@ -782,7 +768,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
             onClick={() => setActiveDropdown(null)}
           >
             <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 shrink-0 dark:bg-slate-800 dark:border-slate-800">
-              <div className="flex items-center gap-4 w-full pr-4">
+              <div className="flex items-center gap-2 min-w-0 flex-1 pr-2 max-sm:flex-wrap">
                 {isCurrentlyFinalized ? (
                   <span className="bg-[#1FA697]/10 text-[#1FA697] px-3 py-1.5 rounded-md text-sm font-bold flex items-center gap-2 shrink-0 dark:bg-[#1FA697]/20">
                     <Lock size={16} /> Finalizado
@@ -797,17 +783,21 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                     Em progresso
                   </span>
                 )}
-                <span className="text-slate-300 mx-1 shrink-0 dark:text-slate-600">
+                <span className="hidden sm:inline text-slate-300 mx-1 shrink-0 dark:text-slate-600">
                   |
                 </span>
 
-                <div
-                  className="text-sm font-bold text-slate-700 truncate max-w-[60vw] shrink-0 dark:text-slate-200"
-                  title={form.companyName}
-                >
-                  {form.companyName || "Razão Social Indisponível"}
-                </div>
-
+                <CompanyIdentity key={JSON.stringify([user.id,context.draftId,normalizeCNPJ(form.cnpj),isCurrentlyFinalized])}
+                  form={form} context={context} auto={lookup} blocked={isSubmitting} finalized={isCurrentlyFinalized} notify={showToast}
+                  save={(snapshot,association)=>{
+                    setLookup(false);
+                    if(association){
+                      setContext(prev=>({...prev,complement:true,attached:association.attachedAt}));
+                      setAttendances(rows=>rows.map(row=>row.id===context.id?{...row,cnpjSnapshotId:snapshot.snapshotId,cnpjSnapshotAttachedAt:association.attachedAt,cnpjComplement:true}:row));
+                    }
+                    setForm(prev=>({...prev,cnpjSnapshotId:snapshot?.snapshotId??null,
+                      companyName:association?prev.companyName:snapshot?.companyName||prev.companyName}));
+                  }}/>
                 <div className="relative ml-2 shrink-0 z-[199]">
                   <button
                     type="button"
@@ -885,7 +875,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
               className="flex-1 overflow-y-auto p-6 flex flex-col gap-6"
             >
               <div className="grid grid-cols-1 md:grid-cols-12 gap-5 shrink-0">
-                <div className="md:col-span-6 relative">
+                <div className="md:col-span-12 xl:col-span-6 relative">
                   <label className="block text-sm font-semibold text-slate-700 mb-1 dark:text-slate-300">
                     Descrição:{" "}
                     <span className="font-normal text-slate-500 dark:text-slate-400">
@@ -918,7 +908,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   </div>
                 </div>
 
-                <div className="md:col-span-3">
+                <div className="md:col-span-6 xl:col-span-3">
                   <label className="block text-sm font-semibold text-slate-700 mb-1 dark:text-slate-300">
                     Ticket
                   </label>
@@ -938,7 +928,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   />
                 </div>
 
-                <div className="md:col-span-3">
+                <div className="md:col-span-6 xl:col-span-3">
                   <label className="block text-sm font-semibold text-slate-700 mb-1 dark:text-slate-300">
                     CNPJ
                   </label>
@@ -947,11 +937,12 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                       readOnly={isCurrentlyFinalized}
                       value={form.cnpj}
                       onChange={value=>{
-                        setLookup(true);
-                        setForm(prev=>({...prev,cnpj:value,companyName:''}));
+                        const changed=normalizeCNPJ(value)!==normalizeCNPJ(form.cnpj);
+                        if(changed)setLookup(true);
+                        setForm(prev=>({...prev,cnpj:value,...(changed?{companyName:'',cnpjSnapshotId:null}:{})}));
                       }}
                       placeholder="00.000.000/0001-00"
-                      className={`w-full px-4 py-2.5 border rounded-xl outline-none focus:ring-2 transition-all text-sm font-mono pr-10 ${
+                      className={`w-full px-4 py-2.5 border rounded-xl outline-none focus:ring-2 transition-all text-sm font-mono pr-[4.5rem] ${
                         !form.cnpj
                           ? "border-slate-200 bg-slate-50 focus:ring-[#175676]/20 focus:border-[#175676] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697] dark:focus:ring-[#1FA697]/20"
                           : !isValidCNPJ(form.cnpj)
@@ -959,6 +950,9 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                             : "border-[#1FA697] focus:ring-[#1FA697]/20 bg-[#1FA697]/10 text-[#175676] dark:bg-[#1FA697]/20 dark:border-[#1FA697]/50 dark:text-[#1FA697]"
                       }`}
                     />
+                    <button type="button" disabled={!form.cnpj} title="Copiar CNPJ formatado" aria-label="Copiar CNPJ formatado"
+                      className="absolute right-9 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-500 dark:text-slate-300 disabled:opacity-30 enabled:hover:text-teal-700 enabled:hover:bg-teal-100 focus-visible:ring-2 motion-safe:transition-colors"
+                      onMouseDown={e=>e.preventDefault()} onClick={()=>copyToClipboard(maskCNPJ(form.cnpj),'CNPJ copiado com sucesso!')}><Copy size={16}/></button>
                     {form.cnpj && isValidCNPJ(form.cnpj) && (
                       <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-[#1FA697] dark:text-[#1FA697]">
                         <CheckCircle2 size={18} />
@@ -1094,7 +1088,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                 ))}
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1 min-h-[350px]">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1 min-h-[730px] lg:min-h-[350px] grid-rows-2 lg:grid-rows-1">
                 <div className="flex flex-col h-full border border-slate-200 rounded-2xl overflow-hidden shadow-sm dark:border-slate-700">
                   <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex flex-wrap gap-1 justify-between items-center shrink-0 dark:bg-slate-800/50 dark:border-slate-700">
                     <label className="text-sm font-bold text-slate-800 flex items-center gap-2 dark:text-slate-200">
@@ -1104,7 +1098,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                       />{" "}
                       Tratativa Final
                     </label>
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
                       <button
                         type="button"
                         disabled={isCurrentlyFinalized}
