@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { AuthContext } from "./contexts/auth";
 
-export default function Settings() {
+export default function Settings({navigate,onGuard}) {
   const { user } = useContext(AuthContext);
   const isAdmin = user?.role?.toLowerCase() === "admin";
 
@@ -391,14 +391,14 @@ export default function Settings() {
         </h2>
 
         <button
-          onClick={() => setActiveTab("account")}
+          onClick={() => navigate(()=>setActiveTab("account"))}
           className={`flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition-all ${activeTab === "account" ? "bg-white text-[#175676] shadow-sm border border-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:text-[#1FA697]" : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-200"}`}
         >
           <User size={18} /> Minha Conta
         </button>
 
         <button
-          onClick={() => setActiveTab("attendances")}
+          onClick={() => navigate(()=>setActiveTab("attendances"))}
           className={`flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition-all ${activeTab === "attendances" ? "bg-white text-[#175676] shadow-sm border border-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:text-[#1FA697]" : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-200"}`}
         >
           <MessageSquareText size={18} /> Atendimentos
@@ -406,14 +406,14 @@ export default function Settings() {
 
         <button
           onClick={() => setActiveTab("kpi")}
-          className={`flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition-all ${activeTab === "kpi" ? "bg-white text-[#175676] shadow-sm border border-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:text-[#1FA697]" : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-200"}`}
+          className={`flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition-all ${activeTab === "kpi" ? "bg-teal-50 text-teal-800 shadow-sm border border-teal-100 dark:bg-slate-800 dark:border-slate-700 dark:text-[#1FA697]" : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-200"}`}
         >
           <Target size={18} /> KPI
         </button>
 
         {isAdmin && (
           <button
-            onClick={() => setActiveTab("system")}
+            onClick={() => navigate(()=>setActiveTab("system"))}
             className={`flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition-all ${activeTab === "system" ? "bg-white text-[#175676] shadow-sm border border-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:text-[#1FA697]" : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-200"}`}
           >
             <Cpu size={18} /> Sistema
@@ -422,7 +422,7 @@ export default function Settings() {
       </div>
 
       {/* ÁREA DE CONTEÚDO */}
-      <div className="flex-1 w-full bg-white border border-slate-200 rounded-2xl shadow-sm p-6 lg:p-10 dark:bg-slate-800 dark:border-slate-700 min-h-[500px]">
+      <div className="flex-1 min-w-0 w-full bg-white border border-slate-200 rounded-2xl shadow-sm p-4 lg:p-7 dark:bg-slate-800 dark:border-slate-700 min-h-[500px]">
         {/* ================= ABA: MINHA CONTA ================= */}
         {activeTab === "account" && (
           <div className="space-y-6 animate-in fade-in w-full">
@@ -651,7 +651,7 @@ export default function Settings() {
           </div>
         )}
 
-        {activeTab === "kpi" && <KpiSettings />}
+        {activeTab === "kpi" && <KpiSettings onGuard={onGuard} />}
 
         {/* === ABA: SISTEMA (ADMIN) === */}
         {activeTab === "system" && isAdmin && (

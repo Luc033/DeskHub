@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { useState, useEffect } from 'react';
 
 async function requestSettings(options) {
@@ -17,123 +18,315 @@ function failureMessage(error, fallback) {
   return fallback;
 }
 
-export default function KpiSettings() {
+import {
+  ChartNoAxesColumn,
+  PhoneCall,
+  Ticket,
+  Target,
+  Coffee,
+  Info,
+  RotateCcw,
+  Check,
+  CheckCircle2,
+  AlertCircle,
+  ChevronUp,
+  ChevronDown,
+  LoaderCircle,
+} from 'lucide-react';
+import PanelDialog from './shared/components/PanelDialog';
+
+const limits = { calls: 10000, tickets: 10000, rate: 100, hours: 24, minutes: 59 };
+const goals = [
+  [PhoneCall, 'Meta diária de ligações', 'Quantidade de ligações atendidas por dia.', ['calls']],
+  [Ticket, 'Meta diária de tickets', 'Quantidade de tickets respondidos por dia.', ['tickets']],
+  [Target, 'Meta de atendimento', 'Percentual mínimo de ligações atendidas.', ['rate']],
+  [Coffee, 'Limite diário de pausas', 'Tempo máximo de pausas por dia.', ['hours', 'minutes']],
+];
+const units = { rate: '%', hours: 'h', minutes: 'min' };
+function toFields(data) {
+  return {
+    calls: String(data.dailyCallTarget),
+    tickets: String(data.dailyTicketTarget),
+    rate: String(data.attendanceRateTarget).replace('.', ','),
+    hours: String(Math.floor(data.dailyPauseLimitMins / 60)),
+    minutes: String(data.dailyPauseLimitMins % 60),
+  };
+}
+function parse(name, value) {
+  if (!(name === 'rate' ? /^\d+(?:[.,]\d{1,2})?$/ : /^\d+$/).test(value)) return NaN;
+  const n = Number(value.replace(',', '.'));
+  return n <= limits[name] ? n : NaN;
+}
+
+export default function KpiSettings({ onGuard }) {
   const [data, setData] = useState(null);
-  const [message, setMessage] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [revision, setRevision] = useState(0);
+  const [fields, setFields] = useState({});
   const [attempt, setAttempt] = useState(0);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [restore, setRestore] = useState(false);
   useEffect(() => {
-    const controller = new AbortController();
-    requestSettings({ signal: controller.signal })
-      .then(setData)
-      .catch((error) => {
-        if (!controller.signal.aborted)
-          setMessage(failureMessage(error, 'Erro ao carregar as metas. Verifique a conexão com o servidor.'));
+    const ctl = new AbortController();
+    requestSettings({ signal: ctl.signal })
+      .then((row) => {
+        if (!ctl.signal.aborted) {
+          setFields(toFields(row));
+          setData(row);
+        }
+      })
+      .catch((e) => {
+        if (!ctl.signal.aborted)
+          setError(failureMessage(e, 'Erro ao carregar as metas. Verifique a conexão com o servidor.'));
       });
-    return () => controller.abort();
+    return () => ctl.abort();
   }, [attempt]);
-
-  if (!data) return (
-    <div className="space-y-4 dark:text-slate-100">
-      <h2 className="text-xl font-bold">Metas de KPI</h2>
-      <p role="status">{message || 'Carregando metas…'}</p>
-      {message && (
-        <button
-          type="button"
-          className="rounded-xl bg-[#175676] px-4 py-3 font-semibold text-white"
-          onClick={() => {
-            setMessage('');
-            setAttempt((n) => n + 1);
-          }}
-        >
-          Tentar novamente
-        </button>
-      )}
-    </div>
-  );
-
-  async function save(values) {
+  const values = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, parse(k, v)]));
+  const valid = Object.values(values).every(Number.isFinite);
+  const dirty = !!data && Object.entries(toFields(data)).some(([k, v]) => parse(k, v) !== values[k]);
+  useEffect(() => {
+    onGuard(saving ? 'saving' : dirty ? 'dirty' : '');
+    function prevent(e) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+    if (dirty || saving) window.addEventListener('beforeunload', prevent);
+    return () => {
+      onGuard('');
+      window.removeEventListener('beforeunload', prevent);
+    };
+  }, [dirty, saving, onGuard]);
+  function update(name, value) {
+    setError('');
+    setSuccess(false);
+    const next = { ...fields, [name]: value };
+    if (Number(next.hours) === 24) next.minutes = '0';
+    setFields(next);
+  }
+  async function save(body) {
+    if (saving) return;
+    setError('');
     setSaving(true);
-    setMessage('');
+    setSuccess(false);
     try {
-      const saved = await requestSettings({
+      const row = await requestSettings({
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
+        body: JSON.stringify(body),
       });
-      setData({ ...data, ...saved });
-      setRevision((n) => n + 1);
-      setMessage('Configurações salvas.');
-    } catch (error) {
-      setMessage(failureMessage(error, 'Não foi possível salvar. Confira os valores e tente novamente.'));
+      setData({ ...data, ...row });
+      setFields(toFields(row));
+      setSuccess(true);
+    } catch (e) {
+      setError(failureMessage(e, 'Não foi possível salvar. Tente novamente.'));
     } finally {
       setSaving(false);
     }
   }
-
-  function submit(event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const minutes = Number(form.get('hours')) * 60 + Number(form.get('minutes'));
-    if (minutes > 1440) return setMessage('O limite máximo é 24h00.');
-    save({
-      dailyCallTarget: Number(form.get('calls')),
-      dailyTicketTarget: Number(form.get('tickets')),
-      attendanceRateTarget: Number(form.get('rate')),
-      dailyPauseLimitMins: minutes,
-    });
-  }
-
-  function field(name, label, value, max, step = 1) {
-    return (
-      <label className="grid gap-2 text-sm font-medium">
-        {label}
-        <input
-          className="w-full rounded-xl border border-slate-300 p-3 dark:bg-slate-900 dark:border-slate-600"
-          type="number"
-          required
-          name={name}
-          min="0"
-          max={max}
-          step={step}
-          defaultValue={value}
-        />
-      </label>
-    );
-  }
+  const Feedback = error || dirty ? AlertCircle : saving ? LoaderCircle : CheckCircle2;
   return (
-    <form
-      key={revision}
-      onSubmit={submit}
-      className="space-y-6 rounded-2xl bg-white p-6 dark:bg-slate-800 dark:text-slate-100"
-    >
-      <h2 className="text-xl font-bold">Metas de KPI</h2>
-      <p className="text-sm text-slate-500 dark:text-slate-300">
-        Suas metas atuais também se aplicam aos períodos anteriores. Os resultados registrados permanecem
-        iguais.
-      </p>
-      <fieldset disabled={saving} className="grid gap-5 sm:grid-cols-2">
-        {field('calls', 'Meta diária de ligações', data.dailyCallTarget, 10000)}
-        {field('tickets', 'Meta diária de tickets', data.dailyTicketTarget, 10000)}
-        {field('rate', 'Meta de atendimento (%)', data.attendanceRateTarget, 100, 0.01)}
-        <div className="grid grid-cols-2 gap-3">
-          {field('hours', 'Pausa diária (h)', Math.floor(data.dailyPauseLimitMins / 60), 24)}
-          {field('minutes', 'Minutos', data.dailyPauseLimitMins % 60, 59)}
+    <section className="dh dh-goals space-y-6">
+      <div className="flex gap-5 items-center">
+        <div className="shrink-0 bg-gradient-to-br from-teal-600 to-sky-900 rounded-2xl p-3.5 text-white">
+          <ChartNoAxesColumn size={32} strokeWidth={3} />
         </div>
-        <button className="rounded-xl bg-[#175676] text-white px-4 py-3 font-semibold">
-          Salvar configurações
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            if (window.confirm('Restaurar as metas padrão?')) save(data.defaults);
+        <div>
+          <h2 className="text-2xl sm:text-3xl tracking-tight font-bold">Metas de KPI</h2>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+            Configure suas metas pessoais de atendimento e indicadores.
+          </p>
+        </div>
+      </div>
+      {!data ? (
+        error ? (
+          <div role="alert">
+            {error}
+            <button
+              className="dh-btn ml-3"
+              onClick={() => {
+                setError('');
+                setAttempt(attempt + 1);
+              }}
+            >
+              Tentar novamente
+            </button>
+          </div>
+        ) : (
+          <div role="status" className="dh-grid grid grid-cols-2 gap-4">
+            <span className="sr-only">Carregando metas…</span>
+            {goals.map(([, title]) => (
+              <div key={title} className="dh-skeleton" />
+            ))}
+          </div>
+        )
+      ) : (
+        <form
+          className="space-y-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (dirty && valid)
+              save({
+                dailyCallTarget: values.calls,
+                dailyTicketTarget: values.tickets,
+                attendanceRateTarget: values.rate,
+                dailyPauseLimitMins: values.hours * 60 + values.minutes,
+              });
           }}
         >
-          Restaurar padrões
-        </button>
-      </fieldset>
-      <p role="status">{message}</p>
-    </form>
+          <div className="flex gap-4 items-center rounded-xl border border-blue-100 bg-blue-50 text-blue-900 dark:bg-blue-950 dark:border-blue-900 dark:text-blue-100 px-5 py-4 text-sm">
+            <Info className="shrink-0" size={26} />
+            <p className="border-l border-blue-300 pl-4">
+              <strong>Suas metas atuais também se aplicam aos períodos anteriores.</strong> Os resultados
+              registrados permanecem iguais.
+            </p>
+          </div>
+          <fieldset disabled={saving} className="dh-grid grid grid-cols-2 gap-4 min-w-0">
+            {goals.map(([Icon, title, hint, names]) => (
+              <div className="dh-card dh-goal" key={title}>
+                <Icon className="dh-watermark" size={125} aria-hidden="true" />
+                <div className="dh-symbol">
+                  {createElement(Icon, {size:38})}
+                </div>
+                <div className="relative flex-1 min-w-0">
+                  <h3>{title}</h3>
+                  <p>{hint}</p>
+                  <div className="flex gap-2">
+                    {names.map((name) => {
+                      const label = name === 'hours' ? 'Horas' : name === 'minutes' ? 'Minutos' : title;
+                      const disabled = name === 'minutes' && values.hours === 24;
+                      const invalid = !Number.isFinite(values[name]);
+                      return (
+                        <div key={name} className="min-w-0 flex-1">
+                          <div className="dh-value">
+                            <input
+                              aria-label={label}
+                              inputMode={name === 'rate' ? 'decimal' : 'numeric'}
+                              name={name}
+                              disabled={disabled}
+                              value={fields[name]}
+                              aria-invalid={invalid}
+                              aria-describedby={invalid ? name + '-error' : undefined}
+                              onChange={(e) => update(name, e.target.value)}
+                            />
+                            {units[name]}
+                            <span>
+                              {[1, -1].map((step) => {
+                                const Arrow = step > 0 ? ChevronUp : ChevronDown;
+                                return (
+                                  <button
+                                    type="button"
+                                    key={step}
+                                    aria-label={(step > 0 ? 'Aumentar ' : 'Diminuir ') + label}
+                                    disabled={
+                                      disabled ||
+                                      (step === 1 ? values[name] >= limits[name] : values[name] <= 0)
+                                    }
+                                    onClick={() =>
+                                      update(
+                                        name,
+                                        String(
+                                          Math.max(
+                                            0,
+                                            Math.min(
+                                              limits[name],
+                                              Math.round(((values[name] || 0) + step) * 100) / 100,
+                                            ),
+                                          ),
+                                        ).replace('.', ','),
+                                      )
+                                    }
+                                  >
+                                    <Arrow size={19} />
+                                  </button>
+                                );
+                              })}
+                            </span>
+                          </div>
+                          {invalid && (
+                            <small
+                              role="alert"
+                              id={name + '-error'}
+                              className="text-red-600 dark:text-red-300"
+                            >
+                              Use {name === 'rate' ? 'até duas casas decimais' : 'um inteiro'} entre 0 e{' '}
+                              {limits[name]}.
+                            </small>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </fieldset>
+          <div className="dh-card flex flex-wrap items-center gap-3 p-4">
+            <div
+              role="status"
+              className={
+                'flex items-center gap-2 mr-auto text-sm font-semibold ' +
+                (saving
+                  ? ''
+                  : error
+                    ? 'text-red-600 dark:text-red-300'
+                    : dirty
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-emerald-700 dark:text-emerald-300')
+              }
+            >
+              <Feedback className={success ? 'dh-success' : ''} size={20} />
+              {saving
+                ? 'Salvando configurações...'
+                : error ||
+                  (dirty
+                    ? 'Alterações não salvas'
+                    : success
+                      ? 'Configurações salvas com sucesso'
+                      : 'Todas as alterações salvas')}
+            </div>
+            <button className="dh-btn" disabled={saving} type="button" onClick={() => setRestore(true)}>
+              <RotateCcw size={18} />
+              Restaurar padrões
+            </button>
+            <button className="dh-btn dh-primary" disabled={saving || !valid || !dirty}>
+              <Check size={19} />
+              Salvar configurações
+            </button>
+          </div>
+        </form>
+      )}
+      {restore && (
+        <PanelDialog
+          icon={RotateCcw}
+          title="Restaurar metas padrão?"
+          description="Suas metas pessoais serão substituídas pelos valores abaixo."
+          onDismiss={() => setRestore(false)}
+        >
+          {(close) => (
+            <>
+              <div className="dh-card p-5 mt-5 text-center">
+                {data.defaults.dailyCallTarget} ligações · {data.defaults.dailyTicketTarget} tickets ·{' '}
+                {data.defaults.attendanceRateTarget.toLocaleString('pt-BR')}% de atendimento ·{' '}
+                {data.defaults.dailyPauseLimitMins} minutos de pausa
+              </div>
+              <div className="dh-actions">
+                <button className="dh-btn" onClick={close}>
+                  Cancelar
+                </button>
+                <button
+                  className="dh-btn dh-primary"
+                  onClick={() => {
+                    setRestore(false);
+                    save(data.defaults);
+                  }}
+                >
+                  Restaurar padrões
+                </button>
+              </div>
+            </>
+          )}
+        </PanelDialog>
+      )}
+    </section>
   );
 }

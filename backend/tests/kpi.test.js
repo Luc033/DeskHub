@@ -246,12 +246,27 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     pendingMigration = true;
     await openSettings();
     assert.equal(await page.$eval('input[name=calls]', (el) => el.value), '25');
+    assert.equal(await page.$eval('input[name=calls]',el=>el.form.querySelector('button:not([type=button])').disabled), true);
+    if (process.env.UI_SHOTS) await page.screenshot({path:path.join(process.env.UI_SHOTS,'goals.png')});
+    await click('Restaurar padrões');
+    await wait('Restaurar metas padrão?');
+    await click('Cancelar');
+    await page.waitForSelector('dialog[open]', {hidden:true});
     await page.evaluate(() => {
       const form = document.querySelector('input[name=calls]').form;
       Object.entries({ calls: 55, rate: 65.75, hours: 1, minutes: 7, tickets: 9 }).forEach(
-        ([name, n]) => (form.elements[name].value = n),
+        ([name, n]) => {
+          const el = form.elements[name];
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(n).replace('.', ','));
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        },
       );
     });
+    await wait('Alterações não salvas');
+    await click('Minha Conta');
+    await wait('Descartar alterações?');
+    await click('Cancelar');
+    await page.waitForSelector('dialog[open]', {hidden:true});
     await click('Salvar configurações');
     await wait('Configurações salvas');
     await page.reload();

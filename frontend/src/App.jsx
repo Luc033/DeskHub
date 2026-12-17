@@ -1,3 +1,4 @@
+import PanelDialog from './shared/components/PanelDialog';
 import {version} from '../package.json';
 import ConfirmDialog from './shared/components/ConfirmDialog';
 import { readDraft, clearDraft } from './lib/attendanceDraftStorage';
@@ -32,6 +33,13 @@ function App() {
   const [recovery,setRecovery] = useState(null);
   const [deferred,setDeferred] = useState(false);
   const [activeMainTab, setActiveMainTab] = useState("hub");
+  const [guard, setGuard] = useState('');
+  const [leave, setLeave] = useState(null);
+  function navigate(action) {
+    if (guard === 'saving') return;
+    if (guard) setLeave(() => action);
+    else action();
+  }
   const [activeHubSubTab, setActiveHubSubTab] = useState("messages");
 
   const [hubSearchQuery, setHubSearchQuery] = useState("");
@@ -262,6 +270,10 @@ function App() {
   return (
     <div className="flex flex-col h-screen w-screen bg-slate-50 text-slate-950 relative transition-colors duration-300 dark:bg-slate-950 dark:text-slate-100">
 
+      {leave && <PanelDialog title="Descartar alterações?" icon={AlertTriangle} description="As alterações não salvas nas metas serão perdidas." onDismiss={()=>setLeave(null)}>
+        {close=><div className="dh-actions"><button className="dh-btn" onClick={close}>Cancelar</button>
+        <button className="dh-btn dh-delete" onClick={()=>{setLeave(null);leave()}}>Descartar alterações</button></div>}
+      </PanelDialog>}
       {pending && !deferred && <ConfirmDialog title="Recuperar atendimento"
         description="Encontramos um atendimento que não foi salvo integralmente. Deseja continuar de onde parou?"
         confirmText="Recuperar atendimento" cancelText="Descartar rascunho"
@@ -458,7 +470,7 @@ function App() {
       {/* HEADER */}
       <header className="bg-white border-b border-slate-200 px-6 flex items-center justify-between shadow-sm z-50 shrink-0 h-16 transition-colors dark:bg-slate-900 dark:border-slate-800 relative">
         <div className="flex items-center gap-8 h-full">
-          <button onClick={() => setActiveMainTab("hub")} className="flex items-center gap-2 hover:opacity-80 transition-opacity outline-none">
+          <button onClick={() => navigate(()=>setActiveMainTab("hub"))} className="flex items-center gap-2 hover:opacity-80 transition-opacity outline-none">
             <img src={logo} alt="Logo DeskHub" className="h-8 w-8 shrink-0" />
             <h1 className="text-xl font-bold tracking-tight dark:text-slate-100">Desk<span className="text-emerald-600 dark:text-emerald-400">Hub</span></h1>
           </button>
@@ -466,7 +478,7 @@ function App() {
             {navigation.map((item) => (
               <button
                 key={item.key}
-                onClick={() => setActiveMainTab(item.key)}
+                onClick={() => navigate(()=>setActiveMainTab(item.key))}
                 className={"h-full px-4 flex items-center gap-2 border-b-2 transition-all text-sm font-semibold " + (activeMainTab === item.key ? "border-emerald-600 text-emerald-700 bg-emerald-50/50 dark:text-emerald-400 dark:bg-emerald-950/20" : "border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800/50")}
               >
                 {item.key === "hub" ? <HubIcon /> : <item.icon className={"h-4 w-4 " + (activeMainTab === item.key ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500")} strokeWidth={2.5} />}
@@ -536,7 +548,7 @@ function App() {
                 </div>
                 <div className="h-px bg-slate-100 dark:bg-slate-800 w-full" />
                 <div className="p-1.5">
-                  <button onClick={() => logout()} className="w-full flex items-center gap-3 px-3 py-2 text-sm font-bold text-red-600 rounded-xl hover:bg-red-50 transition-colors dark:text-red-400 dark:hover:bg-red-950/30">
+                  <button onClick={() => navigate(logout)} className="w-full flex items-center gap-3 px-3 py-2 text-sm font-bold text-red-600 rounded-xl hover:bg-red-50 transition-colors dark:text-red-400 dark:hover:bg-red-950/30">
                     <LogOut size={16} /> Sair da conta
                   </button>
                 </div>
@@ -603,7 +615,7 @@ function App() {
           {activeMainTab === "cep" && <Cep />}
           {activeMainTab === "atendimentos" && <Attendances key={user.id} recovery={recovery} onConsumed={()=>setRecovery(null)}
             onDefer={()=>{setPending(readDraft(user.id));setDeferred(true);}} />}
-          {activeMainTab === "settings" && <SettingsPage />}
+          {activeMainTab === "settings" && <SettingsPage navigate={navigate} onGuard={setGuard} />}
           {activeMainTab === "leitor" && <LeitorNfe />}
           {activeMainTab === "notes" && (
             <Notes
