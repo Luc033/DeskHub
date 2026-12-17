@@ -404,7 +404,8 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     const temp = await prisma.attendance.create({
       data: { userId: a, type: 'phone', openedAt: disposable.openedAt },
     });
-    assert.equal((await removeBatch([temp.id])).status, 204);
+    assert.equal((await removeBatch([temp.id])).status, 409);
+    assert.equal((await prisma.attendance.findUniqueOrThrow({where:{id:temp.id}})).userId,a);
     await openSettings();
     await click('Restaurar padrões');
     await page.click('dialog .dh-primary');

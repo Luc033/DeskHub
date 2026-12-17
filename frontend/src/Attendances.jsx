@@ -409,10 +409,25 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   const [deletion,setDeletion]=useState(null);
   async function confirmDelete(){
     const ids=deletion.rows.map(row=>row.id);
-    const res=await apiCall('/api/attendances/'+(deletion.bulk?'batch':encodeURIComponent(ids[0])),{
+    const draft=readDraft(user.id);
+    if (draft && ids.includes(draft.attendanceId ?? draft.draftId))
+      throw new Error('Recupere ou descarte o rascunho deste atendimento antes de excluir.');
+    let res;
+    try {
+      res=await apiCall('/api/attendances/'+(deletion.bulk?'batch':encodeURIComponent(ids[0])),{
       method:'DELETE',
       ...(deletion.bulk?{headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,type:deletion.rows[0].type,date:deletion.date})}:{})
     });
+    } catch {
+      await reloadAttendances();
+      setDeletion(null);
+      return showToast('Resposta perdida. Verifique a lista atualizada antes de repetir.');
+    }
+    if([404,409].includes(res.status)){
+      await reloadAttendances();
+      setDeletion(null);
+      return showToast('A lista mudou. Confira os registros e confirme novamente.');
+    }
     if(!res.ok)throw new Error('Não foi possível excluir. Confira os registros e tente novamente.');
     setAttendances(prev=>prev.filter(row=>!ids.includes(row.id)));
     setDeletion(null);
