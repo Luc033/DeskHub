@@ -86,6 +86,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async t => {
     args:process.env.CHROME_TEST_ARGS?.split(' ') ?? []
   });
   t.after(()=>browser.close());
+  await browser.defaultBrowserContext().overridePermissions(url,['clipboard-read','clipboard-write']);
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
   page.on('pageerror',err=>console.error(err.message));
@@ -210,10 +211,13 @@ test('histórico autenticado, isolamento, escrita diária e UI', async t => {
     await page.waitForSelector('#attendance-form');
     assert.deepEqual((await draft()).form,pending.form);
     await fill('input[placeholder^="erro na"]','Última alteração');
+    await page.click('[title="Copiar Descrição Completa"]');
+    await page.waitForFunction(async()=>await navigator.clipboard.readText()==='Auxílio referente Última alteração | referente ticket #123');
     await click('Finalizar');
     await page.waitForSelector('#attendance-form',{hidden:true});
     const stored=await prisma.attendance.findUniqueOrThrow({where:{id:pending.draftId}});
     assert.equal(stored.status,'finalized');
+    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),pending.form.tratativa);
     assert.equal(stored.descricao,'Última alteração');
     assert.equal(stored.tratativa,pending.form.tratativa);
     assert.equal(stored.notes,'interno');

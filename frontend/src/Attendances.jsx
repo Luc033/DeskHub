@@ -1,3 +1,4 @@
+import {descriptionText,writeText} from './lib/attendanceClipboard';
 import {normalizeCNPJ,isValidCNPJ} from './lib/cnpj';
 import CnpjInput from './CnpjInput';
 import { operationalDate } from "./lib/kpi";
@@ -242,17 +243,11 @@ export default function Attendances({recovery,onConsumed}) {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const copyToClipboard = (text, notify = true) => {
-    const textArea = document.createElement("textarea");
-    textArea.value = text;
-    document.body.appendChild(textArea);
-    textArea.select();
-    try {
-      document.execCommand("copy");
-      if (notify) showToast("Copiado com sucesso!");
-    } catch (err) {}
-    document.body.removeChild(textArea);
-  };
+  async function copyToClipboard(text, success = 'Copiado com sucesso!') {
+    const copied = await writeText(text);
+    showToast(copied ? success : 'Não foi possível copiar. Selecione o texto e copie manualmente.');
+    return copied;
+  }
 
   // ================= COMUNICAÇÃO COM EXTENSÃO =================
   const handleCallExtension = () => {
@@ -459,11 +454,17 @@ export default function Attendances({recovery,onConsumed}) {
     clearTimeout(timerRef.current);
     setIsSubmitting(true);
     try {
-      await active.persist(finalize);
+      const saved = await active.persist(finalize);
       session.current=null;
-      setIsModalOpen(false);
-      setEditingId(null);
-      if (finalize) copyToClipboard(form.tratativa);
+      const copied = !finalize || await copyToClipboard(form.tratativa,'Atendimento finalizado e tratativa copiada!');
+      if (copied) {
+        setIsModalOpen(false);
+        setEditingId(null);
+      } else {
+        setEditingId(saved.id);
+        setAttendances(prev=>[saved,...prev.filter(row=>row.id!==saved.id)]);
+        setSaveError('Atendimento finalizado. Copie a tratativa manualmente.');
+      }
       await reloadAttendances();
     } catch (err) { setSaveError(err.message + ' Confira o rascunho antes de sair.'); }
     finally { setIsSubmitting(false); }
@@ -580,8 +581,7 @@ export default function Attendances({recovery,onConsumed}) {
   };
 
   const handleInsertShortcut = (contentToInsert) => {
-    copyToClipboard(contentToInsert, false);
-    showToast("Copiado e Inserido!");
+    copyToClipboard(contentToInsert, "Copiado e inserido!");
 
     const start = cursorPos.start;
     const end = cursorPos.end;
@@ -972,7 +972,7 @@ export default function Attendances({recovery,onConsumed}) {
                     <button
                       type="button"
                       onClick={() =>
-                        copyToClipboard(`Auxílio referente ${form.descricao}`)
+                        copyToClipboard(descriptionText(form.descricao,form.ticket))
                       }
                       className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:bg-[#175676]/10 hover:text-[#175676] rounded-lg transition-colors dark:hover:bg-slate-700 dark:hover:text-[#1FA697]"
                       title="Copiar Descrição Completa"
@@ -1273,10 +1273,8 @@ export default function Attendances({recovery,onConsumed}) {
               {isCurrentlyFinalized ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    copyToClipboard(form.tratativa, false);
-                    setIsModalOpen(false);
-                    showToast("Copiado e fechado!");
+                  onClick={async () => {
+                    if (await copyToClipboard(form.tratativa, "Copiado e fechado!")) setIsModalOpen(false);
                   }}
                   className="px-6 py-2.5 rounded-xl font-bold text-white bg-[#1FA697] hover:bg-[#188075] flex items-center gap-2 shadow-sm transition-colors text-sm dark:bg-[#175676] dark:hover:bg-[#114058]"
                 >
