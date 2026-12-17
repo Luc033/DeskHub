@@ -39,64 +39,90 @@ function linkAt(text, from) {
   return null;
 }
 
-export function parseFormatting(text) {
-  const tokens = [];
-  let orderedEnd = -1;
-  for (let i = 0; i < text.length; ) {
-    if (i === 0 || text[i - 1] === '\n') {
-      const end = text.indexOf('\n', i);
-      const stop = end < 0 ? text.length : end;
-      const marker = text.slice(i, stop).match(/^(\s*)(\d+\.|[-*])[ \t]+/);
-      if (marker) {
-        const start = i + marker[1].length;
-        if (marker[2].endsWith('.')) {
-          orderedEnd = stop;
-          tokens.push({ kind: 'ordered', from: start, to: stop, start, end: stop });
-        } else tokens.push({ kind: 'bullet', from: start, to: start + 1, start, end: start + 1 });
-        i += marker[0].length;
-        continue;
-      }
+// Resolve somente delimitadores de texto. Código, URLs e destinos de links
+// são consumidos antes de procurar o próximo asterisco.
+function emphasis(tokens, stack, text, at, width, ordered) {
+  const kind = width === 2 ? 'bold' : 'italic';
+  const open = stack.at(-1);
+  const before = text[at - 1], after = text[at + width];
+  const spaced = width === 2 && before && !/\s/.test(before);
+  if (open?.kind === kind && at > open.start && before !== '\n' &&
+      (!/\s/.test(before) || open.spaced)) {
+    stack.pop();
+    if (!ordered || width === 2) {
+      tokens.push({kind, from:open.from, start:open.start, end:at, to:at+width});
     }
-    const c = text[i];
-    if (c === '\\') {
-      i += 2;
-      continue;
-    }
-    if (c === '[' || (c === '!' && text[i + 1] === '[')) {
-      const token = linkAt(text, i);
-      if (token) {
-        tokens.push(token);
-        i = token.to;
-        continue;
-      }
-    }
-    if (c !== '*' && c !== '`') {
-      i++;
-      continue;
-    }
-    const size = c === '*' && text[i + 1] === '*' ? 2 : 1;
-    if (text[i + size] === c) {
-      while (text[i] === c) i++;
-      continue;
-    }
-    const start = i + size;
-    const end = text.indexOf(c.repeat(size), start);
-    if (end <= start || text[end - 1] === '\\') {
-      i = start;
-      continue;
-    }
-    const body = text.slice(start, end);
-    const kind = c === '`' ? 'code' : size === 2 ? 'bold' : 'italic';
-    if (
-      (kind !== 'italic' && body.includes('\n')) ||
-      (kind !== 'code' && (body.includes('*') || body.includes('`') || body.includes(']('))) ||
-      (kind === 'italic' && (/^\s|\s$|\n\s*\n|\n\d+\. /.test(body) || text[end + 1] === '*'))
-    ) {
-      i = start;
-      continue;
-    }
-    if (i >= orderedEnd || kind === 'bold') tokens.push({ kind, from: i, to: end + size, start, end });
-    i = end + size;
+    return true;
   }
-  return tokens;
+  if (after && (!/\s/.test(after) || (spaced && after === ' '))) {
+    // Uma nova abertura inequívoca invalida uma anterior sem fechamento.
+    const pending = stack.findIndex(t=>t.kind===kind);
+    if(pending>=0) stack.splice(pending);
+    stack.push({kind, from:at, start:at+width, spaced:after===' '});
+  }
+  return false;
+}
+
+function scanLine(text, from, stop, tokens, stack) {
+  const line = text.slice(from,stop);
+  if (!line.trim()) {
+    stack.length=0;
+    return;
+  }
+  const marker = line.match(/^([ \t]*)(\d+\.|[-*])[ \t]+/);
+  const ordered = marker?.[2].endsWith('.');
+  let i=from;
+  if(marker){
+    const start=i+marker[1].length;
+    if(ordered) tokens.push({kind:'ordered',from:start,to:stop,start,end:stop});
+    else tokens.push({kind:'bullet',from:start,to:start+1,start,end:start+1});
+    i+=marker[0].length;
+  }
+  while(i<stop){
+    const c=text[i];
+    if(c==='\\'){
+      i+=text.startsWith('![',i+1)?3:2;
+      continue;
+    }
+    if(c==='`'){
+      let end=i+1;
+      while(end<stop && text[end]!=='`') end+=text[end]==='\\'?2:1;
+      if(end<stop && end>i+1){
+        tokens.push({kind:'code',from:i,start:i+1,end,to:end+1});
+        i=end+1;
+      }else i++;
+      continue;
+    }
+    if(c==='[' || (c==='!' && text[i+1]==='[')){
+      const link=linkAt(text,i);
+      if(link){
+        tokens.push(link);
+        i=link.to;
+        continue;
+      }
+    }
+    if(c==='h' && (text.startsWith('https://',i)||text.startsWith('http://',i))){
+      while(i<stop && !/\s/.test(text[i])) i++;
+      continue;
+    }
+    if(c!=='*'){i++;continue}
+    const at=i;
+    while(text[i]==='*') i++;
+    const width=i-at;
+    if(width<=2) emphasis(tokens,stack,text,at,width,ordered);
+    else if(width===4 && stack.at(-1)?.kind==='bold'){
+      if(emphasis(tokens,stack,text,at,2,ordered)) emphasis(tokens,stack,text,at+2,2,ordered);
+    }
+  }
+}
+
+export function parseFormatting(text) {
+  const tokens=[], stack=[];
+  for(let from=0;from<text.length;){
+    const newline=text.indexOf('\n',from);
+    const stop=newline<0?text.length:newline;
+    scanLine(text,from,stop,tokens,stack);
+    from=stop+1;
+  }
+  return tokens.sort((a,b)=>a.from-b.from||b.to-a.to);
 }
