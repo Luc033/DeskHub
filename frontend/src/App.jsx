@@ -1,3 +1,5 @@
+import ConfirmDialog from './shared/components/ConfirmDialog';
+import { readDraft, clearDraft } from './lib/attendanceDraftStorage';
 import { useState, useEffect, useRef, useContext } from "react";
 import {
   Headphones, LineChart, Settings, MapPin, FileText,
@@ -25,6 +27,9 @@ import { AuthContext } from "./contexts/AuthContext";
 function App() {
   const { user, logout } = useContext(AuthContext);
 
+  const [pending,setPending] = useState(()=>readDraft(user.id));
+  const [recovery,setRecovery] = useState(null);
+  const [deferred,setDeferred] = useState(false);
   const [activeMainTab, setActiveMainTab] = useState("hub");
   const [activeHubSubTab, setActiveHubSubTab] = useState("messages");
 
@@ -260,6 +265,17 @@ function App() {
   return (
     <div className="flex flex-col h-screen w-screen bg-slate-50 text-slate-950 relative transition-colors duration-300 dark:bg-slate-950 dark:text-slate-100">
 
+      {pending && !deferred && <ConfirmDialog title="Recuperar atendimento"
+        description="Encontramos um atendimento que não foi salvo integralmente. Deseja continuar de onde parou?"
+        confirmText="Recuperar atendimento" cancelText="Descartar rascunho"
+        onDismiss={()=>setDeferred(true)}
+        onCancel={()=>{if(!clearDraft(pending)) throw new Error('Rascunho alterado. Recarregue a página.'); setPending(null);}}
+        onConfirm={()=>{
+          setRecovery(pending);
+          setPending(null);
+          setActiveMainTab('atendimentos');
+        }}/>}
+      {pending && deferred && <button className="bg-amber-100 text-slate-900 p-2" onClick={()=>setDeferred(false)}>Recuperar atendimento</button>}
       {/* TOAST GLOBAL */}
       {globalToast && (
         <div className="fixed top-20 right-8 bg-slate-800 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 z-[200] animate-in fade-in slide-in-from-top-5 dark:bg-slate-700 dark:border dark:border-slate-600">
@@ -588,7 +604,7 @@ function App() {
           {activeMainTab === "hub" && activeHubSubTab === "categories" && <Categories searchQuery={hubSearchQuery} refreshKey={hubRefreshKey} />}
           {activeMainTab === "quicklinks" && <QuickLinks />}
           {activeMainTab === "cep" && <Cep />}
-          {activeMainTab === "atendimentos" && <Attendances key={user.id} />}
+          {activeMainTab === "atendimentos" && <Attendances key={user.id} recovery={recovery} onConsumed={()=>setRecovery(null)} />}
           {activeMainTab === "settings" && <SettingsPage />}
           {activeMainTab === "leitor" && <LeitorNfe />}
           {activeMainTab === "notes" && (

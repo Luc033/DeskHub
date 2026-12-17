@@ -1,37 +1,44 @@
 const prisma = require('../lib/prisma');
 
-module.exports = {
-  async create(req, res) {
+const fields = ['ticket','descricao','category','cnpj','companyName','tratativa','notes'];
+const pick = body => Object.fromEntries(fields.filter(k=>body[k] !== undefined).map(k=>[k,body[k]]));
+const conflict = res => res.status(409).json({error:'Atendimento alterado, finalizado ou indisponível'});
+
+function change(finalize) {
+  return async (req,res) => {
+    const {type,base} = req.body;
+    const data = pick(req.body);
+    if (Object.values(data).some(v=>v !== null && typeof v !== 'string')) return res.sendStatus(400);
+    const where = {id:req.params.id, userId:req.userId, status:'in_progress', type};
+    // Aceitar a repetição de uma escrita confirmada cuja resposta se perdeu.
+    if (base) {
+      if (fields.some(k=>base[k] !== null && typeof base[k] !== 'string')) return res.sendStatus(400);
+      where.OR = [pick(base),data];
+    }
     try {
-      const {
-        type,
-        status,
-        ticket,
-        descricao,
-        category,
-        cnpj,
-        companyName,
-        tratativa,
-        notes,
-      } = req.body;
-      const attendance = await prisma.attendance.create({
-        data: {
-          type,
-          status: status || "in_progress",
-          ticket,
-          descricao,
-          category,
-          cnpj,
-          companyName,
-          tratativa,
-          notes,
-          userId: req.userId,
-        },
+      const row = await prisma.attendance.update({
+        where, data:finalize ? {...data,status:'finalized',closedAt:new Date()} : data
       });
-      return res.status(201).json(attendance);
-    } catch (error) {
-      console.error(error);
-      return res.status(500).json({ error: "Erro ao criar atendimento" });
+      return res.json(row);
+    } catch (err) {
+      if (err.code === 'P2025') return conflict(res);
+      throw err;
+    }
+  };
+}
+
+module.exports = {
+  async create(req,res) {
+    const {draftId,type} = req.body;
+    if (!['phone','ticket'].includes(type) ||
+        (draftId !== undefined && !/^[a-f0-9-]{36}$/i.test(draftId))) return res.sendStatus(400);
+    const data = {...pick(req.body),type,userId:req.userId,id:draftId,status:'in_progress'};
+    try {
+      return res.status(201).json(await prisma.attendance.create({data}));
+    } catch (err) {
+      if (!draftId || err.code !== 'P2002') throw err;
+      const row = await prisma.attendance.findFirst({where:{id:draftId,userId:req.userId,type,status:'in_progress'}});
+      return row ? res.json(row) : conflict(res);
     }
   },
 
@@ -61,61 +68,6 @@ module.exports = {
     }
   },
 
-  async finalize(req, res) {
-    try {
-      const { id } = req.params;
-      const { tratativa, notes } = req.body;
-
-      await prisma.attendance.updateMany({
-        where: { id: String(id), userId: req.userId },
-        data: {
-          tratativa,
-          notes,
-          status: "finalized",
-          closedAt: new Date(),
-        },
-      });
-      const attendance = await prisma.attendance.findFirst({ where: { id: String(id), userId: req.userId } });
-      return res.json(attendance);
-    } catch (error) {
-      console.error(error);
-      return res.status(500).json({ error: "Erro ao finalizar atendimento" });
-    }
-  },
-
-  async update(req, res) {
-    try {
-      const { id } = req.params;
-      const {
-        ticket,
-        descricao,
-        category,
-        cnpj,
-        companyName,
-        tratativa,
-        notes,
-      } = req.body;
-
-      await prisma.attendance.updateMany({
-        where: { id: String(id), userId: req.userId },
-        data: {
-          ticket,
-          descricao,
-          category,
-          cnpj,
-          companyName,
-          tratativa,
-          notes,
-        },
-      });
-      const attendance = await prisma.attendance.findFirst({ where: { id: String(id), userId: req.userId } });
-
-      return res.json(attendance);
-    } catch (error) {
-      console.error("Erro no auto-save:", error);
-      return res
-        .status(500)
-        .json({ error: "Erro ao atualizar o atendimento em progresso." });
-    }
-  },
+  finalize: change(true),
+  update: change(false),
 };

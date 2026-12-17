@@ -19,6 +19,11 @@ test('histórico autenticado, isolamento, escrita diária e UI', async t => {
   app.use(express.json(), express.static(path.resolve(__dirname,'../../frontend/dist')));
   let fail = false;
   app.use('/api/kpis', (req,res,next) => fail ? res.sendStatus(503) : next());
+  let interrupted = false;
+  app.use('/api/attendances',(req,res,next)=>{
+    if(interrupted && req.method!=='GET') return res.sendStatus(401);
+    next();
+  });
   app.use('/api',routes);
   const server = app.listen(0,'127.0.0.1');
   await require('node:events').once(server,'listening');
@@ -152,6 +157,52 @@ test('histórico autenticado, isolamento, escrita diária e UI', async t => {
     const today = (await (await api(a,'kpis')).json()).find(row=>row.id!==before[0].id);
     assert.equal(today.missedCalls,6);
     assert.equal(today.pausesMins,70);
+    const draftKey = 'deskhub:attendance-draft:v2:'+a;
+    const draft = ()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),draftKey);
+    const fill = (selector,value)=>page.evaluate((selector,value)=>{
+      const el=document.querySelector(selector);
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,value);
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+    },selector,value);
+    await click('Novo');
+    await page.waitForSelector('#attendance-form');
+    interrupted=true;
+    await fill('#tratativa-textarea','  Olá 🌎  ' + String.fromCharCode(10)+'fim');
+    await fill('#anotacoes-textarea','interno');
+    await fill('input[placeholder="#5412345"]','123');
+    const pending = await draft();
+    assert.equal(pending.form.ticket,'#123');
+    assert.equal(pending.form.notes,'interno');
+    assert.equal(pending.userId,a);
+    await page.waitForFunction(()=>!localStorage.getItem('deskhub_token'));
+    interrupted=false;
+    await page.reload();
+    await page.waitForSelector('dialog[open]');
+    await page.keyboard.press('Escape');
+    assert.deepEqual((await draft()).form,pending.form);
+    await click('Recuperar atendimento');
+    await page.waitForSelector('dialog[open]');
+    await click('Recuperar atendimento');
+    await page.waitForSelector('#attendance-form');
+    assert.deepEqual((await draft()).form,pending.form);
+    await fill('input[placeholder^="erro na"]','Última alteração');
+    await click('Finalizar');
+    await page.waitForSelector('#attendance-form',{hidden:true});
+    const stored=await prisma.attendance.findUniqueOrThrow({where:{id:pending.draftId}});
+    assert.equal(stored.status,'finalized');
+    assert.equal(stored.descricao,'Última alteração');
+    assert.equal(stored.tratativa,pending.form.tratativa);
+    assert.equal(stored.notes,'interno');
+    assert.equal(await draft(),null);
+    const create = {type:'ticket',draftId:randomUUID(),category:'Fiscal',companyName:'Teste'};
+    const first = await (await api(a,'attendances',create)).json();
+    assert.equal((await (await api(a,'attendances',create)).json()).id,first.id);
+    assert.equal((await api(b,'attendances',create)).status,409);
+    const edit = (id,key)=>fetch(url+'/api/attendances/'+key,{method:'PUT',
+      headers:{Authorization:'Bearer '+token(id),'Content-Type':'application/json'},body:JSON.stringify({notes:'teste'})});
+    assert.equal((await edit(b,first.id)).status,409);
+    assert.equal((await edit(a,stored.id)).status,409);
+    assert.equal((await edit(a,first.id)).status,200);
   } catch(error) {
     console.error(await page.evaluate(()=>document.body.innerText.slice(0,550)));
     throw error;

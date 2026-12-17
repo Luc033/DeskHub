@@ -1,5 +1,5 @@
 import React, { createContext, useState, useEffect } from 'react';
-import { attendanceDraftStorage } from '../lib/attendanceDraftStorage';
+
 
 export const AuthContext = createContext({});
 
@@ -11,6 +11,7 @@ export function AuthProvider({ children }) {
   // Escuta evento de token expirado
   useEffect(() => {
     const handleTokenExpired = (event) => {
+      setUser(null);
       setSessionExpiredMessage(event.detail?.message || 'Sua sessão expirou.');
       // Auto-limpa mensagem após 5 segundos
       setTimeout(() => setSessionExpiredMessage(null), 5000);

@@ -1,6 +1,7 @@
 import { operationalDate } from "./lib/kpi";
 import { useDailyKpi } from "./lib/useDailyKpi";
-import { useState, useEffect, useRef, useContext } from "react";
+import { attendanceSession } from "./lib/attendanceSession";
+import { useLayoutEffect, useState, useEffect, useRef, useContext } from "react";
 import {
   Phone,
   Ticket,
@@ -28,7 +29,7 @@ import {
 import { useAutocomplete } from "./useAutocomplete";
 import AutocompletePopover from "./AutocompletePopover";
 import { apiCall } from "./lib/api";
-import { attendanceDraftStorage } from "./lib/attendanceDraftStorage";
+import { readDraft } from "./lib/attendanceDraftStorage";
 import { AuthContext } from "./contexts/AuthContext";
 
 // ================= FUNÇÕES UTILITÁRIAS =================
@@ -97,7 +98,7 @@ const formatDateTime = (dateString) => {
   });
 };
 
-export default function Attendances() {
+export default function Attendances({recovery,onConsumed}) {
   // Helper function para obter a tratativa correta baseada no tipo
   const getDefaultTratativa = (type = "phone") => {
     const phoneDefault = localStorage.getItem("my_default_tratativa_phone");
@@ -278,14 +279,13 @@ export default function Attendances() {
 
   const [selectedDate, setSelectedDate] = useState(operationalDate);
 
-  const isCreatingRef = useRef(false);
-  const editingIdRef = useRef(null);
+  const {user} = useContext(AuthContext);
+  const session = useRef(null);
   const timerRef = useRef(null);
-  const abortControllerRef = useRef(null);
-
-  useEffect(() => {
-    editingIdRef.current = editingId;
-  }, [editingId]);
+  const manualCategory = useRef(false);
+  const [autoCategory,setAutoCategory] = useState(false);
+  const [lookup,setLookup] = useState(false);
+  const [saveError,setSaveError] = useState('');
 
   const showToast = (msg) => {
     setToast(msg);
@@ -380,49 +380,27 @@ export default function Attendances() {
       .catch((err) => console.error("Erro ao sincronizar tratativas:", err));
   }, []);
 
-  // Recupera rascunho do localStorage quando faz login
-  const { user } = useContext(AuthContext);
-  useEffect(() => {
-    if (user && attendanceDraftStorage.hasDraft()) {
-      const draft = attendanceDraftStorage.getDraft();
-      const draftTime = attendanceDraftStorage.getDraftTimestamp();
-      const draftEditingId = attendanceDraftStorage.getDraftEditingId();
-      
-      const confirmRestore = window.confirm(
-        `Você tem um atendimento em rascunho desde ${new Date(draftTime).toLocaleString('pt-BR')}.\n\nDeseja recuperá-lo?`
-      );
-      
-      if (confirmRestore) {
-        setForm(draft);
-        setEditingId(draftEditingId); // Restaura também o editingId para continuar editando, não criar novo
-        setIsModalOpen(true);
-        showToast('Rascunho restaurado!');
-      }
-      
-      // Limpa o rascunho após recuperar ou descartar
-      attendanceDraftStorage.clearDraft();
-    }
-  }, [user]);
+  function openForm(draft, finalized = false) {
+    session.current = finalized ? null : attendanceSession(draft);
+    manualCategory.current=false;
+    setAutoCategory(false);
+    setLookup(false);
+    setSaveError('');
+    setForm(draft.form);
+    setLocalTab(draft.attendanceType);
+    setEditingId(draft.attendanceId);
+    setIsModalOpen(true);
+  }
 
-  // Escuta quando a sessão expira
-  useEffect(() => {
-    const handleTokenExpired = () => {
-      showToast('Sua sessão expirou. Por favor, faça login novamente.');
-    };
-
-    window.addEventListener('auth:token-expired', handleTokenExpired);
-    return () => window.removeEventListener('auth:token-expired', handleTokenExpired);
-  }, []);
-
-  // Atualiza a tratativa padrão quando muda de tipo de atendimento
-  useEffect(() => {
-    if (!editingId) {
-      const newTratativa = getDefaultTratativa(localTab);
-      setForm((prev) => ({ ...prev, tratativa: newTratativa }));
-    }
-  }, [localTab, editingId]);
+  useEffect(()=>{
+    if (!recovery) return;
+    openForm(recovery);
+    onConsumed();
+  },[recovery,onConsumed]);
 
   useEffect(() => {
+    if (!lookup || !isModalOpen || isSubmitting) return;
+    let cancelled = false;
     const fetchCompany = async () => {
       if (!form.cnpj) return;
       const cnpjNormalized = normalizeCNPJ(form.cnpj);
@@ -433,17 +411,18 @@ export default function Attendances() {
           );
           if (response.ok) {
             const data = await response.json();
-            setForm((prev) => ({ ...prev, companyName: data.razao_social }));
+            if (!cancelled) setForm((prev) => ({ ...prev, companyName: data.razao_social }));
           }
         } catch (error) {}
       }
     };
     const timeoutId = setTimeout(fetchCompany, 800);
-    return () => clearTimeout(timeoutId);
-  }, [form.cnpj]);
+    return () => { cancelled=true; clearTimeout(timeoutId); };
+  }, [form.cnpj,lookup,isModalOpen,isSubmitting]);
 
   useEffect(() => {
-    if (!form.descricao || form.descricao.length < 5) return;
+    let cancelled = false;
+    if (!autoCategory || !isModalOpen || isSubmitting || !form.descricao || form.descricao.length < 5) return;
 
     const timer = setTimeout(async () => {
       try {
@@ -456,6 +435,7 @@ export default function Attendances() {
 
         const data = await res.json();
 
+        if (cancelled) return;
         if (data.error) {
           showToast(`Erro: ${data.error}`);
           return;
@@ -473,8 +453,8 @@ export default function Attendances() {
       }
     }, 1500);
 
-    return () => clearTimeout(timer);
-  }, [form.descricao]);
+    return () => { cancelled=true; clearTimeout(timer); };
+  }, [form.descricao,autoCategory,isModalOpen,isSubmitting]);
 
   const reloadAttendances = async () => {
     try {
@@ -490,264 +470,57 @@ export default function Attendances() {
     }
   };
 
-  useEffect(() => {
-    if (!isModalOpen) return;
-
-    if (editingId) {
-      const currentAtt = attendances.find((a) => a.id === editingId);
-      if (currentAtt?.status === "finalized") return;
-    }
-
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-    abortControllerRef.current = new AbortController();
-
+  useLayoutEffect(() => {
+    const active = session.current;
+    if (!isModalOpen || !active) return;
+    try { active.record(form); }
+    catch (err) { setSaveError(err.message); return; }
     timerRef.current = setTimeout(async () => {
-      const currentId = editingId || editingIdRef.current;
-
-      // Salva rascunho periodicamente enquanto está digitando
-      attendanceDraftStorage.saveDraft(form, currentId);
-
-      if (currentId) {
-        try {
-          const res = await apiCall(`/api/attendances/${currentId}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(form),
-            signal: abortControllerRef.current.signal,
-          });
-
-          if (res.ok) {
-            setAttendances((prev) =>
-              prev.map((a) => (a.id === currentId ? { ...a, ...form } : a)),
-            );
-            // Limpa rascunho se o auto-save foi bem-sucedido
-            attendanceDraftStorage.clearDraft();
-          }
-        } catch (e) {
-          if (e.name !== "AbortError") {
-            console.error("Erro no auto-save PUT:", e);
-          }
-        }
-      } else {
-        if (isCreatingRef.current) return;
-
-        isCreatingRef.current = true;
-        try {
-          const res = await apiCall(`/api/attendances`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              ...form,
-              type: localTab,
-              status: "in_progress",
-            }),
-            signal: abortControllerRef.current.signal,
-          });
-
-          if (res.ok) {
-            const novo = await res.json();
-            // Marca o id de forma síncrona para evitar duplicação
-            // enquanto o setEditingId assíncrono ainda não propagou.
-            editingIdRef.current = novo.id;
-            setEditingId(novo.id);
-
-            setAttendances((prev) => [
-              { ...novo, type: localTab, status: "in_progress" },
-              ...prev,
-            ]);
-            // Limpa rascunho se o auto-save foi bem-sucedido
-            attendanceDraftStorage.clearDraft();
-          }
-        } catch (e) {
-          if (e.name !== "AbortError") {
-            console.error("Erro no auto-save POST:", e);
-          }
-        } finally {
-          isCreatingRef.current = false;
-        }
-      }
-    }, 1500);
-
-    return () => {
-      clearTimeout(timerRef.current);
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
-    };
-  }, [form, isModalOpen, editingId, localTab]);
-
-  const handleOpenNew = () => {
-    const currentDefault = getDefaultTratativa(localTab);
-
-    setForm({
-      ticket: "#",
-      descricao: "",
-      cnpj: "",
-      companyName: "",
-      tratativa: currentDefault,
-      notes: "",
-      category: "Outros",
-    });
-    editingIdRef.current = null;
-    setEditingId(null);
-    setIsModalOpen(true);
-  };
-
-  const handleCloseModal = async () => {
-    if (isSubmitting) return;
-    clearTimeout(timerRef.current);
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-
-    const idToUse = editingId || editingIdRef.current;
-
-    // Salva rascunho antes de tentar enviar
-    attendanceDraftStorage.saveDraft(form, idToUse);
-
-    setIsSubmitting(true);
-    try {
-      if (idToUse) {
-        const currentAtt = attendances.find((a) => a.id === idToUse);
-        if (currentAtt?.status === "in_progress") {
-          try {
-            const res = await apiCall(`/api/attendances/${idToUse}`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(form),
-            });
-            if (res.ok) {
-              setAttendances((prev) =>
-                prev.map((a) => (a.id === idToUse ? { ...a, ...form } : a)),
-              );
-              // Remove rascunho apenas se salvou com sucesso
-              attendanceDraftStorage.clearDraft();
-            }
-          } catch (e) {
-            console.error('Erro ao salvar atendimento:', e);
-            showToast('Erro ao salvar. Rascunho foi preservado.');
-            return;
-          }
-        }
-      } else {
-        if (!isCreatingRef.current) {
-          isCreatingRef.current = true;
-          try {
-            const res = await apiCall(`/api/attendances`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                ...form,
-                type: localTab,
-                status: "in_progress",
-              }),
-            });
-            if (res.ok) {
-              const novo = await res.json();
-              editingIdRef.current = novo.id;
-              setAttendances((prev) => [
-                { ...novo, type: localTab, status: "in_progress" },
-                ...prev,
-              ]);
-              // Remove rascunho apenas se salvou com sucesso
-              attendanceDraftStorage.clearDraft();
-            }
-          } catch (e) {
-            console.error('Erro ao criar atendimento:', e);
-            showToast('Erro ao criar. Rascunho foi preservado.');
-            return;
-          } finally {
-            isCreatingRef.current = false;
-          }
-        }
-      }
-
       try {
-        await reloadAttendances();
-      } catch (e) {
-        console.error('Erro ao recarregar:', e);
+        const row = await active.persist();
+        if (session.current !== active) return;
+        setEditingId(row.id);
+        setAttendances(prev => [row, ...prev.filter(a=>a.id!==row.id)]);
+        setSaveError('');
+      } catch (err) {
+        if (session.current === active) setSaveError(err.message + ' Rascunho local mantido.');
       }
-      setIsModalOpen(false);
-      setEditingId(null);
-      editingIdRef.current = null;
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+    },1500);
+    return () => clearTimeout(timerRef.current);
+  },[form,isModalOpen]);
 
-  const handleFinalize = async (e) => {
-    if (e) e.preventDefault();
+  function start(att) {
+    if (readDraft(user.id)) return showToast('Recupere ou descarte o rascunho pendente antes de continuar.');
+    const type = att?.type ?? localTab;
+    const form = {
+      ticket:att?.ticket ?? '#', descricao:att?.descricao ?? '', cnpj:att?.cnpj ?? '',
+      companyName:att?.companyName ?? '', tratativa:att ? att.tratativa ?? '' : getDefaultTratativa(type),
+      notes:att?.notes ?? '', category:att?.category ?? 'Outros',
+    };
+    const base = att ? Object.fromEntries(Object.keys(form).map(k=>[k,att[k]])) : null;
+    openForm({schemaVersion:2,userId:user.id,draftId:crypto.randomUUID(),revision:0,
+      attendanceId:att?.id ?? null,attendanceType:type,form,base},att?.status==='finalized');
+  }
+
+  async function finish(finalize) {
     if (isSubmitting) return;
+    const active = session.current;
+    if (!active) return setIsModalOpen(false);
     clearTimeout(timerRef.current);
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-
     setIsSubmitting(true);
     try {
-      // Salva rascunho antes de tentar finalizar
-      attendanceDraftStorage.saveDraft(form, editingId || editingIdRef.current);
-
-      let idToFinalize = editingId || editingIdRef.current;
-
-      if (!idToFinalize) {
-        if (isCreatingRef.current) {
-          showToast("Aguarde, processando...");
-          return;
-        }
-
-        isCreatingRef.current = true;
-        try {
-          const resCreate = await apiCall(`/api/attendances`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              ...form,
-              type: localTab,
-              status: "in_progress",
-            }),
-          });
-          if (!resCreate.ok) throw new Error('Erro ao criar atendimento');
-          const novo = await resCreate.json();
-          idToFinalize = novo.id;
-          editingIdRef.current = novo.id;
-        } finally {
-          isCreatingRef.current = false;
-        }
-      }
-
-      const response = await apiCall(
-        `/api/attendances/${idToFinalize}/finalize`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            tratativa: form.tratativa,
-            notes: form.notes,
-          }),
-        },
-      );
-
-      if (!response.ok) throw new Error('Erro ao finalizar atendimento');
-
-      // Remove rascunho apenas se finalizou com sucesso
-      attendanceDraftStorage.clearDraft();
-
-      await reloadAttendances();
+      await active.persist(finalize);
+      session.current=null;
       setIsModalOpen(false);
       setEditingId(null);
-      editingIdRef.current = null;
-      copyToClipboard(form.tratativa, false);
-      showToast("Atendimento finalizado e tratativa copiada!");
-    } catch (error) {
-      console.error('Erro ao finalizar:', error);
-      showToast('Erro ao finalizar. Rascunho foi preservado.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+      if (finalize) copyToClipboard(form.tratativa);
+      await reloadAttendances();
+    } catch (err) { setSaveError(err.message + ' Confira o rascunho antes de sair.'); }
+    finally { setIsSubmitting(false); }
+  }
+  const handleOpenNew = () => start(null);
+  const handleCloseModal = () => finish(false);
+  const handleFinalize = e => {e.preventDefault(); finish(true);};
 
   const handleDelete = async (id, e) => {
     if (e) e.stopPropagation();
@@ -1121,6 +894,7 @@ export default function Attendances() {
           className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4 animate-in fade-in"
         >
           <div
+            inert={isSubmitting}
             className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl h-[95vh] flex flex-col animate-in slide-in-from-bottom-4 overflow-hidden dark:bg-slate-900 dark:border dark:border-slate-700"
             onClick={() => setActiveDropdown(null)}
           >
@@ -1191,7 +965,7 @@ export default function Attendances() {
                               onClick={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                setForm((prev) => ({ ...prev, category: cat }));
+                                manualCategory.current=true; setAutoCategory(false); setForm((prev) => ({ ...prev, category: cat }));
                                 setIsCategoryMenuOpen(false);
                               }}
                               className={`w-full text-left px-3 py-2 text-sm font-bold cursor-pointer rounded-lg hover:bg-slate-50 flex items-center gap-3 transition-colors ${CATEGORY_STYLES[cat].text} dark:hover:bg-slate-700/50`}
@@ -1220,6 +994,7 @@ export default function Attendances() {
             </div>
 
             <form
+              inert={isSubmitting}
               id="attendance-form"
               onSubmit={handleFinalize}
               className="flex-1 overflow-y-auto p-6 flex flex-col gap-6"
@@ -1236,12 +1011,11 @@ export default function Attendances() {
                     <input
                       type="text"
                       value={form.descricao}
-                      onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          descricao: e.target.value,
-                        }))
-                      }
+                      onChange={e=>{
+                        if (!manualCategory.current) setAutoCategory(true);
+                        const value = e.target.value;
+                        setForm(prev=>({...prev,descricao:value}));
+                      }}
                       placeholder="erro na emissão da NF-e..."
                       className="w-full bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl outline-none focus:ring-2 focus:ring-[#175676]/20 focus:border-[#175676] transition-all text-sm pr-12 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697] dark:focus:ring-[#1FA697]/20"
                     />
@@ -1286,12 +1060,11 @@ export default function Attendances() {
                       autoFocus
                       type="text"
                       value={form.cnpj}
-                      onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          cnpj: maskCNPJ(e.target.value),
-                        }))
-                      }
+                      onChange={e=>{
+                        setLookup(true);
+                        const value = maskCNPJ(e.target.value);
+                        setForm(prev=>({...prev,cnpj:value}));
+                      }}
                       placeholder="00.000.000/0001-00"
                       className={`w-full px-4 py-2.5 border rounded-xl outline-none focus:ring-2 transition-all text-sm font-mono pr-10 ${
                         !form.cnpj
@@ -1549,6 +1322,7 @@ export default function Attendances() {
             </form>
 
             <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-3 shrink-0 dark:bg-slate-800/50 dark:border-slate-800">
+              {saveError && <p role="alert" className="text-red-500 text-sm mr-auto">{saveError}</p>}
               {isCurrentlyFinalized ? (
                 <button
                   type="button"
@@ -1801,19 +1575,7 @@ export default function Attendances() {
           return (
             <div
               key={att.id}
-              onClick={() => {
-                setForm({
-                  ticket: att.ticket || "#",
-                  descricao: att.descricao || "",
-                  cnpj: att.cnpj || "",
-                  companyName: att.companyName || "",
-                  tratativa: att.tratativa || "",
-                  notes: att.notes || "",
-                  category: att.category || "Outros",
-                });
-                setEditingId(att.id);
-                setIsModalOpen(true);
-              }}
+              onClick={() => start(att)}
               className={`p-5 rounded-2xl border shadow-sm transition-all duration-300 cursor-pointer flex flex-col relative overflow-hidden group ${isInProgress ? "bg-white border-[#6A2C70]/40 hover:border-[#6A2C70] hover:shadow-lg hover:shadow-[#6A2C70]/10 dark:bg-slate-800 dark:border-[#6A2C70]/60 dark:hover:border-[#d8a1de] dark:hover:shadow-none" : "bg-slate-50 border-slate-200 opacity-80 hover:opacity-100 hover:shadow-md dark:bg-slate-900/50 dark:border-slate-800 dark:hover:border-slate-700"}`}
             >
               {isInProgress ? (

@@ -16,10 +16,9 @@ window.fetch = async (resource, config) => {
   const isOwnApi = url.startsWith('/api/') || url.startsWith(window.location.origin + '/api/');
   const isPublicRoute = PUBLIC_ROUTES.some(route => url.includes(route));
 
-  if (isOwnApi && !isPublicRoute) {
-    const token = localStorage.getItem('deskhub_token');
+  const token = isOwnApi && !isPublicRoute && localStorage.getItem('deskhub_token');
+  if (token) {
 
-    if (token) {
       config = {
         ...(config || {}),
         headers: {
@@ -27,10 +26,13 @@ window.fetch = async (resource, config) => {
           'Authorization': `Bearer ${token}`,
         },
       };
-    }
   }
-
-  return originalFetch(resource, config);
+  const response = await originalFetch(resource, config);
+  if (response.status === 401 && token && token === localStorage.getItem('deskhub_token')) {
+    localStorage.removeItem('deskhub_token');
+    window.dispatchEvent(new CustomEvent('auth:token-expired'));
+  }
+  return response;
 };
 
 function RootComponent() {
