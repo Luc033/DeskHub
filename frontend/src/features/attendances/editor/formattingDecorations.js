@@ -35,9 +35,14 @@ const syntax=StateField.define({
 
 function decorate(view, tokens) {
   const ranges = [];
-  const { head } = view.state.selection.main;
+  const selection = view.state.selection.main;
+  const {from:visibleStart,to:visibleEnd}=view.viewport;
   for (const { kind, from, to, start, end } of tokens) {
-    const editing = view.hasFocus && head >= from && head <= to;
+    if(from>visibleEnd)break;
+    if(to<visibleStart)continue;
+    const editing = view.hasFocus && (selection.empty
+      ? selection.head>=from && selection.head<=to
+      : selection.from<to && selection.to>from);
     if(kind==='heading'){
       if(!editing) ranges.push(Decoration.replace({}).range(from,start));
       continue;
@@ -67,14 +72,15 @@ export function formatting(openLink) {
       }
       update(update) {
         if (update.docChanged) this.tokens = update.state.field(syntax).tokens;
-        if (update.docChanged || update.selectionSet || update.focusChanged)
+        if (update.docChanged || update.selectionSet || update.focusChanged || update.viewportChanged)
           this.decorations = decorate(update.view, this.tokens);
       }
     },
     { decorations: (v) => v.decorations },
   );
   return [
-    syntax,\n    plugin,
+    syntax,
+    plugin,
     EditorView.domEventHandlers({
       mousedown(event, view) {
         const link = event.target.closest('[data-link-start]');

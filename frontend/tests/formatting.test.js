@@ -55,3 +55,22 @@ test('somente ### no início com conteúdo',()=>{
  for(const text of ['#1234','###','###  ','#### título','###tag','  ### título','`### código`','https://example.com/### título','\\### teste'])
  assert.deepEqual(contents(text,'heading'),[])
 })
+
+test('intervalos UTF-16, escape, precedência de código, URL e imagem',()=>{
+ const inner='ação ![ícone](images/cog.png) > [site](https://example.org/(abc)*d) `**literal**`';
+ for(const [mark,kind] of [['**','bold'],['*','italic']]){
+ const text='🌐 01.ABC.345/01DE-35 '+mark+inner+mark+' normal';
+ assert.deepEqual(contents(text,kind),[inner])
+ assert.deepEqual(contents(text,'image'),['ícone'])
+ assert.deepEqual(contents(text,'link'),['site'])
+ assert.deepEqual(contents(text,'code'),['**literal**'])
+ }
+ assert.deepEqual(contents('**a *b* c**','italic'),['b'])
+ assert.deepEqual(contents('**a *b* c**','bold'),['a *b* c'])
+ assert.deepEqual(contents('**a \\** b**','bold'),['a \\** b'])
+ assert.deepEqual(contents('**a\n \nsem formato**','bold'),[])
+ assert.deepEqual(contents('**pendente e **válido**','bold'),['válido'])
+ assert.deepEqual(parseFormatting('```\n### código\n**literal**\n```'),[])
+ assert.deepEqual(parseFormatting('\\![escapado](images/cog.png)'),[])
+ assert.deepEqual(contents('*um\n- dois\n* três*','italic'),['um\n- dois\n* três'])
+})

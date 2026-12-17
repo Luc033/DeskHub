@@ -12,8 +12,9 @@ export function safeUrl(value) {
 function linkAt(text, from) {
   const image = text[from] === '!';
   const start = from + (image ? 2 : 1);
-  const mid = text.indexOf('](', start);
-  if (mid <= start || /[\n[\]]/.test(text.slice(start, mid))) return null;
+  let mid=start;
+  while(mid<text.length && !/[\n[\]]/.test(text[mid]))mid++;
+  if(mid===start || !text.startsWith('](',mid))return null;
   let depth = 1;
   for (let i = mid + 2; i < text.length; i++) {
     if (text[i] === '\n') break;
@@ -123,10 +124,14 @@ function scanLine(text, from, stop, tokens, stack) {
 
 export function parseFormatting(text) {
   const tokens=[], stack=[];
+  let fenced=false;
   for(let from=0;from<text.length;){
     const newline=text.indexOf('\n',from);
     const stop=newline<0?text.length:newline;
-    scanLine(text,from,stop,tokens,stack);
+    if(text.startsWith('```',from)){
+      fenced=!fenced;
+      stack.length=0;
+    }else if(!fenced)scanLine(text,from,stop,tokens,stack);
     from=stop+1;
   }
   return tokens.sort((a,b)=>a.from-b.from||b.to-a.to);
