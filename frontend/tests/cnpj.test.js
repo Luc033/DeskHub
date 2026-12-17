@@ -24,3 +24,24 @@ test('máscaras numérica e alfanumérica e alterações intermediárias', () =>
   }
   assert.equal(normalizeCNPJ(maskCNPJ('04.2A52.011/0001-10')), '042A52011000110');
 });
+
+test('troca de caractere, seleção e colagem conservam o sufixo e o cursor', () => {
+  const value = '04.252.011/0001-10';
+  for (const [start, end, text] of [
+    [0, 1, 'a'],
+    [4, 9, 'BC12'],
+    [17, 18, '9'],
+    [0, 18, '12abc34501de35'],
+  ]) {
+    const prefix = value.slice(0, start) + text;
+    const result = editCNPJ(
+      { value, start, end },
+      prefix + value.slice(end),
+      prefix.length,
+      'insertFromPaste',
+    );
+    assert.equal(result.value, maskCNPJ(prefix + value.slice(end)));
+    assert.equal(result.start, maskCNPJ(prefix).length);
+    assert.equal(result.end, result.start);
+  }
+});

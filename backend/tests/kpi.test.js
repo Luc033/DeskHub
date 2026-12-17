@@ -155,6 +155,8 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
   await page.emulateTimezone('Asia/Tokyo');
   await page.evaluateOnNewDocument((value) => {
     localStorage.setItem('deskhub_token', value);
+    localStorage.setItem('my_default_tratativa_phone', 'Modelo de ligação');
+    localStorage.setItem('my_default_tratativa_ticket', 'Modelo de ticket');
     localStorage.setItem('my_missed_calls', '99');
     localStorage.setItem('my_pauses', '19:00');
   }, token(a));
@@ -221,7 +223,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
           .click(),
       );
       await click('Configuracoes');
-      await wait('V3.2.0');
+      await wait('V' + require('../../frontend/package.json').version);
       await page.waitForFunction(
         () =>
           Array.from(document.querySelectorAll('button')).filter((b) => b.innerText.trim() === 'KPI')
@@ -313,7 +315,9 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await page.$eval('#clipboard-source', (el) => el.remove());
     await page.focus(cnpj);
     await ctrl('v');
-    await page.waitForFunction(() => document.querySelector('input[aria-label=CNPJ]').value === '12.ABC.345/01DE-35');
+    await page.waitForFunction(
+      () => document.querySelector('input[aria-label=CNPJ]').value === '12.ABC.345/01DE-35',
+    );
     await ctrl('z');
     assert.equal(await page.$eval(cnpj, (el) => el.value), '');
     await page.keyboard.type('04252011000110');
@@ -342,6 +346,9 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await page.focus(editor);
     await ctrl('a');
     await page.keyboard.sendCharacter('  Olá 🌎  ' + String.fromCharCode(10) + 'fim');
+    await page.click('[aria-label="Limpar tratativa"]');
+    assert.equal((await draft()).form.tratativa, 'Modelo de ligação');
+    await ctrl('z');
     await page.focus(notes);
     await page.keyboard.type('interno');
     await ctrl('z');
@@ -405,6 +412,22 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     assert.equal((await edit(b, first.id)).status, 409);
     assert.equal((await edit(a, stored.id)).status, 409);
     assert.equal((await edit(a, first.id)).status, 200);
+    const base = await prisma.attendance.findUniqueOrThrow({ where: { id: first.id } });
+    const race = await Promise.all(
+      ['aba 1', 'aba 2'].map((notes) =>
+        fetch(url + '/api/attendances/' + first.id, {
+          method: 'PUT',
+          headers: { Authorization: 'Bearer ' + token(a), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...base, notes, base }),
+        }),
+      ),
+    );
+    assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+    const winner = await race.find((r) => r.ok).json();
+    assert.equal(
+      (await prisma.attendance.findUniqueOrThrow({ where: { id: first.id } })).notes,
+      winner.notes,
+    );
     await click('Novo');
     await page.waitForSelector(editor);
     for (const [field, selector] of [
@@ -415,6 +438,9 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       await page.waitForFunction((selector) => document.activeElement.matches(selector), {}, selector);
       await ctrl('a');
       await page.keyboard.sendCharacter('base');
+      await page.keyboard.press('Backspace');
+      await ctrl('z');
+      assert.equal((await draft()).form[field], 'base');
       for (const [name, value] of [
         ['Mensagens', 'mensagem'],
         ['Rotas', 'rota'],
@@ -430,6 +456,32 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
         assert.equal((await draft()).form[field], value);
         await ctrl('z');
         assert.equal((await draft()).form[field], 'base');
+        await ctrl('y');
+        assert.equal((await draft()).form[field], value);
+        await ctrl('z');
+      }
+      for (const [prefix, suffix] of [
+        ['', 'fim'],
+        ['início ', 'fim'],
+        ['início ', ''],
+        ['linha longa com rolagem\n'.repeat(60), 'fim'],
+      ]) {
+        await ctrl('a');
+        await page.keyboard.sendCharacter(prefix + suffix);
+        for (const char of suffix) await page.keyboard.press('ArrowLeft');
+        await page.keyboard.type('/xyz', { delay: 25 });
+        await page.waitForFunction(
+          () =>
+            document.querySelector('[role=listbox]')?.parentElement.querySelector('span.ml-auto')
+              ?.textContent === '/xyz',
+        );
+        await page.keyboard.press('Enter');
+        const inserted = prefix + 'mensagem' + suffix;
+        assert.equal((await draft()).form[field], inserted);
+        await ctrl('z');
+        assert.equal((await draft()).form[field], prefix + '/xyz' + suffix);
+        await ctrl('y');
+        assert.equal((await draft()).form[field], inserted);
       }
       for (const [trigger, value] of [
         ['/', 'mensagem'],
@@ -447,10 +499,12 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
           {},
           trigger + 'xyz',
         );
-        assert.ok(await page.$eval('[role=listbox]', (list) => {
-          const box = list.parentElement.getBoundingClientRect();
-          return box.top >= 0 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
-        }));
+        assert.ok(
+          await page.$eval('[role=listbox]', (list) => {
+            const box = list.parentElement.getBoundingClientRect();
+            return box.top >= 0 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
+          }),
+        );
         if (trigger === ':') await page.click('[role=listbox] li');
         else await page.keyboard.press(trigger === '|' ? 'Tab' : 'Enter');
         assert.equal((await draft()).form[field], value);
@@ -469,7 +523,16 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await page.waitForSelector(editor);
     await page.focus(editor);
     await ctrl('a');
-    await page.keyboard.sendCharacter('**ticket**  🌐');
+    const reference = require('node:fs').readFileSync(
+      path.resolve(__dirname, '../../frontend/tests/reference.txt'),
+      'utf8',
+    );
+    const ticketText = '**ticket**  🌐\n' + reference + '\n  ';
+    await page.keyboard.sendCharacter(ticketText);
+    await page.click('[aria-label="Limpar tratativa"]');
+    assert.equal((await draft()).form.tratativa, 'Modelo de ticket');
+    await ctrl('z');
+    assert.equal((await draft()).form.tratativa, ticketText);
     await fill('input[placeholder="#5412345"]', '987');
     const ticketDraft = await draft();
     assert.equal(ticketDraft.attendanceType, 'ticket');
@@ -488,7 +551,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     const ticket = await prisma.attendance.findUniqueOrThrow({ where: { id: ticketDraft.draftId } });
     assert.equal(ticket.type, 'ticket');
     assert.equal(ticket.status, 'finalized');
-    assert.equal(ticket.tratativa, '**ticket**  🌐');
+    assert.equal(ticket.tratativa, ticketText);
     await click('Fechar');
     await page.waitForSelector(editor, { hidden: true });
     await click('Novo');
@@ -515,7 +578,9 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
         }, token(b));
         await other.reload();
         await other.waitForSelector('button .lucide-chevron-down');
-        await other.evaluate(() => document.querySelector('button .lucide-chevron-down').closest('button').click());
+        await other.evaluate(() =>
+          document.querySelector('button .lucide-chevron-down').closest('button').click(),
+        );
         for (const label of ['Configuracoes', 'KPI', 'Atendimentos', 'Novo']) {
           await other.waitForFunction(
             (name) =>
@@ -526,7 +591,8 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
           await other.evaluate(
             (name) =>
               Array.from(document.querySelectorAll('button'))
-                .filter((el) => el.innerText.trim() === name).at(name === 'KPI' ? -1 : 0)
+                .filter((el) => el.innerText.trim() === name)
+                .at(name === 'KPI' ? -1 : 0)
                 .click(),
             label,
           );

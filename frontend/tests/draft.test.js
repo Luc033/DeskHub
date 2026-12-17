@@ -80,3 +80,44 @@ test('duas abas com a mesma revisão não sobrescrevem a primeira edição', asy
   assert.equal(send.mock.callCount(), 0);
   assert.equal(readDraft('a').form.notes, 'primeira aba');
 });
+
+test('expiração durante PUT, falha na recuperação e reenvio sem novo POST', async (t) => {
+  const store = new Map([['deskhub_token', 'session']]);
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => store.set(key, value),
+      removeItem: (key) => store.delete(key),
+    },
+  });
+  const initial = {
+    schemaVersion: 2,
+    userId: 'a',
+    revision: 0,
+    attendanceId: 'existing',
+    draftId: 'draft',
+    attendanceType: 'ticket',
+  };
+  const form = { ticket: '#777', category: 'Fiscal', notes: '  📞\n  ', tratativa: '**ação**\n' };
+  const other = attendanceSession({ ...initial, userId: 'b', draftId: 'other' });
+  other.record({ notes: 'privado' });
+  const current = attendanceSession(initial);
+  current.record(form);
+  const send = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 401 }));
+  await assert.rejects(current.persist(), /expirada/);
+  store.set('deskhub_token', 'renewed');
+  await assert.rejects(current.persist(), /alterada/);
+  const recovered = attendanceSession(readDraft('a'));
+  send.mock.mockImplementation(async () => {
+    throw new Error('offline');
+  });
+  await assert.rejects(recovered.persist(), /offline/);
+  assert.deepEqual(readDraft('a').form, form);
+  send.mock.mockImplementation(async () => Response.json(form));
+  await recovered.persist(true);
+  assert.equal(send.mock.callCount(), 3);
+  assert.ok(send.mock.calls.every(({ arguments: args }) => args[1].method === 'PUT'));
+  assert.equal(readDraft('a'), null);
+  assert.equal(readDraft('b').form.notes, 'privado');
+});
