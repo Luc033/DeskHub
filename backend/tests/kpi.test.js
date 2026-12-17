@@ -313,7 +313,10 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await page.click(trash);
     await wait('Excluir atendimento?');
     await page.waitForSelector('dialog[open]');
-    if(process.env.UI_SHOTS)await page.screenshot({path:path.join(process.env.UI_SHOTS,'delete.png')});
+    if(process.env.UI_SHOTS){
+      await page.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished)));
+      await page.screenshot({path:path.join(process.env.UI_SHOTS,'delete.png')});
+    }
     await click('Cancelar');
     await page.waitForSelector('dialog[open]',{hidden:true});
     await page.click(trash);
@@ -412,6 +415,15 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await page.type('input[type=email]', a + '@example.invalid');
     await page.type('input[type=password]', password);
     await page.click('button[type=submit]');
+    await page.waitForSelector('dialog[open]');
+    await wait('Rascunho recuperável');
+    if(process.env.UI_SHOTS){
+      await page.evaluate(()=>Promise.all(document.querySelector('dialog').getAnimations().map(a=>a.finished)));
+      await page.screenshot({path:path.join(process.env.UI_SHOTS,'recovery.png')});
+    }
+    await click('Recuperar depois');
+    await page.waitForSelector('dialog[open]', {hidden:true});
+    await click('Recuperar atendimento');
     await page.waitForSelector('dialog[open]');
     await page.keyboard.press('Escape');
     await page.waitForSelector('dialog[open]', {hidden:true});

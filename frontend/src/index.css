@@ -73,3 +73,6 @@
 .dh-skeleton{animation:dh-pulse 1.3s infinite;background:var(--edge);height:154px;border-radius:16px}
 .dh-success{animation:dh-enter .25s}
 @media(prefers-reduced-motion:reduce){.dh,.dh *,.dh::backdrop{animation:none!important;transition:none!important;transform:none!important}}
+.dh-panel:has(.dh-recovery){width:min(790px,94vw)}
+.dh-panel:has(.dh-recovery) .dh-symbol{width:90px;height:90px;box-shadow:0 0 0 12px #14b8a609,0 0 0 24px #14b8a607,0 8px 15px #14b8a625;margin-bottom:6px}
+@media(max-width:620px){.dh-actions .dh-btn{flex-basis:100%}.dh-heading p{font-size:14px}.dh-value{padding-inline:6px}}

@@ -1,6 +1,6 @@
 import PanelDialog from './shared/components/PanelDialog';
 import {version} from '../package.json';
-import ConfirmDialog from './shared/components/ConfirmDialog';
+import RecoveryDialog from './features/attendances/RecoveryDialog';
 import { readDraft, clearDraft } from './lib/attendanceDraftStorage';
 import { useState, useEffect, useRef, useContext } from "react";
 import {
@@ -274,13 +274,14 @@ function App() {
         {close=><div className="dh-actions"><button className="dh-btn" onClick={close}>Cancelar</button>
         <button className="dh-btn dh-delete" onClick={()=>{setLeave(null);leave()}}>Descartar alterações</button></div>}
       </PanelDialog>}
-      {pending && !deferred && <ConfirmDialog title="Recuperar atendimento"
-        description="Encontramos um atendimento que não foi salvo integralmente. Deseja continuar de onde parou?"
-        confirmText="Recuperar atendimento" discardText="Descartar rascunho"
+      {pending && !deferred && <RecoveryDialog draft={pending}
         onDismiss={()=>setDeferred(true)}
         onDiscard={()=>{if(!clearDraft(pending)) throw new Error('Rascunho alterado. Recarregue a página.'); setPending(null);}}
         onConfirm={()=>{
-          setRecovery(pending);
+          const current=readDraft(user.id);
+          if(!current || current.draftId!==pending.draftId || current.revision!==pending.revision)
+            throw new Error('O rascunho foi alterado em outra aba. Recarregue a página.');
+          setRecovery(current);
           setPending(null);
           setActiveMainTab('atendimentos');
         }}/>}
