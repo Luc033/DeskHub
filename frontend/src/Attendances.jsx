@@ -378,6 +378,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     const form = {
       ticket:att?.ticket ?? '#', descricao:att?.descricao ?? '', cnpj:att?.cnpj ?? '',
       companyName:att?.companyName ?? '', tratativa:att ? att.tratativa ?? '' : getDefaultTratativa(type),
+      cnpjSnapshotId:att?.cnpjSnapshotId??null,
       notes:att?.notes ?? '', category:att?.category ?? 'Outros',
     };
     const base = att ? Object.fromEntries(Object.keys(form).map(k=>[k,att[k]])) : null;

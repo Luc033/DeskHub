@@ -10,6 +10,8 @@ datasource db {
 // ================= USUÁRIOS E SEGURANÇA =================
 
 model User {
+  snapshots CnpjSnapshot[]
+  misses CnpjMiss[]
   defaultTratativaPhone  String? @db.Text
   defaultTratativaTicket String? @db.Text
   id          String       @id @default(uuid())
@@ -102,6 +104,11 @@ model Emoji {
 }
 
 model Attendance {
+  cnpjSnapshotId String? @db.Uuid
+  cnpjSnapshotAttachedAt DateTime?
+  cnpjComplement Boolean?
+  snapshot CnpjSnapshot? @relation(fields: [cnpjSnapshotId,userId], references: [id,userId], onDelete: NoAction, onUpdate: NoAction)
+  @@index([cnpjSnapshotId,userId])
   id          String    @id @default(uuid())
   number      Int       @default(autoincrement())
   type        String    
@@ -207,4 +214,39 @@ model UserKpiSetting {
   dailyPauseLimitMins  Int
   updatedAt            DateTime @updatedAt
   user                 User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model CnpjSnapshot {
+  id String @id @default(uuid()) @db.Uuid
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  cnpj String @db.VarChar(14)
+  payload Json @db.JsonB
+  fetchedAt DateTime @default(now())
+  provider String @default("BrasilAPI")
+  schemaVersion Int @default(1)
+  attendances Attendance[]
+  @@unique([id,userId])
+  @@index([userId,cnpj,fetchedAt])
+  @@index([fetchedAt])
+}
+
+model CnpjMiss {
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  cnpj String @db.VarChar(14)
+  retryAt DateTime
+  @@id([userId,cnpj])
+  @@index([retryAt])
+}
+
+model CnpjGovernor {
+  id Int @id
+  attempts Json @default("[]")
+  lease String?
+  leaseUntil DateTime?
+  pausedUntil DateTime?
+  failures Int @default(0)
+  level Int @default(0)
+  failedAt DateTime?
 }

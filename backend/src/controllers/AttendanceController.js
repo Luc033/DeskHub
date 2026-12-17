@@ -1,6 +1,16 @@
 const prisma = require('../lib/prisma');
 
-const fields = ['ticket', 'descricao', 'category', 'cnpj', 'companyName', 'tratativa', 'notes'];
+const attach = require('../lib/cnpj/attach');
+const fields = [
+  'ticket',
+  'descricao',
+  'category',
+  'cnpj',
+  'companyName',
+  'tratativa',
+  'notes',
+  'cnpjSnapshotId',
+];
 const pick = (body) =>
   Object.fromEntries(fields.filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
 const conflict = (res) =>
@@ -14,18 +24,31 @@ function change(finalize) {
     const data = pick(req.body);
     if (Object.values(data).some((v) => v !== null && typeof v !== 'string')) return res.sendStatus(400);
     const where = { id: req.params.id, userId: req.userId, status: 'in_progress', type };
-    // Aceitar a repetição de uma escrita confirmada cuja resposta se perdeu.
-    if (base) {
-      if (fields.some((k) => base[k] !== null && typeof base[k] !== 'string'))
-        return res.sendStatus(400);
-      where.OR = [pick(base), data];
-    }
+    if (
+      base &&
+      fields.some((k) => k !== 'cnpjSnapshotId' && base[k] !== null && typeof base[k] !== 'string')
+    )
+      return res.sendStatus(400);
     try {
-      const row = await prisma.attendance.update({
-        where,
-        data: finalize ? { ...data, status: 'finalized', closedAt: new Date() } : data,
+      const result = await prisma.$transaction(async (tx) => {
+        const [row] =
+          await tx.$queryRaw`SELECT * FROM "Attendance" WHERE id=${where.id} AND "userId"=${req.userId} AND status='in_progress' FOR UPDATE`;
+        if (!row || (type && type !== row.type)) return null;
+        if (base) {
+          const matches = (values) =>
+            fields.every((k) =>
+              values[k] === undefined ? k === 'cnpjSnapshotId' || values === data : row[k] === values[k],
+            );
+          if (!matches(base) && !matches(data)) return null;
+        }
+        if (!(await attach(tx, req.userId, data, row))) return false;
+        return tx.attendance.update({
+          where,
+          data: finalize ? { ...data, status: 'finalized', closedAt: new Date() } : data,
+        });
       });
-      return res.json(row);
+      if (result === false) return res.status(400).json({ code: 'INVALID_SNAPSHOT' });
+      return result ? res.json(result) : conflict(res);
     } catch (err) {
       if (err.code === 'P2025') return conflict(res);
       throw err;
@@ -45,7 +68,10 @@ module.exports = {
       return res.sendStatus(400);
     const data = { ...pick(req.body), type, userId: req.userId, id: draftId, status: 'in_progress' };
     try {
-      return res.status(201).json(await prisma.attendance.create({ data }));
+      const row = await prisma.$transaction(async (tx) =>
+        (await attach(tx, req.userId, data)) ? tx.attendance.create({ data }) : null,
+      );
+      return row ? res.status(201).json(row) : res.status(400).json({ code: 'INVALID_SNAPSHOT' });
     } catch (err) {
       if (!draftId || err.code !== 'P2002') throw err;
       const row = await prisma.attendance.findFirst({

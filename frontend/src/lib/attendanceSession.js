@@ -39,6 +39,16 @@ export function attendanceSession(initial) {
     });
     if (response.status === 409 || response.status === 404)
       throw new Error('Atendimento alterado, finalizado ou indisponível. Rascunho preservado.');
+    if (
+      response.status === 400 &&
+      (
+        await response
+          .clone()
+          .json()
+          .catch(() => null)
+      )?.code === 'INVALID_SNAPSHOT'
+    )
+      throw new Error('Cadastro indisponível. Consulte o CNPJ novamente. Rascunho preservado.');
     if (!response.ok) throw new Error('Falha ao salvar atendimento.');
     return response.json();
   }
