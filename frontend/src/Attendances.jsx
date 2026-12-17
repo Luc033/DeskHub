@@ -1,3 +1,4 @@
+import AttendanceHistory from './features/attendances/search/AttendanceHistory';
 import DeleteAttendance from './features/attendances/DeleteAttendance';
 import AttendanceEditor from './features/attendances/editor/AttendanceEditor';
 import EditorToolbar from './features/attendances/editor/EditorToolbar';
@@ -217,18 +218,13 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     return () => window.removeEventListener("message", handleExtensionMessage);
   }, []);
 
+  const [loadState,setLoadState]=useState('loading');
   useEffect(() => {
-    fetch(`/api/attendances`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data)) setAttendances(data);
-        else setAttendances([]);
-      })
-      .catch((err) => {
-        console.error("Erro no fetch:", err);
-        setAttendances([]);
-      });
-
+    const ctl=new AbortController();
+    reloadAttendances(ctl.signal);
+    return ()=>ctl.abort();
+  },[]);
+  useEffect(() => {
     Promise.all([
       fetch(`/api/messages`).then((res) => res.json()),
       fetch(`/api/shortcuts`).then((res) => res.json()),
@@ -341,19 +337,15 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     return () => { cancelled=true; clearTimeout(timer); };
   }, [form.descricao,autoCategory,isModalOpen,isSubmitting]);
 
-  const reloadAttendances = async () => {
-    try {
-      const res = await apiCall(`/api/attendances`);
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data)) {
-          setAttendances(data);
-        }
-      }
-    } catch (err) {
-      console.error("Erro ao recarregar atendimentos:", err);
-    }
-  };
+  async function reloadAttendances(signal){
+    try{
+      const response=await apiCall('/api/attendances',{signal});
+      if(!response.ok)throw new Error();
+      const rows=await response.json();
+      if(!Array.isArray(rows))throw new Error();
+      if(!signal?.aborted){setAttendances(rows);setLoadState('ready')}
+    }catch{if(!signal?.aborted)setLoadState('failed')}
+  }
 
   useLayoutEffect(() => {
     const active = session.current;
@@ -574,7 +566,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   };
 
   return (
-    <div className="animate-in fade-in duration-500 max-w-7xl mx-auto pb-12 mt-4">
+    <div className="animate-in fade-in duration-500 max-w-[1650px] mx-auto pb-12 mt-4">
       {toast && (
         <div className="fixed bottom-8 right-8 bg-slate-800 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 z-[100] dark:bg-slate-800 dark:border dark:border-slate-700">
           <CheckCircle2 className="h-5 w-5 text-[#1FA697] dark:text-[#1FA697]" />
@@ -665,62 +657,94 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
-        <div className="flex bg-slate-200/80 p-1 rounded-xl w-full sm:w-auto dark:bg-slate-800/80">
-          <button
-            onClick={() => setLocalTab("phone")}
-            className={`flex-1 sm:flex-none flex justify-center items-center gap-2 px-6 py-2 rounded-lg font-bold text-sm transition-all ${localTab === "phone" ? "bg-white text-[#175676] shadow-sm dark:bg-slate-700 dark:text-[#1FA697]" : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"}`}
-          >
-            <PhoneCall
-              size={16}
-              className={
-                localTab === "phone" ? "text-[#175676] dark:text-[#1FA697]" : ""
-              }
-            />{" "}
-            Ligações
-          </button>
-          <button
-            onClick={() => setLocalTab("ticket")}
-            className={`flex-1 sm:flex-none flex justify-center items-center gap-2 px-6 py-2 rounded-lg font-bold text-sm transition-all ${localTab === "ticket" ? "bg-white text-[#175676] shadow-sm dark:bg-slate-700 dark:text-[#1FA697]" : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"}`}
-          >
-            <Ticket
-              size={16}
-              className={
-                localTab === "ticket"
-                  ? "text-[#175676] dark:text-[#1FA697]"
-                  : ""
-              }
-            />{" "}
-            Tickets
-          </button>
-        </div>
+      <AttendanceHistory rows={attendances} dayRows={filteredAttendances} tab={localTab} setTab={setLocalTab}
+        date={selectedDate} setDate={setSelectedDate} onNew={handleOpenNew} onOpen={start}
+        loadState={loadState} retry={()=>{setLoadState('loading');reloadAttendances()}}
+        onDeleteAll={()=>setDeletion({rows:filteredAttendances,bulk:true,date:selectedDate})}>
+      {/* LISTAGEM DE ATENDIMENTOS NA TELA PRINCIPAL */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        {filteredAttendances.map((att) => {
+          const isInProgress = att.status === "in_progress";
+          const displayNumber = att.number;
 
-        <div className="flex items-center gap-4 w-full sm:w-auto">
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold text-sm bg-white border border-slate-200 text-slate-700 outline-none focus:ring-2 focus:ring-[#175676]/20 focus:border-[#175676] transition-all cursor-pointer dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697] dark:focus:ring-[#1FA697]/20"
-          />
-
-          {filteredAttendances.length > 0 && (
-            <button
-              onClick={()=>setDeletion({rows:filteredAttendances,bulk:true,date:selectedDate})}
-              className="flex-1 sm:flex-none flex justify-center items-center gap-2 text-red-600 bg-red-50 hover:bg-red-100 px-4 py-2.5 rounded-xl font-bold text-sm transition-colors border border-red-100 dark:bg-red-950/30 dark:border-red-900/50 dark:hover:bg-red-900/40 dark:text-red-400"
+          return (
+            <div
+              key={att.id}
+              onClick={() => start(att)}
+              className={`p-5 rounded-2xl border shadow-sm transition-all duration-300 cursor-pointer flex flex-col relative overflow-hidden group ${isInProgress ? "bg-white border-[#6A2C70]/40 hover:border-[#6A2C70] hover:shadow-lg hover:shadow-[#6A2C70]/10 dark:bg-slate-800 dark:border-[#6A2C70]/60 dark:hover:border-[#d8a1de] dark:hover:shadow-none" : "bg-slate-50 border-slate-200 opacity-80 hover:opacity-100 hover:shadow-md dark:bg-slate-900/50 dark:border-slate-800 dark:hover:border-slate-700"}`}
             >
-              <Trash2 size={16} /> Excluir todos
-            </button>
-          )}
-          
-          <button
-            onClick={handleOpenNew}
-            className="flex-1 sm:flex-none flex justify-center items-center gap-2 bg-[#175676] hover:bg-[#114058] text-white px-5 py-2.5 rounded-xl text-sm font-bold shadow-sm transition-colors dark:bg-[#1FA697] dark:hover:bg-[#175676]"
-          >
-            <PlusCircle size={18} /> Novo
-          </button>
-        </div>
-      </div>
+              {isInProgress ? (
+                <div className="absolute left-0 top-0 bottom-0 w-[5px] bg-[#6A2C70] group-hover:bg-[#4a1e4e] transition-colors dark:bg-[#d8a1de]"></div>
+              ) : (
+                <div className="absolute left-0 top-0 bottom-0 w-1 bg-slate-400 dark:bg-slate-600"></div>
+              )}
 
+              <div className="flex justify-between items-start mb-2 pl-2">
+                <h4 className="font-bold text-slate-800 text-lg flex items-center gap-2 dark:text-slate-200">
+                  {att.type === "phone" ? (
+                    <PhoneCall
+                      size={18}
+                      className="text-slate-400 dark:text-slate-500"
+                    />
+                  ) : (
+                    <Ticket
+                      size={18}
+                      className="text-slate-400 dark:text-slate-500"
+                    />
+                  )}
+                  Nº {displayNumber}
+                </h4>
+                <button
+                  aria-label={"Excluir atendimento "+att.number} onClick={e=>{e.stopPropagation();setDeletion({rows:[att]})}}
+                  className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors shrink-0 dark:hover:bg-red-950/30 dark:hover:text-red-400"
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+
+              <div className="pl-2 mb-4">
+                {isInProgress ? (
+                  <span className="bg-[#6A2C70]/10 text-[#6A2C70] px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider dark:bg-[#6A2C70]/30 dark:text-[#d8a1de]">
+                    Em Progresso
+                  </span>
+                ) : (
+                  <span className="bg-[#1FA697]/10 text-[#175676] px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider dark:bg-[#1FA697]/20 dark:text-[#1FA697]">
+                    Finalizado
+                  </span>
+                )}
+              </div>
+
+              <div className="bg-transparent flex-1 pl-2 mb-4 space-y-1.5 text-sm">
+                <p className="text-slate-600 dark:text-slate-400">
+                  <span className="font-semibold text-slate-500 dark:text-slate-500">
+                    Razão social:
+                  </span>{" "}
+                  {att.companyName || "-"}
+                </p>
+                <p className="text-slate-600 dark:text-slate-400">
+                  <span className="font-semibold text-slate-500 dark:text-slate-500">
+                    CNPJ:
+                  </span>{" "}
+                  {att.cnpj || "-"}
+                </p>
+                {att.descricao && (
+                  <p className="text-slate-800 font-medium mt-2 dark:text-slate-300">
+                    {att.descricao}
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-auto pt-3 border-t border-slate-100 pl-2 text-xs text-slate-400 flex items-center gap-1.5 dark:border-slate-700/50 dark:text-slate-500">
+                <Clock size={14} />
+                {isInProgress
+                  ? `Criado em ${formatDateTime(att.openedAt)}`
+                  : `Finalizado em ${formatDateTime(att.closedAt || att.openedAt)}`}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      </AttendanceHistory>
       {isModalOpen && (
         <div
           onMouseDown={handleModalBackgroundClick}
@@ -1365,89 +1389,6 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
         </div>
       )}
 
-      {/* LISTAGEM DE ATENDIMENTOS NA TELA PRINCIPAL */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {filteredAttendances.map((att) => {
-          const isInProgress = att.status === "in_progress";
-          const displayNumber = att.number;
-
-          return (
-            <div
-              key={att.id}
-              onClick={() => start(att)}
-              className={`p-5 rounded-2xl border shadow-sm transition-all duration-300 cursor-pointer flex flex-col relative overflow-hidden group ${isInProgress ? "bg-white border-[#6A2C70]/40 hover:border-[#6A2C70] hover:shadow-lg hover:shadow-[#6A2C70]/10 dark:bg-slate-800 dark:border-[#6A2C70]/60 dark:hover:border-[#d8a1de] dark:hover:shadow-none" : "bg-slate-50 border-slate-200 opacity-80 hover:opacity-100 hover:shadow-md dark:bg-slate-900/50 dark:border-slate-800 dark:hover:border-slate-700"}`}
-            >
-              {isInProgress ? (
-                <div className="absolute left-0 top-0 bottom-0 w-[5px] bg-[#6A2C70] group-hover:bg-[#4a1e4e] transition-colors dark:bg-[#d8a1de]"></div>
-              ) : (
-                <div className="absolute left-0 top-0 bottom-0 w-1 bg-slate-400 dark:bg-slate-600"></div>
-              )}
-
-              <div className="flex justify-between items-start mb-2 pl-2">
-                <h4 className="font-bold text-slate-800 text-lg flex items-center gap-2 dark:text-slate-200">
-                  {att.type === "phone" ? (
-                    <PhoneCall
-                      size={18}
-                      className="text-slate-400 dark:text-slate-500"
-                    />
-                  ) : (
-                    <Ticket
-                      size={18}
-                      className="text-slate-400 dark:text-slate-500"
-                    />
-                  )}
-                  Nº {displayNumber}
-                </h4>
-                <button
-                  aria-label={"Excluir atendimento "+att.number} onClick={e=>{e.stopPropagation();setDeletion({rows:[att]})}}
-                  className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors shrink-0 dark:hover:bg-red-950/30 dark:hover:text-red-400"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-
-              <div className="pl-2 mb-4">
-                {isInProgress ? (
-                  <span className="bg-[#6A2C70]/10 text-[#6A2C70] px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider dark:bg-[#6A2C70]/30 dark:text-[#d8a1de]">
-                    Em Progresso
-                  </span>
-                ) : (
-                  <span className="bg-[#1FA697]/10 text-[#175676] px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider dark:bg-[#1FA697]/20 dark:text-[#1FA697]">
-                    Finalizado
-                  </span>
-                )}
-              </div>
-
-              <div className="bg-transparent flex-1 pl-2 mb-4 space-y-1.5 text-sm">
-                <p className="text-slate-600 dark:text-slate-400">
-                  <span className="font-semibold text-slate-500 dark:text-slate-500">
-                    Razão social:
-                  </span>{" "}
-                  {att.companyName || "-"}
-                </p>
-                <p className="text-slate-600 dark:text-slate-400">
-                  <span className="font-semibold text-slate-500 dark:text-slate-500">
-                    CNPJ:
-                  </span>{" "}
-                  {att.cnpj || "-"}
-                </p>
-                {att.descricao && (
-                  <p className="text-slate-800 font-medium mt-2 dark:text-slate-300">
-                    {att.descricao}
-                  </p>
-                )}
-              </div>
-
-              <div className="mt-auto pt-3 border-t border-slate-100 pl-2 text-xs text-slate-400 flex items-center gap-1.5 dark:border-slate-700/50 dark:text-slate-500">
-                <Clock size={14} />
-                {isInProgress
-                  ? `Criado em ${formatDateTime(att.createdAt || att.created_at || new Date())}`
-                  : `Finalizado em ${formatDateTime(att.updatedAt || att.updated_at || new Date())}`}
-              </div>
-            </div>
-          );
-        })}
-      </div>
     </div>
   );
 }

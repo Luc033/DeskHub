@@ -297,6 +297,9 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await select(0, 2018);
     await select(2, 1);
     await wait('01/03');
+    const historical = await prisma.attendance.create({data:{userId:a,type:'phone',status:'finalized',category:'Fiscal',
+      openedAt:new Date('2025-12-03T17:27Z'),descricao:'Consulta de emissão de NF-e',tratativa:'Para corrigir a rejeição 225, verifique o XML.'}});
+    await prisma.attendance.create({data:{userId:b,type:'phone',tratativa:'Rejeição 225 alheia'}});
     const disposable = await prisma.attendance.create({data:{userId:a,type:'phone',descricao:'Teste de exclusão'}});
     const otherUser = await prisma.attendance.create({data:{userId:b,type:'phone'}});
     const date = disposable.openedAt.toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
@@ -308,6 +311,15 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     const temp=await prisma.attendance.create({data:{userId:a,type:'phone',openedAt:disposable.openedAt}});
     assert.equal((await removeBatch([temp.id])).status,204);
     await click('Atendimentos');
+    const search='[aria-label="Pesquisar nas tratativas"]';
+    await page.waitForSelector(search);
+    await page.type(search,'rejeicao 225');
+    await wait('1 atendimento encontrado');
+    assert.equal(await page.$eval('.dh-results mark',el=>el.innerText),'rejeição 225');
+    assert.equal(await page.$eval('.dh-results h3',el=>el.textContent.includes('Nº ')),true);
+    assert.ok(await page.$eval('.dh-results h3',(el,n)=>el.textContent.includes(String(n)),historical.number));
+    assert.equal(await page.evaluate(()=>document.body.innerText.includes('Excluir todos')),false);
+    await click('Limpar filtros');
     const trash='[aria-label="Excluir atendimento '+disposable.number+'"]';
     await page.waitForSelector(trash);
     await page.click(trash);
