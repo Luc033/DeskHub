@@ -1,6 +1,6 @@
 # 🚀 DeskHub Pro
 
-![Version](https://img.shields.io/badge/version-3.3.1-emerald.svg)
+![Version](https://img.shields.io/badge/version-3.3.2-emerald.svg)
 ![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?style=flat&logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat&logo=postgresql&logoColor=white)
@@ -57,7 +57,7 @@ cp .env.production.example .env
 
 ```
 
-## DeskHub 3.3.1
+## DeskHub 3.3.2
 
 A versão do produto vem de `frontend/package.json` e aparece no rodapé das páginas autenticadas. Consulte o [changelog](CHANGELOG.md) e o [relatório de validação](RELEASE-3.3.0.md).
 
@@ -90,7 +90,9 @@ Os rascunhos v2 ficam no navegador por usuário e podem ser recuperados após o 
 
 Nos dois campos, use os menus ou digite `/` ou `|` para mensagens, `:` para emojis, `<` para rotas e `&` para links. Use as setas e Enter ou Tab para inserir. Escape fecha a lista. Ctrl+Z desfaz e Ctrl+Y ou Ctrl+Shift+Z refaz. Limpar restaura o modelo do tipo atual ou esvazia as anotações.
 
-A tratativa mostra negrito, itálico, código, listas e links no próprio editor. Posicione o cursor no trecho para editar os marcadores. Clique em um link para alterá-lo, removê-lo ou testar HTTP e HTTPS. Imagens são representadas por um indicador local. Anotações permanecem em texto puro. Finalizar grava todos os campos e copia apenas a tratativa bruta.
+A Tratativa Final abre em prévia formatada. Anotações Internas abre em Markdown bruto. Use o botão de olho ou código em cada barra para alternar sem alterar o documento. A prévia reconhece títulos `### ` no início da linha, negrito e itálico em linhas consecutivas, código, listas, links e ícones sólidos Lucide. Uma linha vazia encerra a ênfase. O cursor ou a seleção revela os marcadores para edição. Clique no link para editar, remover ou testar um endereço HTTP ou HTTPS.
+
+O catálogo usa os caminhos como chaves locais. Imagens desconhecidas aparecem com o símbolo Image. A cópia e a finalização preservam o Markdown bruto. Consulte [exemplos, validações e atualização da 3.3.2](RELEASE-3.3.2.md). A partir da 3.3.1, basta atualizar o frontend. Nenhuma migration adicional é necessária.
 
 A taxa aceita ponto ou vírgula e até duas casas decimais. Com 24 horas, os minutos ficam zerados. A página protege alterações pendentes e oferece uma confirmação com os padrões da API.
 

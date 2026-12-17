@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.2] — Em revisão
+
+- Corrigidos os intervalos de negrito e itálico que incluem imagens, hiperlinks, código e listas multilinha.
+- Títulos com três hashtags e 20 entradas de ícones Lucide sólidos de 16 px, sem carregamento remoto.
+- Controles independentes de prévia e Markdown bruto nos dois editores, com preservação de seleção, histórico e conteúdo.
+- [Validação e atualização](RELEASE-3.3.2.md) a partir da 3.3.1 sem alterações no banco ou no serviço de busca.
+
 ## [3.3.1] — 2026-12-17
 
 - Concluído o roteiro integral da 3.3.0 com busca autenticada no PostgreSQL, cinco campos padrão, operadores, filtros estruturados, paginação e visualização somente leitura.
