@@ -62,6 +62,58 @@ module.exports = async function checkEditor(page, ctrl, url, browser, chromium =
   }
   await toggle('anotações');
   await page.waitForSelector(notes + ' .dh-editor-heading');
+  if (chromium) {
+    const { iconRegistry } = await import(
+      '../../frontend/src/features/attendances/editor/images/iconRegistry.js'
+    );
+    const icons = [...iconRegistry, ['https://unknown.invalid/image.png', { label: 'Desconhecida' }]];
+    const catalog = (entries) =>
+      entries.map(([key, { label }]) => '![' + label + '](' + key + ')  ' + label).join('\n') + '\n';
+    await enter(editor, catalog(icons.slice(0, 11)));
+    await enter(notes, catalog(icons.slice(11)));
+    await page.evaluate(() => document.activeElement.blur());
+    await page.waitForFunction(
+      () => document.querySelectorAll('.dh-inline-image .lucide').length === 21,
+    );
+    assert.equal(await page.$$('.dh-inline-image img').then((all) => all.length), 0);
+    assert.equal(
+      await page.$$eval('.dh-inline-image .lucide', (icons) =>
+        icons.every((i) => {
+          const drawing = i.getBoundingClientRect();
+          const size = i.ownerSVGElement.getBoundingClientRect();
+          const line = i.closest('.cm-line');
+          const lineHeight = parseFloat(getComputedStyle(line).lineHeight);
+          return (
+            i.getAttribute('fill') === 'currentColor' &&
+            size.width === 16 &&
+            size.height === 16 &&
+            drawing.width <= 16 &&
+            drawing.height <= 16 &&
+            Math.abs(line.getBoundingClientRect().height - lineHeight) < 1
+          );
+        }),
+      ),
+      true,
+    );
+    if (process.env.EDITOR_SHOTS) {
+      for (const dark of [true, false]) {
+        await page.evaluate((dark) => document.documentElement.classList.toggle('dark', dark), dark);
+        await page.evaluate(() =>
+          Promise.all(
+            document
+              .getAnimations()
+              .filter((a) => a.effect.getTiming().iterations !== Infinity)
+              .map((a) => a.finished.catch(() => {})),
+          ),
+        );
+        await page.screenshot({
+          path: path.join(process.env.EDITOR_SHOTS, dark ? 'icons-dark.png' : 'icons-light.png'),
+        });
+      }
+    }
+    await enter(editor, sample);
+    await enter(notes, sample);
+  }
   await page.focus(editor);
   await ctrl('Home');
   await page.waitForFunction(() =>

@@ -1,7 +1,7 @@
 import { WidgetType } from '@codemirror/view';
 import { createRoot } from 'react-dom/client';
 import { createElement } from 'react';
-import { Image } from 'lucide-react';
+import SolidIcon from './SolidIcon';
 import { iconRegistry } from './iconRegistry.js';
 
 const roots = new WeakMap();
@@ -21,21 +21,9 @@ export class InlineImageWidget extends WidgetType {
     span.title = this.title || entry?.label || 'Imagem';
     span.setAttribute('role', 'img');
     span.setAttribute('aria-label', span.title);
-    function fallback() {
-      const root = createRoot(span);
-      roots.set(span, root);
-      root.render(createElement(entry?.icon ?? Image, { size: 16, 'aria-hidden': true }));
-    }
-    if (entry?.src) {
-      const img = document.createElement('img');
-      img.alt = '';
-      img.onerror = () => {
-        img.remove();
-        fallback();
-      };
-      img.src = entry.src;
-      span.appendChild(img);
-    } else fallback();
+    const root = createRoot(span);
+    roots.set(span, root);
+    root.render(createElement(SolidIcon, { icon: entry?.icon }));
     return span;
   }
   destroy(span) {

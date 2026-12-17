@@ -15,7 +15,7 @@ import {
   Trash2,
   TriangleAlert,
 } from 'lucide-react';
-// A chave é literal. Somente assets empacotados e revisados podem fornecer src.
+// Os caminhos são identificadores literais. Nenhum é carregado pelo editor.
 export const iconRegistry = new Map([
   ['images/cog.png', { label: 'preferencias', icon: Settings, tone: 'neutral' }],
   ['https://i.imgur.com/QrLDGGi.png', { label: 'central', icon: LayoutGrid, tone: 'neutral' }],
@@ -31,7 +31,7 @@ export const iconRegistry = new Map([
   ['https://i.imgur.com/0n7oVZu.png', { label: 'notificacoes', icon: Bell, tone: 'neutral' }],
   ['https://i.imgur.com/31vsBxp.png', { label: 'OBS', icon: TriangleAlert, tone: 'warning' }],
   ['https://i.imgur.com/SB3UPqf.png', { label: 'AVISO', icon: TriangleAlert, tone: 'warning' }],
-  ['https://i.imgur.com/r5k6yyb.png', { label: 'ATENÇÃO', icon: TriangleAlert, tone: 'warning' }],
+  ['https://i.imgur.com/r5k6yyb.png', { label: 'ATENÇÃO', icon: TriangleAlert, tone: 'danger' }],
   ['https://i.imgur.com/V0FRmo0.png', { label: 'DICA', icon: Info, tone: 'info' }],
   ['https://i.imgur.com/nNLVZJT.png', { label: 'link-externo', icon: ExternalLink, tone: 'info' }],
   ['https://i.imgur.com/Le8CcsI.png', { label: 'preferencias', icon: Settings, tone: 'neutral' }],
