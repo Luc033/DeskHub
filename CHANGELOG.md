@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.3.0] — 2026-12-17
+
+- Metas de KPI com quatro cartões, edição decimal brasileira, validação por campo, restauração confirmada e proteção de saída.
+- Confirmação de exclusão com resumo real do registro. Exclusão diária em lote transacional, limitada à conta, data e tipo.
+- Recuperação com dados do rascunho e opção de adiar.
+- DeskHub Deep Search com resultados históricos, ordenação, trechos destacados e filtros avançados.
+- Estilos compartilhados, tema escuro, animações com redução de movimento e testes de regressão.
+- Nenhuma migration ou dependência adicional. Veja o [relatório técnico](RELEASE-3.3.0.md).
+
 ## [3.2.1] — 2026-12-17
 
 - Recuperada a migration histórica das preferências de tratativa, com checksum original e LF. Modelo User sincronizado com as duas colunas opcionais.

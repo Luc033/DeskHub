@@ -1,6 +1,6 @@
 # 🚀 DeskHub Pro
 
-![Version](https://img.shields.io/badge/version-3.2.1-emerald.svg)
+![Version](https://img.shields.io/badge/version-3.3.0-emerald.svg)
 ![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?style=flat&logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat&logo=postgresql&logoColor=white)
@@ -57,9 +57,26 @@ cp .env.production.example .env
 
 ```
 
-## DeskHub 3.2.1
+## DeskHub 3.3.0
 
-A versão do produto vem de `frontend/package.json` e aparece no rodapé das páginas autenticadas. Consulte o [changelog](CHANGELOG.md) e o [relatório de validação](RELEASE-3.2.1.md).
+A versão do produto vem de `frontend/package.json` e aparece no rodapé das páginas autenticadas. Consulte o [changelog](CHANGELOG.md) e o [relatório de validação](RELEASE-3.3.0.md).
+
+### DeskHub Deep Search
+
+Em **Atendimentos**, digite na caixa de pesquisa para consultar o histórico da conta. A busca inicial inclui ligações e tickets de qualquer data e pesquisa somente a tratativa final. Os cartões mostram o número do registro, a abertura no horário de São Paulo, o status, a categoria e um trecho com destaque. **Abrir atendimento** conserva a consulta ao retornar. **Limpar filtros** na lista ou Escape na caixa de pesquisa restaura a lista diária.
+
+Em **Filtros avançados**, escolha o período, o tipo, o status, uma ou mais categorias, CNPJ, razão social e número do ticket. Selecione os campos pesquisados. Descrição e anotações são opcionais. Use vírgula ou Enter para separar expressões obrigatórias ou excluídas. **Aplicar filtros** confirma a seleção. **Cancelar** mantém os filtros anteriores.
+
+| Modo | Regra |
+|---|---|
+| Inteligente | Aceita termos parciais e prioriza a frase contígua e a cobertura das palavras |
+| Frase exata | Procura a sequência completa no mesmo campo |
+| Todas as palavras | Exige todos os termos, inclusive em campos diferentes |
+| Qualquer palavra | Basta um termo em um dos campos habilitados |
+
+A consulta ignora acentos, caixa e espaços repetidos. A ordenação pode usar relevância, data ou número. O navegador processa a lista já entregue pela API autenticada em um Web Worker, sem enviar consultas a serviços externos. Os resultados são exibidos de 12 em 12. O índice é descartado ao sair da pesquisa. O consumo de memória depende do histórico da conta.
+
+**Excluir todos** fica disponível apenas na lista diária. Antes de confirmar, confira a data, o tipo e os números exibidos. O servidor valida o lote inteiro em uma transação. Uma divergência impede o lote. **Recuperar depois** e Escape mantêm o rascunho na conta atual.
 
 ### KPIs
 
@@ -75,7 +92,22 @@ Nos dois campos, use os menus ou digite `/` ou `|` para mensagens, `:` para emoj
 
 A tratativa mostra negrito, itálico, código, listas e links no próprio editor. Posicione o cursor no trecho para editar os marcadores. Clique em um link para alterá-lo, removê-lo ou testar HTTP e HTTPS. Imagens são representadas por um indicador local. Anotações permanecem em texto puro. Finalizar grava todos os campos e copia apenas a tratativa bruta.
 
+A taxa aceita ponto ou vírgula e até duas casas decimais. Com 24 horas, os minutos ficam zerados. A página protege alterações pendentes e oferece uma confirmação com os padrões da API.
+
 ### Atualização e testes
+
+A passagem da 3.2.1 para a 3.3.0 não adiciona migrations nem pacotes. Com a instalação Compose já ativa, na raiz do repositório e com a main limpa, execute cada comando após o sucesso do anterior.
+
+```powershell
+git pull --ff-only origin main
+docker compose up -d --no-deps --force-recreate backend frontend
+docker compose exec backend npx prisma migrate status
+docker compose ps
+```
+
+O Compose deste projeto monta os fontes locais. Aguarde a geração do Prisma Client e a atualização de dependências do Vite. O PostgreSQL e seus volumes permanecem ativos.
+
+#### Histórico de compatibilidade da 3.2.1
 
 A 3.2.1 recupera a migration histórica `20260612120000_add_user_tratativa_preferences`. O arquivo original possui 137 bytes, LF e SHA-256 `d31654933a777181d2a1f6282a84cf92400196ae8bd9dd62e9b1d5f1b639cfa1`. Os dois campos opcionais de texto em `users` são preservados. Antes de atualizar, confirme o backup e suspenda gravações concorrentes.
 
