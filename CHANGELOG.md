@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.3.3] — 2026-12-17
+
+- Restaurado o formulário completo nos atendimentos finalizados, com os dois editores em modo somente leitura e cópia do Markdown original.
+- Testes de regressão cobrem a lista diária, a busca, a falha de cópia e a ausência de gravações automáticas durante a consulta.
+- [Atualização e validação](RELEASE-3.3.3.md). A partir da 3.3.2, atualize apenas o frontend.
+
 ## [3.3.2] — 2026-12-17
 
 - Corrigidos os intervalos de negrito e itálico que incluem imagens, hiperlinks, código e listas multilinha.

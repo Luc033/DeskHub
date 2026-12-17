@@ -1,6 +1,6 @@
 # 🚀 DeskHub Pro
 
-![Version](https://img.shields.io/badge/version-3.3.2-emerald.svg)
+![Version](https://img.shields.io/badge/version-3.3.3-emerald.svg)
 ![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?style=flat&logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat&logo=postgresql&logoColor=white)
@@ -57,9 +57,11 @@ cp .env.production.example .env
 
 ```
 
-## DeskHub 3.3.2
+## DeskHub 3.3.3
 
-A versão do produto vem de `frontend/package.json` e aparece no rodapé das páginas autenticadas. Consulte o [changelog](CHANGELOG.md) e o [relatório de validação](RELEASE-3.3.0.md).
+A versão do produto vem de `frontend/package.json` e aparece no rodapé das páginas autenticadas. Consulte o [changelog](CHANGELOG.md) e o [relatório de validação](RELEASE-3.3.3.md).
+
+Ao abrir um atendimento finalizado pela lista diária ou pela busca, você vê os mesmos campos e painéis em modo somente leitura. É possível alternar entre prévia e Markdown bruto. **Copiar e fechar** copia a tratativa original.
 
 ### DeskHub Deep Search
 
