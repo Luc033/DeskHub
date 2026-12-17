@@ -1,0 +1,64 @@
+import {Decoration,ViewPlugin,WidgetType,EditorView} from '@codemirror/view';
+import {parseFormatting} from './formattingParser';
+
+class Marker extends WidgetType {
+  constructor(label) {super();this.label=label;}
+  eq(other) {return this.label===other.label;}
+  toDOM() {
+    const span=document.createElement('span');
+    span.textContent=this.label;
+    return span;
+  }
+  ignoreEvent(){return false;}
+}
+
+function decorate(view,tokens) {
+  const ranges=[];
+  const {head}=view.state.selection.main;
+  for(const {kind,from,to,start,end} of tokens) {
+    const editing=view.hasFocus && head>=from && head<=to;
+    if(kind==='bullet' || kind==='image') {
+      if(!editing) {
+        const label=kind==='bullet'?'•':'▧ '+view.state.sliceDoc(start,end);
+        ranges.push(Decoration.replace({widget:new Marker(label)}).range(from,to));
+      }
+      continue;
+    }
+    if(!editing && start>from) {
+      ranges.push(Decoration.replace({}).range(from,start),Decoration.replace({}).range(end,to));
+    }
+    const attributes=kind==='link'?{'data-link-start':String(from)}:{};
+    ranges.push(Decoration.mark({class:'dh-'+kind,attributes}).range(start,end));
+  }
+  return Decoration.set(ranges,true);
+}
+
+export function formatting(openLink) {
+  const plugin=ViewPlugin.fromClass(class {
+    constructor(view) {
+      this.tokens=parseFormatting(view.state.doc.toString());
+      this.decorations=decorate(view,this.tokens);
+    }
+    update(update) {
+      if(update.docChanged) this.tokens=parseFormatting(update.state.doc.toString());
+      if(update.docChanged || update.selectionSet || update.focusChanged)
+        this.decorations=decorate(update.view,this.tokens);
+    }
+  },{decorations:v=>v.decorations});
+  return [plugin,EditorView.domEventHandlers({
+    mousedown(event,view) {
+      const link=event.target.closest('[data-link-start]');
+      if (!link || event.button!==0 || event.shiftKey) return false;
+      const token=view.plugin(plugin).tokens.find(t=>t.kind==='link' && t.from===Number(link.dataset.linkStart));
+      if(!token) return false;
+      const {left,bottom}=link.getBoundingClientRect();
+      const {clientX,clientY}=event;
+      // Permitir seleção por arrasto sem abrir o formulário.
+      window.addEventListener('mouseup',up=>{
+        if(Math.hypot(up.clientX-clientX,up.clientY-clientY)<5 && view.dom.isConnected)
+          openLink({...token,view,left,bottom,doc:view.state.doc});
+      },{once:true});
+      return false;
+    }
+  })];
+}

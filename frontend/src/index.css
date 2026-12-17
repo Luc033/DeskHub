@@ -7,3 +7,8 @@
     font-family: 'Inter', sans-serif;
   }
 }
+.cm-content .dh-bold, .cm-content .dh-ordered { font-weight: 700; }
+.cm-content .dh-italic { font-style: italic; }
+.cm-content .dh-code { font-family: ui-monospace, monospace; background: #64748b26; border-radius: .25rem; }
+.cm-content .dh-link { text-decoration: underline; cursor: pointer; color: #1d4ed8; }
+.dark .cm-content .dh-link { color: #93c5fd; }

@@ -286,6 +286,30 @@ test('histórico autenticado, isolamento, escrita diária e UI', async t => {
       }
     }
     assert.equal((await draft()).form.notes,'🙂');
+    await require('./editor')(page,ctrl,url,browser);
+    if(process.env.FIREFOX_BIN) {
+      const fx=await require('puppeteer').launch({browser:'firefox',executablePath:process.env.FIREFOX_BIN});
+      try {
+        const other=await fx.newPage();
+        other.setDefaultTimeout(7500);
+        await other.setViewport({width:1360,height:920});
+        await other.goto(url);
+        await other.evaluate(value=>{localStorage.setItem('deskhub_token',value);document.documentElement.classList.add('dark');},token(b));
+        await other.reload();
+        for(const label of ['Atendimentos','Novo']){
+          await other.waitForFunction(name=>Array.from(document.querySelectorAll('button')).some(el=>el.innerText.trim()===name),{},label);
+          await other.evaluate(name=>Array.from(document.querySelectorAll('button')).find(el=>el.innerText.trim()===name).click(),label);
+        }
+        await other.waitForSelector(editor);
+        await other.evaluate(()=>document.documentElement.classList.add('dark'));
+        await require('./editor')(other,async key=>{
+          await other.keyboard.down('Control');
+          await other.keyboard.press(key);
+          await other.keyboard.up('Control');
+        },url,fx,false);
+        console.log('Firefox ESR validado');
+      } finally {await fx.close();}
+    }
   } catch(error) {
     console.error(await page.evaluate(()=>[document.body.innerText.slice(0,950),document.querySelector('[role=listbox]')?.parentElement.outerHTML.slice(0,400)]));
     throw error;

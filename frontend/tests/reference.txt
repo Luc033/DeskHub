@@ -1,0 +1,25 @@
+Para configurar a natureza de operação no sistema, posicione o mouse sobre o **ícone da engrenagem** ![preferencias](images/cog.png) e clique em '**Todas as configurações > Notas fiscais > Natureza de Operação**'.
+
+Se for o seu primeiro acesso e/ou você não tiver nenhuma natureza ativa, você poderá clicar em '**+ Cadastre uma Natureza de Operação**' e responder o formulário, para que o sistema crie as naturezas de operação adaptáveis à sua empresa.
+
+*A criação de naturezas com as tributações preenchidas, é disponibilizada apenas para o Simples Nacional.
+Elas são feitas a partir de regras tributárias padrões para este regime. Porém, recomendamos que solicite uma verificação para o seu contador, caso seu negócio possua exceções.
+Caso tenha marcado as opções do Regime Normal (Lucro Presumido ou Lucro Real), serão criadas duas Naturezas de Operação de venda e compra, que devem ser preenchidas de acordo com o seu modelo de empresa, com ajuda do seu contador.*
+
+Com as naturezas criadas, clique em uma delas para editar.
+
+Passo 1 -  No campo '**Descrição**', coloque um nome para identificar o tipo de natureza
+
+Passo 2 - **Série**: Defina o número de série que será utilizado conforme a orientação do seu contador
+
+Passo 3 - **Tipo**: Escolha o tipo de operação que será realizada por essa natureza
+
+Passo 4 - Selecione o** Código de regime tributário **cumprido pela sua empresa
+
+Passo 5 - No **Indicador de presença**, indique a forma que operação será feita
+
+Nas opções abaixo, clique para definir (verde para sim e cinza para não) se a operação é: Faturada, De ou para o Consumidor Final, Operação de devolução de mercadorias.
+
+Por fim, dentro da natureza de operação, você encontrará os campos de **Regras de Tributação**, onde poderá configurar impostos como: ICMS, IPI, PIS, COFINS, ISSQN, Outros e Retenções.
+
+[Temos um artigo completo com os detalhes de cada campo](https://ajuda.bling.com.br/hc/pt-br/articles/360034982693)

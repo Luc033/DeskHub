@@ -1,4 +1,6 @@
-import {useLayoutEffect, useRef} from 'react';
+import {formatting} from './formattingDecorations';
+import LinkEditorPopover from './LinkEditorPopover';
+import {useLayoutEffect, useRef, useState} from 'react';
 import {EditorView,keymap,placeholder} from '@codemirror/view';
 import {defaultKeymap,historyKeymap,undoDepth,redoDepth,isolateHistory} from '@codemirror/commands';
 import {wordHistory} from './editorCommands';
@@ -12,6 +14,7 @@ const theme = EditorView.theme({
 });
 
 export default function AttendanceEditor({editorRef,id,label,initialValue,hint,...callbacks}) {
+  const [link,setLink]=useState(null);
   const host = useRef(null);
   const initial = useRef(initialValue);
   const handlers = useRef(callbacks);
@@ -19,7 +22,7 @@ export default function AttendanceEditor({editorRef,id,label,initialValue,hint,.
   useLayoutEffect(()=>{
     const view=new EditorView({
       parent:host.current, doc:initial.current,
-      extensions:[theme,wordHistory,EditorView.lineWrapping,placeholder(hint),
+      extensions:[theme,id==="tratativa-textarea"?formatting(setLink):[],wordHistory,EditorView.lineWrapping,placeholder(hint),
         EditorView.contentAttributes.of({id,'aria-label':label,'aria-multiline':'true'}),
         EditorView.domEventHandlers({
           keydown:e=>!e.isComposing && handlers.current.onKeyDown?.(e),
@@ -48,5 +51,8 @@ export default function AttendanceEditor({editorRef,id,label,initialValue,hint,.
     editorRef.current=view;
     return ()=>{editorRef.current=null;view.destroy();};
   },[editorRef,id,label,hint]);
-  return <div ref={host} className="flex-1 min-h-0 overflow-hidden text-slate-700 dark:text-slate-200" />;
+  return <>
+    {link && <LinkEditorPopover link={link} onClose={()=>setLink(null)} />}
+    <div ref={host} className="flex-1 min-h-0 overflow-hidden text-slate-700 dark:text-slate-200" />
+  </>;
 }
