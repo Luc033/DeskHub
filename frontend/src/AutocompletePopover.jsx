@@ -1,48 +1,28 @@
-import { MessageSquare, Smile, Route, Link as LinkIcon, Search } from 'lucide-react';
-
-const TRIGGER_META = {
-  '/': { icon: MessageSquare, label: 'Mensagens',  color: 'text-[#175676] dark:text-[#1FA697]' },
-  ':': { icon: Smile,         label: 'Emojis',     color: 'text-[#F2C94C] dark:text-[#F2C94C]' },
-  '<': { icon: Route,         label: 'Rotas',      color: 'text-[#6A2C70] dark:text-[#d8a1de]' },
-  '&': { icon: LinkIcon,      label: 'Links',      color: 'text-[#1FA697] dark:text-teal-400'},
-};
-
-const TRIGGER_HINT = {
-  '/': (item) => item.topic ? `${item.topic}` : '',
-  ':': (item) => item.value || '',
-  '<': (item) => item.content || '',
-  '&': (item) => item.url || '',
-};
-
-const TRIGGER_LABEL = {
-  '/': (item) => item.title || item.command || '',
-  ':': (item) => item.name  || item.command || '',
-  '<': (item) => item.title || item.command || '',
-  '&': (item) => item.title || item.command || '',
-};
+import {triggers} from './lib/attendanceTriggers';
 
 export default function AutocompletePopover({ popup, listRef, confirmItem }) {
-  if (!popup.isOpen) return null;
+  if (!popup) return null;
 
-  const meta  = TRIGGER_META[popup.trigger]  || {};
-  const Icon  = meta.icon || Search;
+  const meta  = triggers[popup.trigger];
+  const Icon  = meta.icon;
   const label = meta.label || 'Itens';
   const color = meta.color || 'text-slate-500 dark:text-slate-400';
 
-  const POPOVER_WIDTH = 320;
-  const leftSafe = Math.min(popup.position.left, window.innerWidth - POPOVER_WIDTH - 16);
+  const POPOVER_WIDTH = Math.min(320,window.innerWidth-32);
+  const leftSafe = Math.max(8,Math.min(popup.position.left, window.innerWidth - POPOVER_WIDTH - 16));
 
   const POPOVER_MAX_HEIGHT = 280;
   const spaceBelow = window.innerHeight - popup.position.top;
-  const openUpward = spaceBelow < POPOVER_MAX_HEIGHT + 8;
+  const openUpward = spaceBelow < POPOVER_MAX_HEIGHT + 70 && popup.position.top > spaceBelow;
 
   const style = {
     position: 'fixed',
     left:     `${leftSafe}px`,
     width:    `${POPOVER_WIDTH}px`,
+    maxHeight: Math.max(80,(openUpward?popup.position.top:spaceBelow)-32),
     zIndex:   9999,
     ...(openUpward
-      ? { bottom: `${window.innerHeight - popup.position.top + 4}px` }
+      ? { bottom: `${window.innerHeight - popup.position.top + 24}px` }
       : { top:    `${popup.position.top + 4}px` }
     ),
   };
@@ -63,7 +43,7 @@ export default function AutocompletePopover({ popup, listRef, confirmItem }) {
         )}
       </div>
 
-      <ul
+      <ul role="listbox"
         ref={listRef}
         className="overflow-y-auto"
         style={{ maxHeight: `${POPOVER_MAX_HEIGHT}px` }}
@@ -75,8 +55,8 @@ export default function AutocompletePopover({ popup, listRef, confirmItem }) {
         ) : (
           popup.items.map((item, idx) => {
             const isSelected = idx === popup.selectedIndex;
-            const mainLabel  = TRIGGER_LABEL[popup.trigger]?.(item) || '';
-            const hint       = TRIGGER_HINT[popup.trigger]?.(item)  || '';
+            const mainLabel  = item.title || item.name || item.command || '';
+            const hint       = item[meta.hint]  || '';
             const cmd        = item.command ? `${popup.trigger}${item.command}` : null;
 
             return (

@@ -141,9 +141,12 @@ export default function Attendances({recovery,onConsumed}) {
   const tratativaRef = useRef(null);
   const notesRef = useRef(null);
   const [history,setHistory] = useState({});
-  const {popup,listRef,confirmItem,handleChange,handleKeyDown,close} = useAutocomplete({
-    textareaRef:tratativaRef,hubData,onInsert:replace
-  });
+  const dropdownTarget = useRef(null);
+  const activeEditor = useRef(tratativaRef);
+  const {popup,listRef,confirmItem,handleChange,handleKeyDown,close} = useAutocomplete(hubData);
+  function editorEvents(ref) {
+    return {onFocus:()=>{activeEditor.current=ref;close();},onTyping:handleChange,onKeyDown:handleKeyDown,onBlur:close};
+  }
   function updateEditor(field,value,available) {
     setHistory(prev=>({...prev,[field]:available}));
     setForm(prev=>({...prev,[field]:value}));
@@ -260,6 +263,9 @@ export default function Attendances({recovery,onConsumed}) {
   function openForm(draft, finalized = false) {
     session.current = finalized ? null : attendanceSession(draft);
     manualCategory.current=false;
+    activeEditor.current=tratativaRef;
+    setActiveDropdown(null);
+    close();
     setHistory({});
     setAutoCategory(false);
     setLookup(false);
@@ -474,10 +480,13 @@ export default function Attendances({recovery,onConsumed}) {
   };
 
   const handleDropdownToggle = async (type) => {
+    close();
     if (activeDropdown === type) {
       setActiveDropdown(null);
       setDropdownSearch("");
     } else {
+      const view=activeEditor.current.current;
+      dropdownTarget.current={view,selection:view.state.selection.main};
       setActiveDropdown(type);
       setDropdownSearch("");
       try {
@@ -497,7 +506,9 @@ export default function Attendances({recovery,onConsumed}) {
   };
 
   function handleInsertShortcut(content) {
-    replace(tratativaRef.current,content);
+    const {view,selection}=dropdownTarget.current;
+    if(view!==activeEditor.current.current) return;
+    replace(view,content,selection.from,selection.to);
     copyToClipboard(content,'Copiado e inserido!');
     setActiveDropdown(null);
     setDropdownSearch('');
@@ -580,6 +591,7 @@ export default function Attendances({recovery,onConsumed}) {
     return data.filter(
       (item) =>
         (item.title || item.name || "").toLowerCase().includes(term) ||
+        item.command?.toLowerCase().includes(term) ||
         (item.content || item.value || item.url || "")
           .toLowerCase()
           .includes(term),
@@ -972,8 +984,7 @@ export default function Attendances({recovery,onConsumed}) {
                   <div key={menu.id} className="relative">
                     <button
                       type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
+                      onClick={(e) => {
                         e.stopPropagation();
                         handleDropdownToggle(menu.id);
                       }}
@@ -999,6 +1010,14 @@ export default function Attendances({recovery,onConsumed}) {
                               autoFocus
                               placeholder={`Pesquisar em ${menu.label}...`}
                               value={dropdownSearch}
+                              onKeyDown={e=>{
+                                if(e.key==="Escape") {setActiveDropdown(null); activeEditor.current.current.focus();}
+                                if(e.key==="Enter") {
+                                  e.preventDefault();
+                                  const item=getFilteredDropdownData(menu.id)[0];
+                                  if(item) handleInsertShortcut(item.content || item.value || item.url);
+                                }
+                              }}
                               onChange={(e) =>
                                 setDropdownSearch(e.target.value)
                               }
@@ -1015,7 +1034,7 @@ export default function Attendances({recovery,onConsumed}) {
                               <button
                                 type="button"
                                 key={item.id}
-                                onMouseDown={(e) => {
+                                onClick={(e) => {
                                   e.preventDefault();
                                   handleInsertShortcut(content);
                                 }}
@@ -1092,7 +1111,7 @@ export default function Attendances({recovery,onConsumed}) {
                   <AttendanceEditor id="tratativa-textarea" label="Tratativa Final" editorRef={tratativaRef}
                     initialValue={form.tratativa} hint="Descreva o atendimento..."
                     onChange={(value,h)=>updateEditor('tratativa',value,h)}
-                    onTyping={handleChange} onKeyDown={handleKeyDown} onBlur={close} />
+                    {...editorEvents(tratativaRef)} />
                 </div>
 
                 <div className="flex flex-col h-full bg-amber-50/50 border border-amber-200 rounded-2xl overflow-hidden shadow-sm dark:bg-[#F2C94C]/10 dark:border-[#C9A02A]/40">
@@ -1107,7 +1126,7 @@ export default function Attendances({recovery,onConsumed}) {
                     <EditorToolbar label="anotações" editorRef={notesRef} available={history.notes} reset={()=>''} />
                   </div>
                   <AttendanceEditor id="anotacoes-textarea" label="Anotações Internas" editorRef={notesRef}
-                    initialValue={form.notes} hint="Notas privadas..."
+                    {...editorEvents(notesRef)} initialValue={form.notes} hint="Notas privadas..."
                     onChange={(value,h)=>updateEditor('notes',value,h)} />
                 </div>
               </div>

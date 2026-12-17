@@ -31,7 +31,10 @@ export default function AttendanceEditor({editorRef,id,label,initialValue,hint,.
         }),
         keymap.of([...historyKeymap,...defaultKeymap]),
         EditorView.updateListener.of(update=>{
-          if (!update.docChanged) return;
+          if (!update.docChanged) {
+            if (update.selectionSet && !update.state.selection.eq(update.startState.selection)) handlers.current.onBlur?.();
+            return;
+          }
           handlers.current.onChange(update.state.doc.toString(),{
             undo:undoDepth(update.state)>0,redo:redoDepth(update.state)>0
           });

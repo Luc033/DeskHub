@@ -88,6 +88,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async t => {
   t.after(()=>browser.close());
   await browser.defaultBrowserContext().overridePermissions(url,['clipboard-read','clipboard-write']);
   const page = await browser.newPage();
+  await page.setViewport({width:1440,height:950});
   page.setDefaultTimeout(5000);
   page.on('pageerror',err=>console.error(err.message));
   await page.emulateTimezone('Asia/Tokyo');
@@ -98,6 +99,10 @@ test('histórico autenticado, isolamento, escrita diária e UI', async t => {
   },token(a));
   await page.setRequestInterception(true);
   page.on('request',request=>{
+    const hub = {messages:{content:'mensagem'},shortcuts:{content:'rota'},links:{url:'https://example.invalid'},emojis:{value:'🙂'}};
+    const item=hub[request.url().split('/').pop()];
+    if (item && request.method()==='GET') return request.respond({contentType:'application/json',
+      body:JSON.stringify([{id:'1',name:'Atalho',title:'Atalho',command:'xyz',...item}])});
     if(request.url().startsWith('https://brasilapi.com.br/')) {
       return request.respond({headers:{'Access-Control-Allow-Origin':'*'},contentType:'application/json',body:JSON.stringify({razao_social:'Empresa simulada'})});
     }
@@ -249,8 +254,40 @@ test('histórico autenticado, isolamento, escrita diária e UI', async t => {
     assert.equal((await edit(b,first.id)).status,409);
     assert.equal((await edit(a,stored.id)).status,409);
     assert.equal((await edit(a,first.id)).status,200);
+    await click('Novo');
+    await page.waitForSelector(editor);
+    for (const [field,selector] of [['notes',notes],['tratativa',editor]]) {
+      await page.focus(selector);
+      await page.waitForFunction(selector=>document.activeElement.matches(selector),{},selector);
+      await ctrl('a');
+      await page.keyboard.sendCharacter('base');
+      for(const [name,value] of [['Mensagens','mensagem'],['Rotas','rota'],['Links','https://example.invalid'],['Emojis','🙂']]){
+        await ctrl('a');
+        await page.waitForFunction(()=>getSelection().toString()==='base');
+        await click(name);
+        await page.waitForSelector('input[placeholder^="Pesquisar em"]');
+        await page.keyboard.type('xyz');
+        await page.keyboard.press('Enter');
+        assert.equal((await draft()).form[field],value);
+        await ctrl('z');
+        assert.equal((await draft()).form[field],'base');
+      }
+      for(const [trigger,value] of [['/','mensagem'],['|','mensagem'],['<','rota'],['&','https://example.invalid'],[':','🙂']]){
+        await ctrl('a');
+        await page.keyboard.type(trigger+'xyz',{delay:25});
+        await page.waitForFunction(text=>document.querySelector('[role=listbox]')?.parentElement.querySelector('span.ml-auto')?.textContent===text,{},trigger+'xyz');
+        if (trigger===':') await page.click('[role=listbox] li');
+        else await page.keyboard.press(trigger==='|'?'Tab':'Enter');
+        assert.equal((await draft()).form[field],value);
+        await ctrl('z');
+        assert.equal((await draft()).form[field],trigger+'xyz');
+        await ctrl('y');
+        assert.equal((await draft()).form[field],value);
+      }
+    }
+    assert.equal((await draft()).form.notes,'🙂');
   } catch(error) {
-    console.error(await page.evaluate(()=>document.body.innerText.slice(0,550)));
+    console.error(await page.evaluate(()=>[document.body.innerText.slice(0,950),document.querySelector('[role=listbox]')?.parentElement.outerHTML.slice(0,400)]));
     throw error;
   }
 });
