@@ -804,6 +804,12 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await page.reload();
     await page.waitForSelector('dialog[open]');
     await click('Descartar rascunho');
+    await wait('Confirmar descarte');
+    await click('Cancelar');
+    await wait('Recuperar depois');
+    assert.equal((await draft()).draftId, discarded.draftId);
+    await click('Descartar rascunho');
+    await click('Confirmar descarte');
     assert.equal(await draft(), null);
     assert.equal(await prisma.attendance.count({ where: { id: discarded.draftId } }), 0);
     if (process.env.FIREFOX_BIN) {
