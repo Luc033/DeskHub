@@ -69,6 +69,10 @@ routes.post(
 // ==========================================================
 
 routes.use(authMiddleware);
+const company = require("../controllers/CnpjController");
+routes.post("/cnpj/lookup", company.limiter, company.lookup);
+routes.get("/cnpj/snapshots/:id", company.detail);
+routes.post("/attendances/:id/complement", company.attach);
 
 
 // ==========================================================
