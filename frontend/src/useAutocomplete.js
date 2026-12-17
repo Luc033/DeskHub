@@ -12,77 +12,6 @@ const TRIGGERS = {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// TÉCNICA DO "DIV ESPELHO"
-// Replica os estilos do textarea num div invisível para medir a posição exata
-// do caret em coordenadas de tela (screen coordinates).
-// ─────────────────────────────────────────────────────────────────────────────
-const MIRROR_PROPS = [
-  'borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth',
-  'paddingTop','paddingRight','paddingBottom','paddingLeft',
-  'fontFamily','fontSize','fontStyle','fontWeight','fontVariant',
-  'lineHeight','letterSpacing','wordSpacing','textTransform',
-  'whiteSpace','wordWrap','wordBreak','width','boxSizing',
-  'tabSize',
-];
-
-function getCaretScreenCoordinates(textarea) {
-  const computed = window.getComputedStyle(textarea);
-
-  const mirror = document.createElement('div');
-  MIRROR_PROPS.forEach(prop => { mirror.style[prop] = computed[prop]; });
-  mirror.style.position   = 'absolute';
-  mirror.style.visibility = 'hidden';
-  mirror.style.pointerEvents = 'none';
-  mirror.style.top        = '0px';
-  mirror.style.left       = '-9999px'; // Mantém escondido da tela
-
-  // Texto antes do cursor
-  const textBefore = document.createTextNode(
-    textarea.value.substring(0, textarea.selectionStart)
-  );
-
-  // Span marcador: representa a posição real do cursor
-  const marker = document.createElement('span');
-  marker.textContent = '\u200B'; // zero-width space
-
-  // Texto depois do cursor
-  const textAfter = document.createTextNode(
-    textarea.value.substring(textarea.selectionStart)
-  );
-
-  mirror.appendChild(textBefore);
-  mirror.appendChild(marker);
-  mirror.appendChild(textAfter);
-  document.body.appendChild(mirror);
-
-  // Pegamos as 3 caixas de medida
-  const markerRect   = marker.getBoundingClientRect();
-  const mirrorRect   = mirror.getBoundingClientRect();
-  const textareaRect = textarea.getBoundingClientRect();
-
-  document.body.removeChild(mirror);
-
-  const lineHeight = parseFloat(computed.lineHeight) || 20;
-
-  // FIX: Calcula a distância interna do cursor até o topo/esquerda do espelho
-  const relativeTop = markerRect.top - mirrorRect.top;
-  const relativeLeft = markerRect.left - mirrorRect.left;
-
-  // Como o Popover usa `position: fixed` (relativo à viewport), a soma fica perfeita!
-  return {
-    top:  textareaRect.top + relativeTop + lineHeight - textarea.scrollTop,
-    left: textareaRect.left + relativeLeft - textarea.scrollLeft,
-  };
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// HOOK PRINCIPAL
-// Parâmetros:
-//   textareaRef  — ref do elemento <textarea>
-//   hubData      — { messages, emojis, shortcuts, links }
-//   onInsert     — callback(newText: string, newCursorPos: number)
-//                  chamado quando o usuário confirma um item
-// ─────────────────────────────────────────────────────────────────────────────
 export function useAutocomplete({ textareaRef, hubData, onInsert }) {
   const [popup, setPopup] = useState({
     isOpen:        false,
@@ -122,25 +51,14 @@ export function useAutocomplete({ textareaRef, hubData, onInsert }) {
 
     const cfg         = TRIGGERS[popup.trigger];
     const insertValue = item[cfg.insertField] || '';
-    const text        = textareaRef.current.value;
-    const cursorPos   = textareaRef.current.selectionStart;
-
-    // Remove o gatilho + query e coloca o conteúdo real no lugar
-    const before     = text.substring(0, popup.triggerStart);
-    const after      = text.substring(cursorPos);
-    const newText    = before + insertValue + after;
-    const newCursor  = before.length + insertValue.length;
-
+    const editor = textareaRef.current;
     close();
-    onInsert(newText, newCursor);
+    onInsert(editor,insertValue,popup.triggerStart,editor.state.selection.main.head);
   }, [popup.trigger, popup.triggerStart, close, onInsert, textareaRef]);
 
-  // ── Handler do onChange do textarea ─────────────────────────────────────
-  // Deve ser chamado a cada alteração do valor. Recebe o evento nativo.
-  const handleChange = useCallback((e) => {
-    const ta         = e.target;
-    const cursorPos  = ta.selectionStart;
-    const text       = ta.value;
+  const handleChange = useCallback((editor) => {
+    const cursorPos = editor.state.selection.main.head;
+    const text = editor.state.doc.toString();
 
     // Busca o gatilho mais recente antes do cursor (sem cruzar espaços)
     let triggerPos   = -1;
@@ -165,7 +83,9 @@ export function useAutocomplete({ textareaRef, hubData, onInsert }) {
     if (foundTrigger !== null) {
       const query    = text.substring(triggerPos + 1, cursorPos);
       const items    = filterItems(foundTrigger, query, hubData);
-      const position = getCaretScreenCoordinates(ta);
+      const pos = editor.coordsAtPos(cursorPos);
+      if(!pos) return close();
+      const position={top:pos.bottom,left:pos.left};
 
       setPopup({
         isOpen:        true,

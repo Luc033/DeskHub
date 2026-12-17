@@ -1,3 +1,6 @@
+import AttendanceEditor from './features/attendances/editor/AttendanceEditor';
+import EditorToolbar from './features/attendances/editor/EditorToolbar';
+import {replace} from './features/attendances/editor/editorCommands';
 import {descriptionText,writeText} from './lib/attendanceClipboard';
 import {normalizeCNPJ,isValidCNPJ} from './lib/cnpj';
 import CnpjInput from './CnpjInput';
@@ -22,12 +25,9 @@ import {
   Route,
   Link as LinkIcon,
   Copy,
-  Eraser,
   Zap,
   Search,
   CheckSquare,
-  Undo,
-  Redo,
 } from "lucide-react";
 import { useAutocomplete } from "./useAutocomplete";
 import AutocompletePopover from "./AutocompletePopover";
@@ -140,82 +140,14 @@ export default function Attendances({recovery,onConsumed}) {
   const [dropdownSearch, setDropdownSearch] = useState("");
   const tratativaRef = useRef(null);
   const notesRef = useRef(null);
-  const tratativaUndoStack = useRef([]);
-  const tratativaRedoStack = useRef([]);
-  const notesUndoStack = useRef([]);
-  const notesRedoStack = useRef([]);
-  const { popup, listRef, confirmItem, handleChange, handleKeyDown, close } =
-    useAutocomplete({
-      textareaRef: tratativaRef,
-      hubData,
-      onInsert: (newText, newCursorPos) => {
-        setForm((prev) => ({ ...prev, tratativa: newText }));
-        requestAnimationFrame(() => {
-          if (tratativaRef.current) {
-            tratativaRef.current.focus();
-            tratativaRef.current.setSelectionRange(newCursorPos, newCursorPos);
-          }
-        });
-      },
-    });
-  const [cursorPos, setCursorPos] = useState({ start: 0, end: 0 });
-
-  const pushStack = (stackRef, value) => {
-    stackRef.current.push(value);
-    if (stackRef.current.length > 100) stackRef.current.shift();
-  };
-
-  const handleTratativaUndo = () => {
-    const prevValue = tratativaUndoStack.current.pop();
-    if (prevValue === undefined) return;
-    tratativaRedoStack.current.push(form.tratativa);
-    setForm((prev) => ({ ...prev, tratativa: prevValue }));
-    requestAnimationFrame(() => {
-      if (tratativaRef.current) {
-        tratativaRef.current.focus();
-        tratativaRef.current.setSelectionRange(prevValue.length, prevValue.length);
-      }
-    });
-  };
-
-  const handleTratativaRedo = () => {
-    const nextValue = tratativaRedoStack.current.pop();
-    if (nextValue === undefined) return;
-    tratativaUndoStack.current.push(form.tratativa);
-    setForm((prev) => ({ ...prev, tratativa: nextValue }));
-    requestAnimationFrame(() => {
-      if (tratativaRef.current) {
-        tratativaRef.current.focus();
-        tratativaRef.current.setSelectionRange(nextValue.length, nextValue.length);
-      }
-    });
-  };
-
-  const handleNotesUndo = () => {
-    const prevValue = notesUndoStack.current.pop();
-    if (prevValue === undefined) return;
-    notesRedoStack.current.push(form.notes);
-    setForm((prev) => ({ ...prev, notes: prevValue }));
-    requestAnimationFrame(() => {
-      if (notesRef.current) {
-        notesRef.current.focus();
-        notesRef.current.setSelectionRange(prevValue.length, prevValue.length);
-      }
-    });
-  };
-
-  const handleNotesRedo = () => {
-    const nextValue = notesRedoStack.current.pop();
-    if (nextValue === undefined) return;
-    notesUndoStack.current.push(form.notes);
-    setForm((prev) => ({ ...prev, notes: nextValue }));
-    requestAnimationFrame(() => {
-      if (notesRef.current) {
-        notesRef.current.focus();
-        notesRef.current.setSelectionRange(nextValue.length, nextValue.length);
-      }
-    });
-  };
+  const [history,setHistory] = useState({});
+  const {popup,listRef,confirmItem,handleChange,handleKeyDown,close} = useAutocomplete({
+    textareaRef:tratativaRef,hubData,onInsert:replace
+  });
+  function updateEditor(field,value,available) {
+    setHistory(prev=>({...prev,[field]:available}));
+    setForm(prev=>({...prev,[field]:value}));
+  }
 
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [quickAddForm, setQuickAddForm] = useState({
@@ -328,6 +260,7 @@ export default function Attendances({recovery,onConsumed}) {
   function openForm(draft, finalized = false) {
     session.current = finalized ? null : attendanceSession(draft);
     manualCategory.current=false;
+    setHistory({});
     setAutoCategory(false);
     setLookup(false);
     setSaveError('');
@@ -449,6 +382,7 @@ export default function Attendances({recovery,onConsumed}) {
 
   async function finish(finalize) {
     if (isSubmitting) return;
+    if (finalize && !form.tratativa) return setSaveError('Preencha a tratativa final.');
     const active = session.current;
     if (!active) return setIsModalOpen(false);
     clearTimeout(timerRef.current);
@@ -562,51 +496,12 @@ export default function Attendances({recovery,onConsumed}) {
     }
   };
 
-  const handleTextareaState = (e) =>
-    setCursorPos({
-      start: e.target.selectionStart,
-      end: e.target.selectionEnd,
-    });
-
-  const handleTratativaChange = (value) => {
-    pushStack(tratativaUndoStack, form.tratativa);
-    tratativaRedoStack.current = [];
-    setForm((prev) => ({ ...prev, tratativa: value }));
-  };
-
-  const handleNotesChange = (value) => {
-    pushStack(notesUndoStack, form.notes);
-    notesRedoStack.current = [];
-    setForm((prev) => ({ ...prev, notes: value }));
-  };
-
-  const handleInsertShortcut = (contentToInsert) => {
-    copyToClipboard(contentToInsert, "Copiado e inserido!");
-
-    const start = cursorPos.start;
-    const end = cursorPos.end;
-    const text = form.tratativa || "";
-
-    const newText =
-      text.substring(0, start) + contentToInsert + text.substring(end);
-    pushStack(tratativaUndoStack, form.tratativa);
-    tratativaRedoStack.current = [];
-    setForm((prev) => ({ ...prev, tratativa: newText }));
-
-    const newPos = start + contentToInsert.length;
-    setCursorPos({ start: newPos, end: newPos });
-
+  function handleInsertShortcut(content) {
+    replace(tratativaRef.current,content);
+    copyToClipboard(content,'Copiado e inserido!');
     setActiveDropdown(null);
-    setDropdownSearch("");
-
-    if (tratativaRef.current) {
-      tratativaRef.current.focus();
-      setTimeout(
-        () => tratativaRef.current.setSelectionRange(newPos, newPos),
-        0,
-      );
-    }
-  };
+    setDropdownSearch('');
+  }
 
   const handleModalBackgroundClick = (e) => {
     if (e.target !== e.currentTarget) return;
@@ -1190,59 +1085,14 @@ export default function Attendances({recovery,onConsumed}) {
                           </defs>
                         </svg>
                       </button>
-                      <button
-                        type="button"
-                        onClick={handleTratativaUndo}
-                        className="text-xs font-bold text-slate-500 hover:text-[#175676] hover:bg-slate-200 px-2 py-1.5 rounded-lg transition-colors flex items-center gap-1 dark:hover:bg-slate-700 dark:hover:text-slate-200"
-                        title="Desfazer"
-                      >
-                        <Undo size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleTratativaRedo}
-                        className="text-xs font-bold text-slate-500 hover:text-[#175676] hover:bg-slate-200 px-2 py-1.5 rounded-lg transition-colors flex items-center gap-1 dark:hover:bg-slate-700 dark:hover:text-slate-200"
-                        title="Refazer"
-                      >
-                        <Redo size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setForm((prev) => ({
-                            ...prev,
-                            tratativa: defaultTratativa,
-                          }));
-                          showToast("Tratativa redefinida!");
-                        }}
-                        className="text-xs font-bold text-slate-500 hover:text-[#175676] hover:bg-slate-200 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1 dark:hover:bg-slate-700 dark:hover:text-slate-200"
-                      >
-                        <Eraser size={14} /> Limpar
-                      </button>
+                      <EditorToolbar label="tratativa" editorRef={tratativaRef} available={history.tratativa}
+                        reset={()=>getDefaultTratativa(localTab)} />
                     </div>
                   </div>
-                  <textarea
-                    id="tratativa-textarea"
-                    ref={tratativaRef}
-                    required
-                    value={form.tratativa}
-                    onChange={(e) => {
-                      handleTratativaChange(e.target.value);
-                      handleTextareaState(e);
-                      handleChange(e);
-                    }}
-                    onKeyDown={(e) => {
-                      if (handleKeyDown(e)) e.preventDefault();
-                    }}
-                    onBlur={(e) => {
-                      handleTextareaState(e);
-                      setTimeout(() => close(), 150);
-                    }}
-                    onClick={handleTextareaState}
-                    onKeyUp={handleTextareaState}
-                    placeholder="Descreva o atendimento..."
-                    className="flex-1 w-full bg-white px-5 py-4 outline-none resize-none whitespace-pre-wrap leading-relaxed text-sm text-slate-700 selection:bg-[#6A2C70]/30 selection:text-[#6A2C70] dark:bg-slate-800/50 dark:text-slate-200 dark:selection:bg-[#6A2C70]/50 dark:selection:text-[#d8a1de]"
-                  ></textarea>
+                  <AttendanceEditor id="tratativa-textarea" label="Tratativa Final" editorRef={tratativaRef}
+                    initialValue={form.tratativa} hint="Descreva o atendimento..."
+                    onChange={(value,h)=>updateEditor('tratativa',value,h)}
+                    onTyping={handleChange} onKeyDown={handleKeyDown} onBlur={close} />
                 </div>
 
                 <div className="flex flex-col h-full bg-amber-50/50 border border-amber-200 rounded-2xl overflow-hidden shadow-sm dark:bg-[#F2C94C]/10 dark:border-[#C9A02A]/40">
@@ -1254,16 +1104,11 @@ export default function Attendances({recovery,onConsumed}) {
                       />{" "}
                       Anotações Internas
                     </label>
-                  
+                    <EditorToolbar label="anotações" editorRef={notesRef} available={history.notes} reset={()=>''} />
                   </div>
-                  <textarea
-                    id="anotacoes-textarea"
-                    ref={notesRef}
-                    value={form.notes}
-                    onChange={(e) => handleNotesChange(e.target.value)}
-                    placeholder="Notas privadas..."
-                    className="flex-1 w-full bg-transparent px-5 py-4 outline-none resize-none whitespace-pre-wrap leading-relaxed text-sm text-slate-700 selection:bg-amber-300 selection:text-amber-900 dark:text-slate-200 dark:selection:bg-[#C9A02A]/60 dark:selection:text-[#F2C94C]"
-                  ></textarea>
+                  <AttendanceEditor id="anotacoes-textarea" label="Anotações Internas" editorRef={notesRef}
+                    initialValue={form.notes} hint="Notas privadas..."
+                    onChange={(value,h)=>updateEditor('notes',value,h)} />
                 </div>
               </div>
             </form>

@@ -192,8 +192,26 @@ test('histórico autenticado, isolamento, escrita diária e UI', async t => {
     await page.keyboard.up('Control');
     assert.equal((await draft()).form.cnpj,'04.2A2.011/0001-11');
     interrupted=true;
-    await fill('#tratativa-textarea','  Olá 🌎  ' + String.fromCharCode(10)+'fim');
-    await fill('#anotacoes-textarea','interno');
+    const editor='#tratativa-textarea';
+    const notes='#anotacoes-textarea';
+    async function ctrl(key) {
+      await page.keyboard.down('Control');
+      await page.keyboard.press(key);
+      await page.keyboard.up('Control');
+    }
+    await page.focus(editor);
+    await ctrl('a');
+    await page.keyboard.sendCharacter('  Olá 🌎  '+String.fromCharCode(10)+'fim');
+    await page.focus(notes);
+    await page.keyboard.type('interno');
+    await ctrl('z');
+    assert.equal((await draft()).form.notes,'');
+    await ctrl('y');
+    assert.equal((await draft()).form.notes,'interno');
+    await page.click('[aria-label="Limpar anotações"]');
+    assert.equal((await draft()).form.notes,'');
+    await page.click('[aria-label="Desfazer anotações"]');
+    assert.equal((await draft()).form.tratativa,'  Olá 🌎  '+String.fromCharCode(10)+'fim');
     await fill('input[placeholder="#5412345"]','123');
     const pending = await draft();
     assert.equal(pending.form.ticket,'#123');
