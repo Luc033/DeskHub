@@ -28,6 +28,9 @@ module.exports = async function checkEditor(page, ctrl, url, browser, chromium =
     await ctrl('c');
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), ref[0]);
   }
+  await enter(editor, '![Local](images/cog.png)\nfim');
+  await page.waitForFunction(() => document.querySelector('#tratativa-textarea').textContent.includes('▧ Local'));
+  assert.equal(await page.$('#tratativa-textarea img[src]'), null);
   await enter(notes, raw);
   await enter(editor, raw);
   await page.waitForSelector('.dh-link');

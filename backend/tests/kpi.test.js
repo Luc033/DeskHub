@@ -302,6 +302,20 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await page.waitForSelector('#attendance-form');
     const cnpj = 'input[aria-label=CNPJ]';
     await page.focus(cnpj);
+    await page.evaluate(() => {
+      const source = document.createElement('input');
+      source.id = 'clipboard-source';
+      source.value = '12.abc.345/01de-35';
+      document.querySelector('#attendance-form').append(source);
+      source.select();
+    });
+    await ctrl('c');
+    await page.$eval('#clipboard-source', (el) => el.remove());
+    await page.focus(cnpj);
+    await ctrl('v');
+    await page.waitForFunction(() => document.querySelector('input[aria-label=CNPJ]').value === '12.ABC.345/01DE-35');
+    await ctrl('z');
+    assert.equal(await page.$eval(cnpj, (el) => el.value), '');
     await page.keyboard.type('04252011000110');
     await wait('Empresa simulada');
     await page.keyboard.press('Backspace');
@@ -333,6 +347,11 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await ctrl('z');
     assert.equal((await draft()).form.notes, '');
     await ctrl('y');
+    assert.equal((await draft()).form.notes, 'interno');
+    await ctrl('z');
+    await page.keyboard.down('Shift');
+    await ctrl('z');
+    await page.keyboard.up('Shift');
     assert.equal((await draft()).form.notes, 'interno');
     await page.click('[aria-label="Limpar anotações"]');
     assert.equal((await draft()).form.notes, '');
@@ -428,6 +447,10 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
           {},
           trigger + 'xyz',
         );
+        assert.ok(await page.$eval('[role=listbox]', (list) => {
+          const box = list.parentElement.getBoundingClientRect();
+          return box.top >= 0 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
+        }));
         if (trigger === ':') await page.click('[role=listbox] li');
         else await page.keyboard.press(trigger === '|' ? 'Tab' : 'Enter');
         assert.equal((await draft()).form[field], value);
@@ -491,7 +514,9 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
           document.documentElement.classList.add('dark');
         }, token(b));
         await other.reload();
-        for (const label of ['Atendimentos', 'Novo']) {
+        await other.waitForSelector('button .lucide-chevron-down');
+        await other.evaluate(() => document.querySelector('button .lucide-chevron-down').closest('button').click());
+        for (const label of ['Configuracoes', 'KPI', 'Atendimentos', 'Novo']) {
           await other.waitForFunction(
             (name) =>
               Array.from(document.querySelectorAll('button')).some((el) => el.innerText.trim() === name),
@@ -501,10 +526,15 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
           await other.evaluate(
             (name) =>
               Array.from(document.querySelectorAll('button'))
-                .find((el) => el.innerText.trim() === name)
+                .filter((el) => el.innerText.trim() === name).at(name === 'KPI' ? -1 : 0)
                 .click(),
             label,
           );
+          if (label === 'Configuracoes') await other.waitForSelector('button .lucide-target');
+          if (label === 'KPI') {
+            await other.waitForSelector('input[name=calls]');
+            assert.equal(await other.$eval('input[name=calls]', (el) => el.value), '0');
+          }
         }
         await other.waitForSelector(editor);
         await other.evaluate(() => document.documentElement.classList.add('dark'));
