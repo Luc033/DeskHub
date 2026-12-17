@@ -47,7 +47,8 @@ module.exports = {
         where: { id, userId: req.userId },
         data: { name: name.trim() }
       });
-      const updated = await prisma.category.findFirst({ where: { id } });
+      const updated = await prisma.category.findFirst({ where: { id, userId: req.userId } });
+      if (!updated) return res.sendStatus(404);
       return res.json(updated);
     } catch (error) {
       console.error(error);

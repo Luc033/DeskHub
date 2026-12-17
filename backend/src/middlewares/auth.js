@@ -25,6 +25,7 @@ module.exports = (req, res, next) => {
   try {
     const decoded = jwt.verify(token, SECRET);
     
+    if (typeof decoded.id !== 'string' || !decoded.id) return res.sendStatus(401);
     req.userId = decoded.id;
     req.userRole = decoded.role;
     

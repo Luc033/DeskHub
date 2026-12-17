@@ -48,7 +48,8 @@ module.exports = {
         where: { id, userId: req.userId },
         data: { name, value, command }
       });
-      const updated = await prisma.emoji.findFirst({ where: { id } });
+      const updated = await prisma.emoji.findFirst({ where: { id, userId: req.userId } });
+      if (!updated) return res.sendStatus(404);
       return res.json(updated);
     } catch (error) {
       console.error(error);
