@@ -19,7 +19,7 @@ export default function PanelDialog({
     const node = dialog.current;
     const previous = document.activeElement;
     node.showModal();
-    node.querySelector("[data-initial]")?.focus({preventScroll:true});
+    node.querySelector('[data-initial]')?.focus({ preventScroll: true });
     return () => {
       node.close();
       previous?.focus({ preventScroll: true });
@@ -53,7 +53,11 @@ export default function PanelDialog({
         close();
       }}
     >
-      <div onClickCapture={e=>{if(closing)e.stopPropagation()}}>
+      <div
+        onClickCapture={(e) => {
+          if (closing) e.stopPropagation();
+        }}
+      >
         <button type="button" className="dh-close" aria-label="Fechar" disabled={busy} onClick={close}>
           <X />
         </button>

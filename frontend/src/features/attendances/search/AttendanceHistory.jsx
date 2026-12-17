@@ -84,6 +84,16 @@ function Results({ search, filters, onSort, onOpen }) {
                       timeStyle: 'short',
                     })}
                   </p>
+                  {row.closedAt && (
+                    <small className="text-[var(--muted)]">
+                      Finalizado em{' '}
+                      {new Date(row.closedAt).toLocaleString('pt-BR', {
+                        timeZone: 'America/Sao_Paulo',
+                        dateStyle: 'short',
+                        timeStyle: 'short',
+                      })}
+                    </small>
+                  )}
                 </div>
                 <div className="text-xs grid justify-items-end gap-1.5">
                   <span
@@ -96,13 +106,13 @@ function Results({ search, filters, onSort, onOpen }) {
                   >
                     {statuses[row.status]}
                   </span>
-                  <span className="bg-sky-500/10 rounded-md px-2 py-1">{row.category}</span>
+                  <span className="bg-sky-500/10 rounded-md px-2 py-1 break-all">{row.category}</span>
                 </div>
               </div>
               <h4 className="font-bold break-words line-clamp-2">
                 {row.descricao || row.companyName || row.ticket || 'Sem descrição'}
               </h4>
-              <small className="break-words">
+              <small className="break-words empty:hidden">
                 {[row.companyName, row.cnpj, row.ticket !== '#' && row.ticket]
                   .filter(Boolean)
                   .join(' · ')}
@@ -179,6 +189,7 @@ export default function AttendanceHistory({
     setRequest({ filters, query });
   }
   function clear() {
+    inform('');
     setRequest({ filters: defaults, query: '' });
     expand(false);
     opener.current?.focus();
@@ -267,7 +278,8 @@ export default function AttendanceHistory({
                 onChange={(e) => setRequest({ filters, query: e.target.value, delay: true })}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') clear();
-                  if (e.key === 'Enter' && request.delay && search.loading) apply(filters);
+                  if (e.key === 'Enter' && request.delay && search.loading && !search.sent())
+                    apply(filters);
                 }}
               />
               {query && (

@@ -294,6 +294,16 @@ export default function AdvancedFilters({
               </Group>
             ))}
             <Group icon={SearchCheck} title="Modo de busca" className="md:col-span-6">
+              <p className="text-xs text-[var(--muted)] mb-2">
+                {
+                  {
+                    smart: 'Considera grafias próximas e sinônimos técnicos.',
+                    exact: 'Busca a sequência no mesmo campo.',
+                    all: 'Exige todos os termos nos campos selecionados.',
+                    any: 'Basta um dos termos gerais.',
+                  }[draft.mode]
+                }
+              </p>
               <div className="dh-options">
                 {Object.entries(modes).map(([k, v]) => (
                   <label key={k}>

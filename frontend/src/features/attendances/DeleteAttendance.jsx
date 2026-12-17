@@ -7,11 +7,12 @@ export default function DeleteAttendance({ selection, onDismiss, onConfirm }) {
   const row = rows[0];
   const phone = row.type === 'phone';
   const Icon = phone ? Phone : Ticket;
-  const [word,setWord]=useState('');
+  const [word, setWord] = useState('');
   const count = rows.length;
   return (
     <ConfirmDialog
-      danger disabled={bulk && word!=="EXCLUIR"}
+      danger
+      disabled={bulk && word !== 'EXCLUIR'}
       title={bulk ? 'Excluir atendimentos?' : 'Excluir atendimento?'}
       description={
         <>
@@ -62,11 +63,16 @@ export default function DeleteAttendance({ selection, onDismiss, onConfirm }) {
             </div>
             {bulk ? rows.map((r) => 'Nº ' + r.number).join(', ') : row.descricao || 'Sem descrição'}
             {!bulk && row.companyName && <p>{row.companyName}</p>}
-            {!bulk && row.ticket && row.ticket!=='#' && <p>Ticket {row.ticket}</p>}
+            {!bulk && row.ticket && row.ticket !== '#' && <p>Ticket {row.ticket}</p>}
           </div>
         </div>
       </div>
-      {bulk && <label className="block mt-4">Digite EXCLUIR para confirmar<input className="dh-input" value={word} onChange={e=>setWord(e.target.value)}/></label>}
+      {bulk && (
+        <label className="block mt-4">
+          Digite EXCLUIR para confirmar
+          <input className="dh-input" value={word} onChange={(e) => setWord(e.target.value)} />
+        </label>
+      )}
       <div className="bg-[var(--rose)] text-[var(--danger)] flex items-center gap-4 rounded-xl p-4 mt-4 text-sm">
         <AlertTriangle className="shrink-0" size={26} />
         <div className="pl-4 border-l border-red-300">

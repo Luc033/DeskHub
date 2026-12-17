@@ -4,6 +4,7 @@ export function useAttendanceSearch(request, active, revision) {
   const [state, set] = useState(null);
   const [page, setPage] = useState(null);
   const sequence = useRef(0);
+  const sent = useRef(null);
   const current = page?.request === request && page.revision === revision ? page : null;
   useEffect(() => {
     if (!active) return;
@@ -12,6 +13,7 @@ export function useAttendanceSearch(request, active, revision) {
     const timer = setTimeout(
       async () => {
         try {
+          sent.current = request;
           const res = await apiCall('/api/attendances/search', {
             signal: ctl.signal,
             method: 'POST',
@@ -50,6 +52,7 @@ export function useAttendanceSearch(request, active, revision) {
   return {
     loading,
     ...(loading ? { items: current?.items || [] } : state),
+    sent: () => sent.current === request,
     retry: () => setPage({ request, revision }),
     more: () => setPage({ request, revision, items: state.items, cursor: state.nextCursor }),
   };

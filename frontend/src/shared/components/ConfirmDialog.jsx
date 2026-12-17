@@ -22,7 +22,11 @@ export default function ConfirmDialog({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
-  const Icon = icon ?? (danger ? Trash2 : ({warning:AlertTriangle,success:CheckCircle2,recovery:History}[variant] ?? Info));
+  const Icon =
+    icon ??
+    (danger
+      ? Trash2
+      : ({ warning: AlertTriangle, success: CheckCircle2, recovery: History }[variant] ?? Info));
   async function run(action) {
     if (running.current) return;
     running.current = true;
@@ -48,33 +52,41 @@ export default function ConfirmDialog({
             </p>
           )}
           <div className="dh-actions">
-            {actions ? actions({close,run,busy}) : <>
-            {danger && (
-              <button className="dh-btn" data-initial disabled={busy} onClick={close}>
-                Cancelar
-              </button>
+            {actions ? (
+              actions({ close, run, busy })
+            ) : (
+              <>
+                {danger && (
+                  <button className="dh-btn" data-initial disabled={busy} onClick={close}>
+                    Cancelar
+                  </button>
+                )}
+                <button
+                  className={'dh-btn ' + (danger ? 'dh-delete' : 'dh-primary')}
+                  disabled={busy || disabled}
+                  onClick={() => run(onConfirm)}
+                >
+                  <Icon size={20} />
+                  {busy ? 'Aguarde…' : confirmText}
+                </button>
+                {!danger && (
+                  <button className="dh-btn" data-initial disabled={busy} onClick={close}>
+                    <Clock size={20} />
+                    {cancelText}
+                  </button>
+                )}
+                {onDiscard && (
+                  <button
+                    className="dh-btn dh-soft-delete"
+                    disabled={busy}
+                    onClick={() => run(onDiscard)}
+                  >
+                    <Trash2 size={20} />
+                    {discardText}
+                  </button>
+                )}
+              </>
             )}
-            <button
-              className={'dh-btn ' + (danger ? 'dh-delete' : 'dh-primary')}
-              disabled={busy || disabled}
-              onClick={() => run(onConfirm)}
-            >
-              <Icon size={20} />
-              {busy ? 'Aguarde…' : confirmText}
-            </button>
-            {!danger && (
-              <button className="dh-btn" data-initial disabled={busy} onClick={close}>
-                <Clock size={20} />
-                {cancelText}
-              </button>
-            )}
-            {onDiscard && (
-              <button className="dh-btn dh-soft-delete" disabled={busy} onClick={() => run(onDiscard)}>
-                <Trash2 size={20} />
-                {discardText}
-              </button>
-            )}
-            </>}
           </div>
         </>
       )}

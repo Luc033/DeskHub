@@ -222,9 +222,9 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   const [loadState,setLoadState]=useState('loading');
   useEffect(() => {
     const ctl=new AbortController();
-    reloadAttendances(ctl.signal);
+    reloadAttendances(selectedDate,ctl.signal);
     return ()=>ctl.abort();
-  },[]);
+  },[selectedDate]);
   useEffect(() => {
     Promise.all([
       fetch(`/api/messages`).then((res) => res.json()),
@@ -338,9 +338,9 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     return () => { cancelled=true; clearTimeout(timer); };
   }, [form.descricao,autoCategory,isModalOpen,isSubmitting]);
 
-  async function reloadAttendances(signal){
+  async function reloadAttendances(day,signal){
     try{
-      const response=await apiCall('/api/attendances',{signal});
+      const response=await apiCall('/api/attendances?day='+encodeURIComponent(day),{signal});
       if(!response.ok)throw new Error();
       const rows=await response.json();
       if(!Array.isArray(rows))throw new Error();
@@ -368,7 +368,10 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   },[form,isModalOpen]);
 
   function start(att) {
-    if (readDraft(user.id)) return showToast('Recupere ou descarte o rascunho pendente antes de continuar.');
+    if (readDraft(user.id)) {
+      onDefer();
+      return showToast('Recupere ou descarte o rascunho pendente antes de continuar.');
+    }
     const type = att?.type ?? localTab;
     const form = {
       ticket:att?.ticket ?? '#', descricao:att?.descricao ?? '', cnpj:att?.cnpj ?? '',
@@ -399,7 +402,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
         setAttendances(prev=>[saved,...prev.filter(row=>row.id!==saved.id)]);
         setSaveError('Atendimento finalizado. Copie a tratativa manualmente.');
       }
-      await reloadAttendances();
+      await reloadAttendances(selectedDate);
     } catch (err) { setSaveError(err.message + ' Confira o rascunho antes de sair.'); }
     finally { setIsSubmitting(false); }
   }
@@ -420,12 +423,14 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       ...(deletion.bulk?{headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,type:deletion.rows[0].type,date:deletion.date})}:{})
     });
     } catch {
-      await reloadAttendances();
+      setAttendances([]);
+      await reloadAttendances(selectedDate);
       setDeletion(null);
       return showToast('Resposta perdida. Verifique a lista atualizada antes de repetir.');
     }
     if([404,409].includes(res.status)){
-      await reloadAttendances();
+      setAttendances([]);
+      await reloadAttendances(selectedDate);
       setDeletion(null);
       return showToast('A lista mudou. Confira os registros e confirme novamente.');
     }
@@ -671,9 +676,9 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
         </div>
       </div>
 
-      <AttendanceHistory categories={Object.keys(CATEGORY_STYLES)} revision={attendances} onDelete={row=>setDeletion({rows:[row]})} dayRows={filteredAttendances} tab={localTab} setTab={setLocalTab}
-        date={selectedDate} setDate={setSelectedDate} onNew={handleOpenNew} onOpen={start}
-        loadState={loadState} retry={()=>{setLoadState('loading');reloadAttendances()}}
+      <AttendanceHistory categories={[...Object.keys(CATEGORY_STYLES),...dynamicCategories.map(c=>c.name)]} revision={attendances} onDelete={row=>setDeletion({rows:[row]})} dayRows={filteredAttendances} tab={localTab} setTab={setLocalTab}
+        date={selectedDate} setDate={d=>{if(d!==selectedDate){setLoadState('loading');setSelectedDate(d)}}} onNew={handleOpenNew} onOpen={start}
+        loadState={loadState} retry={()=>{setLoadState('loading');reloadAttendances(selectedDate)}}
         onDeleteAll={()=>setDeletion({rows:filteredAttendances,bulk:true,date:selectedDate})}>
       {/* LISTAGEM DE ATENDIMENTOS NA TELA PRINCIPAL */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
