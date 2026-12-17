@@ -19,9 +19,29 @@ export function readDraft(userId) {
   return null;
 }
 
+function sameRevision(current, draft) {
+  return (
+    current?.draftId === draft.draftId &&
+    current.revision === draft.revision &&
+    JSON.stringify(current.form) === JSON.stringify(draft.form)
+  );
+}
+
+export function checkDraft(draft) {
+  const current = readDraft(draft.userId);
+  if (current && !sameRevision(current, draft)) {
+    throw new Error('Rascunho alterado em outra aba. Recarregue a página.');
+  }
+}
+
 export function saveDraft(draft) {
   const current = readDraft(draft.userId);
-  if (current && (current.draftId !== draft.draftId || current.revision > draft.revision)) {
+  if (
+    current &&
+    (current.draftId !== draft.draftId ||
+      current.revision > draft.revision ||
+      (current.revision === draft.revision && !sameRevision(current, draft)))
+  ) {
     throw new Error('Outro rascunho está pendente. Recarregue a página.');
   }
   localStorage.setItem(key(draft.userId), JSON.stringify(draft));
@@ -29,7 +49,7 @@ export function saveDraft(draft) {
 
 export function clearDraft(draft) {
   const current = readDraft(draft.userId);
-  if (current?.draftId !== draft.draftId || current.revision !== draft.revision) return false;
+  if (!sameRevision(current, draft)) return false;
   localStorage.removeItem(key(draft.userId));
   return true;
 }

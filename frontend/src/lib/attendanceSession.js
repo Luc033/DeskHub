@@ -1,4 +1,4 @@
-import { saveDraft, clearDraft } from './attendanceDraftStorage.js';
+import { checkDraft, saveDraft, clearDraft } from './attendanceDraftStorage.js';
 import { apiCall } from './api.js';
 
 // Uma fila por modal. O mesmo UUID é reutilizado mesmo após perder a resposta do POST.
@@ -6,11 +6,12 @@ export function attendanceSession(initial) {
   let latest = initial;
   let id = initial.attendanceId;
   let base = initial.base;
+  let recordError;
   let queue = Promise.resolve();
   const token = localStorage.getItem('deskhub_token');
 
   function record(form) {
-    latest = {
+    const next = {
       ...latest,
       attendanceId: id,
       base,
@@ -18,7 +19,15 @@ export function attendanceSession(initial) {
       updatedAt: new Date().toISOString(),
       revision: latest.revision + 1,
     };
-    saveDraft(latest);
+    try {
+      checkDraft(latest);
+      saveDraft(next);
+      latest = next;
+      recordError = null;
+    } catch (error) {
+      recordError = error;
+      throw error;
+    }
   }
 
   async function send(path, method, body) {
@@ -37,6 +46,8 @@ export function attendanceSession(initial) {
   function persist(finalize = false) {
     const snapshot = latest;
     async function write() {
+      if (recordError) throw recordError;
+      checkDraft(latest);
       const { form, attendanceType: type, draftId } = snapshot;
       if (!id) {
         if (!base) {

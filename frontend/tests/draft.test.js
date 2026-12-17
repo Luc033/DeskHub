@@ -51,3 +51,32 @@ test('rede interrompida e revisão mais nova durante criação', async (t) => {
   assert.equal(readDraft('a'), null);
   assert.ok(store.has('deskhub_attendance_draft'));
 });
+
+test('duas abas com a mesma revisão não sobrescrevem a primeira edição', async (t) => {
+  const store = new Map([['deskhub_token', 'temporary']]);
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => store.set(key, value),
+      removeItem: (key) => store.delete(key),
+    },
+  });
+  const initial = {
+    userId: 'a',
+    schemaVersion: 2,
+    revision: 0,
+    draftId: 'one',
+    attendanceType: 'ticket',
+  };
+  attendanceSession(initial).record({ notes: 'início' });
+  const first = attendanceSession(readDraft('a'));
+  const second = attendanceSession(readDraft('a'));
+  first.record({ notes: 'primeira aba' });
+  assert.throws(() => second.record({ notes: 'segunda aba' }), /rascunho/i);
+  assert.throws(() => second.record({ notes: 'outra tecla' }), /rascunho/i);
+  const send = t.mock.method(globalThis, 'fetch', async () => Response.json({}));
+  await assert.rejects(second.persist(true), /rascunho/i);
+  assert.equal(send.mock.callCount(), 0);
+  assert.equal(readDraft('a').form.notes, 'primeira aba');
+});
