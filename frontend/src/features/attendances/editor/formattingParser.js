@@ -2,6 +2,12 @@
 export function safeUrl(value) {
   try {
     if (!/^https?:\/\//i.test(value) || /[\s<>]/.test(value)) return false;
+    let depth = 0;
+    for (const c of value) {
+      if (c === '(') depth++;
+      if (c === ')' && --depth < 0) return false;
+    }
+    if (depth || value.includes('\\')) return false;
     const url = new URL(value);
     return ['http:', 'https:'].includes(url.protocol);
   } catch {
@@ -54,7 +60,7 @@ function emphasis(tokens, stack, text, at, width, ordered) {
   const spaced = width === 2 && before && !/\s/.test(before);
   if (open?.kind === kind && at > open.start && before !== '\n' && (!/\s/.test(before) || open.spaced)) {
     stack.pop();
-    if (!ordered || width === 2) {
+    if (!ordered || width === 2 || open.combined) {
       tokens.push({ kind, from: open.from, start: open.start, end: at, to: at + width });
     }
     return true;
@@ -74,7 +80,7 @@ function scanLine(text, from, stop, tokens, stack) {
     stack.length = 0;
     return;
   }
-  const marker = line.match(/^([ \t]*)(\d+\.|[-*])[ \t]+/);
+  const marker = line.match(/^([ \t]*)(\d+\.|[-*•])[ \t]+/);
   const ordered = marker?.[2].endsWith('.');
   let i = from;
   if (/^### [ \t]*\S/.test(line)) {
@@ -122,12 +128,24 @@ function scanLine(text, from, stop, tokens, stack) {
     const at = i;
     while (text[i] === '*') i++;
     const width = i - at;
-    if (width <= 2) emphasis(tokens, stack, text, at, width, ordered);
-    else if (width === 3 && stack.length === 2 && !/\s/.test(text[at - 1])) {
-      // Fechar dois níveis já abertos. Uma abertura *** continua literal.
+    if (width <= 2) {
+      if (stack.at(-1)?.combined && stack.length === 2 && width === 2) {
+        stack[0].kind = 'italic';
+        stack[0].start = stack[0].from + 1;
+        stack[1].kind = 'bold';
+        stack[1].from = stack[0].start;
+      }
+      emphasis(tokens, stack, text, at, width, ordered);
+    } else if (width === 3 && stack.length === 2 && !/\s/.test(text[at - 1])) {
+      // Fechar os dois níveis em ordem inversa.
       const inner = stack.at(-1).kind === 'bold' ? 2 : 1;
       if (emphasis(tokens, stack, text, at, inner, ordered))
         emphasis(tokens, stack, text, at + inner, 3 - inner, ordered);
+    } else if (width === 3 && !stack.length && i < stop && !/\s/.test(text[i])) {
+      stack.push(
+        { kind: 'bold', from: at, start: at + 2, combined: true },
+        { kind: 'italic', from: at + 2, start: i, combined: true },
+      );
     } else if (width === 4 && stack.at(-1)?.kind === 'bold') {
       if (emphasis(tokens, stack, text, at, 2, ordered))
         emphasis(tokens, stack, text, at + 2, 2, ordered);

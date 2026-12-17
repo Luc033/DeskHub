@@ -14,7 +14,7 @@ test('referência, itálico multilinha, listas e precedência', () => {
     parseFormatting('1. *texto*\n* **a**\n- *b* e `c`').map((t) => t.kind),
     ['ordered', 'bullet', 'bold', 'bullet', 'italic', 'code'],
   );
-  assert.deepEqual(parseFormatting('***ambíguo*** e **incompleto'), []);
+  assert.deepEqual(parseFormatting('***incompleto'), []);
   assert.deepEqual(
     parseFormatting('`**literal**`').map((t) => t.kind),
     ['code'],
@@ -116,5 +116,5 @@ test('catálogo exato e compatibilidade restrita com o ícone sair', () => {
 test('fechamentos adjacentes só encerram dois níveis já abertos', () => {
   assert.deepEqual(contents('**um *dois***', 'bold'), ['um *dois*']);
   assert.deepEqual(contents('*um **dois***', 'italic'), ['um **dois**']);
-  assert.deepEqual(contents('***ambíguo***', 'bold'), []);
+  assert.deepEqual(contents('***duplo***', 'bold'), ['*duplo*']);
 });

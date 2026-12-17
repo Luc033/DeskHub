@@ -33,7 +33,7 @@ export default function AttendanceEditor({
   ...callbacks
 }) {
   const [link, setLink] = useState(null);
-  const [warning,setWarning]=useState('');
+  const [warning, setWarning] = useState('');
   const host = useRef(null);
   const initial = useRef(initialValue);
   const initialMode = useRef(preview);
@@ -42,11 +42,11 @@ export default function AttendanceEditor({
     handlers.current = callbacks;
   });
   useLayoutEffect(() => {
-    function command(kind){
-      setWarning('')
-      return run(view,kind,{warn:setWarning,open:setLink})
+    function command(kind) {
+      setWarning('');
+      return run(view, kind, { warn: setWarning, open: setLink });
     }
-    const toolbar=e=>command(e.detail)
+    const toolbar = (e) => command(e.detail);
     const view = new EditorView({
       parent: host.current,
       doc: initial.current,
@@ -59,51 +59,60 @@ export default function AttendanceEditor({
         EditorView.lineWrapping,
         placeholder(hint),
         EditorView.contentAttributes.of({
-          id, 'aria-label': label, 'aria-multiline': 'true',
+          id,
+          'aria-label': label,
+          'aria-multiline': 'true',
           ...(readOnly ? { 'aria-readonly': 'true', tabindex: '0' } : {}),
         }),
-        readOnly ? [] : EditorView.domEventHandlers({
-          keydown: (e) => {
- if(e.isComposing||e.keyCode===229)return false
- if(handlers.current.onKeyDown?.(e))return true
- const kind=shortcut(e)
- return kind?command(kind):false
- },
-          focus: () => {
-            handlers.current.onFocus?.();
-          },
-          blur: (_, view) => {
-            view.dispatch({ annotations: isolateHistory.of('after') });
-            handlers.current.onBlur?.();
-          },
-        }),
+        readOnly
+          ? []
+          : EditorView.domEventHandlers({
+              keydown: (e) => {
+                if (e.isComposing || e.keyCode === 229) return false;
+                if (handlers.current.onKeyDown?.(e)) return true;
+                const kind = shortcut(e);
+                return kind ? command(kind) : false;
+              },
+              focus: () => {
+                handlers.current.onFocus?.();
+              },
+              blur: (_, view) => {
+                view.dispatch({ annotations: isolateHistory.of('after') });
+                handlers.current.onBlur?.();
+              },
+            }),
         keymap.of([...historyKeymap, ...defaultKeymap]),
-        readOnly ? [] : EditorView.updateListener.of((update) => {
-          if(update.docChanged||update.selectionSet)update.view.dom.dispatchEvent(new Event('dh-selection'))
-          if (!update.docChanged) {
-            if (update.selectionSet && !update.state.selection.eq(update.startState.selection))
-              handlers.current.onBlur?.();
-            return;
-          }
-          handlers.current.onChange(update.state.doc.toString(), {
-            undo: undoDepth(update.state) > 0,
-            redo: redoDepth(update.state) > 0,
-          });
-          if (
-            update.transactions.some((tr) => tr.isUserEvent('input.type') || tr.isUserEvent('delete'))
-          ) {
-            const editor = update.view;
-            requestAnimationFrame(() => {
-              if (editor.hasFocus) handlers.current.onTyping?.(editor);
-            });
-          } else handlers.current.onBlur?.();
-        }),
+        readOnly
+          ? []
+          : EditorView.updateListener.of((update) => {
+              if (update.docChanged || update.selectionSet)
+                update.view.dom.dispatchEvent(new Event('dh-selection'));
+              if (!update.docChanged) {
+                if (update.selectionSet && !update.state.selection.eq(update.startState.selection))
+                  handlers.current.onBlur?.();
+                return;
+              }
+              handlers.current.onChange(update.state.doc.toString(), {
+                undo: undoDepth(update.state) > 0,
+                redo: redoDepth(update.state) > 0,
+              });
+              if (
+                update.transactions.some(
+                  (tr) => tr.isUserEvent('input.type') || tr.isUserEvent('delete'),
+                )
+              ) {
+                const editor = update.view;
+                requestAnimationFrame(() => {
+                  if (editor.hasFocus) handlers.current.onTyping?.(editor);
+                });
+              } else handlers.current.onBlur?.();
+            }),
       ],
     });
-    view.dom.addEventListener('dh-format',toolbar)
+    view.dom.addEventListener('dh-format', toolbar);
     editorRef.current = view;
     return () => {
-      view.dom.removeEventListener('dh-format',toolbar)
+      view.dom.removeEventListener('dh-format', toolbar);
       editorRef.current = null;
       view.destroy();
     };
@@ -118,8 +127,25 @@ export default function AttendanceEditor({
   }, [editorRef, preview]);
   return (
     <>
-      {warning&&<button type="button" role="alert" className="text-xs text-amber-800 bg-amber-50 p-1" onClick={()=>setWarning('')}>{warning} ×</button>}
-      {link && <LinkEditorPopover link={link} onClose={() => setLink(null)} />}
+      {warning && (
+        <button
+          type="button"
+          role="alert"
+          className="text-xs text-amber-800 bg-amber-50 p-1"
+          onClick={() => setWarning('')}
+        >
+          {warning} ×
+        </button>
+      )}
+      {link && (
+        <LinkEditorPopover
+          link={link}
+          onClose={() => {
+            setLink(null);
+            editorRef.current?.focus();
+          }}
+        />
+      )}
       <div ref={host} className="flex-1 min-h-0 overflow-hidden text-slate-700 dark:text-slate-200" />
     </>
   );

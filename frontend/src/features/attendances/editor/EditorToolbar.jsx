@@ -3,7 +3,15 @@ import { Undo, Redo, Eraser, Eye, CodeXml } from 'lucide-react';
 import { undo, redo } from '@codemirror/commands';
 import { replace } from './editorCommands';
 
-export default function EditorToolbar({ label, readOnly, editorRef, available, reset, preview, togglePreview }) {
+export default function EditorToolbar({
+  label,
+  readOnly,
+  editorRef,
+  available,
+  reset,
+  preview,
+  togglePreview,
+}) {
   function action(command) {
     const view = editorRef.current;
     view.focus();

@@ -41,7 +41,7 @@ export default function LinkEditorPopover({ link, onClose }) {
       aria-label="Editar link"
       onCancel={onClose}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') {
+        if (!e.nativeEvent.isComposing && e.key === 'Enter') {
           e.preventDefault();
           if (e.target.tagName === 'INPUT') apply(false);
           else e.target.click();
@@ -80,9 +80,11 @@ export default function LinkEditorPopover({ link, onClose }) {
         >
           Testar link
         </button>
-        <button type="button" onClick={() => apply(true)}>
-          Remover link
-        </button>
+        {link.kind === 'link' && link.start !== undefined && (
+          <button type="button" onClick={() => apply(true)}>
+            Remover link
+          </button>
+        )}
         <button type="button" onClick={onClose}>
           Cancelar
         </button>
