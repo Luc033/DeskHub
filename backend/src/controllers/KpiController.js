@@ -18,44 +18,23 @@ module.exports = {
   // Registra ou Atualiza o KPI do dia atual para o usuário
   async register(req, res) {
     try {
-      const { missedCalls, pausesMins } = req.body;
-      
-      // Garante a data correta no Fuso Horário do Brasil (America/Sao_Paulo)
-      const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); // Retorna YYYY-MM-DD
-      const today = new Date(todayStr + "T00:00:00.000Z"); // Zera as horas
-
-      // 1. Busca se JÁ EXISTE um registro de KPI para este usuário hoje
-      const existingKpi = await prisma.dailyKpi.findFirst({
-        where: {
-          userId: req.userId,
-          date: today
-        }
-      });
-
-      let kpi;
-
-      // 2. Se existir, apenas ATUALIZA os dados
-      if (existingKpi) {
-        kpi = await prisma.dailyKpi.update({
-          where: { id: existingKpi.id },
-          data: {
-            missedCalls: missedCalls !== undefined ? missedCalls : undefined,
-            pausesMins: pausesMins !== undefined ? pausesMins : undefined,
-          }
-        });
-      } 
-      // 3. Se não existir, CRIA a linha do dia para este usuário
-      else {
-        kpi = await prisma.dailyKpi.create({
-          data: {
-            date: today,
-            missedCalls: missedCalls || 0,
-            pausesMins: pausesMins || 0,
-            userId: req.userId
-          }
-        });
+      const { missedCalls, pausesMins, date } = req.body ?? {};
+      const valid = (n, limit) => n === undefined || (Number.isInteger(n) && n >= 0 && n <= limit);
+      if ((missedCalls === undefined && pausesMins === undefined) ||
+          !valid(missedCalls, 2147483647) || !valid(pausesMins, 1440)) {
+        return res.status(400).json({error: 'Indicadores inválidos'});
       }
-      
+      const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+      if (date !== undefined && date !== today) {
+        return res.status(409).json({error: 'O dia operacional mudou'});
+      }
+      const key = { userId: req.userId, date: new Date(today + 'T00:00:00Z') };
+      const data = { missedCalls, pausesMins };
+      const kpi = await prisma.dailyKpi.upsert({
+        where: { userId_date: key },
+        create: { ...key, ...data },
+        update: data,
+      });
       return res.json(kpi);
     } catch (error) {
       console.error("Erro no KpiController:", error);

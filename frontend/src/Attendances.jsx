@@ -1,3 +1,5 @@
+import { operationalDate } from "./lib/kpi";
+import { useDailyKpi } from "./lib/useDailyKpi";
 import { useState, useEffect, useRef, useContext } from "react";
 import {
   Phone,
@@ -86,6 +88,7 @@ const formatDateTime = (dateString) => {
   if (!dateString) return "";
   const d = new Date(dateString);
   return d.toLocaleString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -115,12 +118,7 @@ export default function Attendances() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [localTab, setLocalTab] = useState("phone");
 
-  const [missedCalls, setMissedCalls] = useState(
-    () => localStorage.getItem("my_missed_calls") || "0",
-  );
-  const [pauses, setPauses] = useState(
-    () => localStorage.getItem("my_pauses") || "00:00",
-  );
+  const { missedCalls, pauses, setMissedCalls, setPauses, disabled, error: kpiError } = useDailyKpi();
 
   const [form, setForm] = useState({
     ticket: "#",
@@ -278,10 +276,7 @@ export default function Attendances() {
     value: "",
   });
 
-  const [selectedDate, setSelectedDate] = useState(() => {
-    const today = new Date();
-    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  });
+  const [selectedDate, setSelectedDate] = useState(operationalDate);
 
   const isCreatingRef = useRef(false);
   const editingIdRef = useRef(null);
@@ -583,27 +578,6 @@ export default function Attendances() {
     };
   }, [form, isModalOpen, editingId, localTab]);
 
-  useEffect(() => {
-    localStorage.setItem("my_missed_calls", missedCalls);
-    localStorage.setItem("my_pauses", pauses);
-
-    const syncTimeout = setTimeout(() => {
-      const [h, m] = (pauses || "00:00").split(":").map(Number);
-      const pausesMins = (h || 0) * 60 + (m || 0);
-
-      fetch(`/api/kpis`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          missedCalls: Number(missedCalls || 0),
-          pausesMins,
-        }),
-      }).catch((err) => console.error("Erro ao sincronizar KPI:", err));
-    }, 1000);
-
-    return () => clearTimeout(syncTimeout);
-  }, [missedCalls, pauses]);
-
   const handleOpenNew = () => {
     const currentDefault = getDefaultTratativa(localTab);
 
@@ -795,24 +769,18 @@ export default function Attendances() {
     }
   };
 
-  const getLocalDateString = (dateValue) => {
-    if (!dateValue) return "";
-    const date = new Date(dateValue);
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  };
-
-  const currentLocalDateString = getLocalDateString(new Date());
+  const currentLocalDateString = operationalDate();
 
   const todaysAttendancesCount = attendances.filter((a) => {
     if (a.type !== "phone") return false;
     const dateVal = a.openedAt || a.createdAt || a.created_at || a.updatedAt;
-    return getLocalDateString(dateVal) === currentLocalDateString;
+    return operationalDate(dateVal ?? "") === currentLocalDateString;
   }).length;
 
   const todaysTicketsCount = attendances.filter((a) => {
     if (a.type !== "ticket") return false;
     const dateVal = a.openedAt || a.createdAt || a.created_at || a.updatedAt;
-    return getLocalDateString(dateVal) === currentLocalDateString;
+    return operationalDate(dateVal ?? "") === currentLocalDateString;
   }).length;
 
   const filteredAttendances = attendances.filter((a) => {
@@ -821,10 +789,7 @@ export default function Attendances() {
     const dateVal = a.openedAt || a.createdAt || a.created_at || a.updatedAt;
     if (!dateVal) return false;
 
-    const d = new Date(dateVal);
-    const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
-    return dStr === selectedDate;
+    return operationalDate(dateVal) === selectedDate;
   });
 
   const isCurrentlyFinalized = editingId
@@ -1047,27 +1012,26 @@ export default function Attendances() {
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 dark:text-slate-400">
             Ligações Perdidas
           </span>
+          {kpiError && <p role="alert" className="text-xs text-red-500">{kpiError}</p>}
           <div className="flex items-center mt-auto bg-white border border-slate-300 rounded-xl overflow-hidden focus-within:border-[#1FA697] focus-within:ring-2 focus-within:ring-[#1FA697]/20 transition-all dark:bg-slate-900/50 dark:border-slate-700 dark:focus-within:border-[#1FA697]">
-            <button
+            <button disabled={disabled}
               onClick={() =>
-                setMissedCalls((prev) =>
-                  Math.max(0, parseInt(prev || 0) - 1).toString(),
-                )
+                setMissedCalls(String(Math.max(0, Number(missedCalls) - 1)))
               }
               className="px-3 py-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors font-bold text-lg leading-none border-r border-slate-200 flex items-center justify-center dark:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
             >
               -
             </button>
-            <input
+            <input disabled={disabled}
               type="number"
               min="0"
               value={missedCalls}
               onChange={(e) => setMissedCalls(e.target.value)}
               className="w-full bg-transparent p-1.5 outline-none text-center font-bold text-slate-800 text-sm dark:text-slate-200"
             />
-            <button
+            <button disabled={disabled}
               onClick={() =>
-                setMissedCalls((prev) => (parseInt(prev || 0) + 1).toString())
+                setMissedCalls(String(Number(missedCalls) + 1))
               }
               className="px-3 py-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors font-bold text-lg leading-none border-l border-slate-200 flex items-center justify-center dark:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
             >
@@ -1085,7 +1049,7 @@ export default function Attendances() {
             </span>
           </div>
           <div className="flex items-center mt-auto bg-white border border-slate-300 rounded-xl overflow-hidden focus-within:border-[#F2C94C] focus-within:ring-2 focus-within:ring-[#F2C94C]/20 transition-all dark:bg-slate-900/50 dark:border-slate-700 dark:focus-within:border-[#F2C94C]">
-            <input
+            <input disabled={disabled}
               type="time"
               value={pauses}
               onChange={(e) => setPauses(e.target.value)}

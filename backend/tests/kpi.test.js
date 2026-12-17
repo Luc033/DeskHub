@@ -1,0 +1,127 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const {randomUUID} = require('node:crypto');
+const jwt = require('jsonwebtoken');
+const path = require('node:path');
+
+// Exige banco local exclusivo, já inicializado, e build do frontend.
+const db = new URL(process.env.DATABASE_URL);
+assert.equal(db.hostname, '127.0.0.1');
+assert.equal(db.pathname, '/deskhub_test');
+process.env.JWT_SECRET = randomUUID();
+process.env.REFRESH_SECRET = randomUUID();
+const prisma = require('../src/lib/prisma');
+const routes = require('../src/routers/routes');
+
+test('histórico autenticado, isolamento, escrita diária e UI', async t => {
+  const app = express();
+  app.use(express.json(), express.static(path.resolve(__dirname,'../../frontend/dist')));
+  let fail = false;
+  app.use('/api/kpis', (req,res,next) => fail ? res.sendStatus(503) : next());
+  app.use('/api',routes);
+  const server = app.listen(0,'127.0.0.1');
+  await require('node:events').once(server,'listening');
+  const url = 'http://127.0.0.1:' + server.address().port;
+  const users = [randomUUID(),randomUUID()];
+  const [a,b] = users;
+  const orphan = randomUUID();
+  t.after(async () => {
+    server.close();
+    const where = {OR:[{userId:{in:users}},{id:orphan}]};
+    await prisma.dailyKpi.deleteMany({where});
+    await prisma.attendance.deleteMany({where});
+    await prisma.user.deleteMany({where:{id:{in:users}}});
+    await prisma.$disconnect();
+  });
+  await prisma.user.createMany({data:users.map(id=>({id,name:'Teste',email:id+'@example.invalid',password:randomUUID()}))});
+  const owners = [a,b,null];
+  await prisma.attendance.createMany({data:owners.map(userId=>({
+    id:userId ? randomUUID() : orphan, userId, type:'phone', openedAt:new Date('2026-01-01T02:59Z')
+  }))});
+  await prisma.attendance.create({data:{userId:a,type:'ticket',openedAt:new Date('2018-03-01T12:00Z')}});
+  await prisma.dailyKpi.createMany({data:owners.map(userId=>({
+    id:userId ? randomUUID() : orphan, userId, date:new Date('2025-12-31'), missedCalls:3, pausesMins:61
+  }))});
+  const token = id => jwt.sign({id,role:'user'},process.env.JWT_SECRET);
+  const api = (id,route,body) => fetch(url+'/api/'+route,{
+    method:body?'POST':'GET', body:JSON.stringify(body),
+    headers:{Authorization:'Bearer '+token(id),'Content-Type':'application/json'}
+  });
+  for(const route of ['attendances','kpis']){
+    assert.equal((await fetch(url+'/api/'+route)).status,401);
+    for(const id of users){
+      const rows = await (await api(id,route+'?userId='+b)).json();
+      assert.equal(rows.length,id===a && route==='attendances'?2:1);
+      assert.ok(rows.every(row=>row.userId===id));
+    }
+  }
+  const before = await prisma.dailyKpi.findMany({where:{userId:a}});
+  assert.equal((await api(a,'kpis',{missedCalls:-1})).status,400);
+  assert.equal((await api(a,'kpis',{date:'1999-01-01',missedCalls:1})).status,409);
+  const responses = await Promise.all(Array.from({length:12},(_,i)=>api(a,'kpis',i%2?{missedCalls:6,userId:b}:{pausesMins:70})));
+  assert.ok(responses.every(r=>r.ok));
+  assert.equal(await prisma.dailyKpi.count({where:{userId:a}}),2);
+  assert.equal(await prisma.dailyKpi.count({where:{userId:b}}),1);
+  assert.deepEqual(await prisma.dailyKpi.findMany({where:{id:before[0].id}}),before);
+  assert.ok(await prisma.dailyKpi.findUnique({where:{id:orphan}}));
+
+  const browser = await require('puppeteer').launch({
+    executablePath:process.env.CHROME_BIN || '/usr/bin/chromium',
+    args:process.env.CHROME_TEST_ARGS?.split(' ') ?? []
+  });
+  t.after(()=>browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  page.on('pageerror',err=>console.error(err.message));
+  await page.emulateTimezone('Asia/Tokyo');
+  await page.evaluateOnNewDocument(value=>{
+    localStorage.setItem('deskhub_token',value);
+    localStorage.setItem('my_missed_calls','99');
+    localStorage.setItem('my_pauses','19:00');
+  },token(a));
+  await page.goto(url);
+  const click = async label => {
+    await page.waitForFunction(text=>Array.from(document.querySelectorAll('button')).some(b=>b.innerText.trim()===text),{},label);
+    await page.evaluate(text=>Array.from(document.querySelectorAll('button')).find(b=>b.innerText.trim()===text).click(),label);
+  };
+  const wait = label=>page.waitForFunction(text=>document.body.innerText.toLowerCase().includes(text.toLowerCase()),{},label);
+  const select = (i,n)=>page.evaluate((i,n)=>{
+    const field=document.querySelectorAll('select')[i];
+    field.value=String(n);
+    field.dispatchEvent(new Event('change',{bubbles:true}));
+  },i,n);
+  try {
+    fail=true;
+    await click('KPI');
+    await wait('Falha ao carregar');
+    fail=false;
+    await click('Tentar novamente');
+    await wait('DeskHub KPIs');
+    await select(0,2025);
+    await select(1,11);
+    await wait('25%');
+    await wait('1h 1m');
+    assert.doesNotMatch(await page.evaluate(()=>document.body.innerText),/radar operacional/i);
+    await click('Visão Semanal');
+    for(let i=1;i<=5;i++) {
+      await select(2,i);
+      await wait(i===5?'1h 1m':'Sem registros');
+    }
+    await select(1,2);
+    await select(2,6);
+    assert.equal(await page.evaluate(()=>document.querySelectorAll('select')[2].value),'6');
+    await select(0,2018);
+    await select(2,1);
+    await wait('01/03');
+    await click('Atendimentos');
+    await page.waitForFunction(()=>document.querySelector('input[type=number]')?.value==='6');
+    await new Promise(resolve=>setTimeout(resolve,1200));
+    const today = (await (await api(a,'kpis')).json()).find(row=>row.id!==before[0].id);
+    assert.equal(today.missedCalls,6);
+    assert.equal(today.pausesMins,70);
+  } catch(error) {
+    console.error(await page.evaluate(()=>document.body.innerText.slice(0,550)));
+    throw error;
+  }
+});

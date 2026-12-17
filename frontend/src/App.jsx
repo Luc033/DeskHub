@@ -588,7 +588,7 @@ function App() {
           {activeMainTab === "hub" && activeHubSubTab === "categories" && <Categories searchQuery={hubSearchQuery} refreshKey={hubRefreshKey} />}
           {activeMainTab === "quicklinks" && <QuickLinks />}
           {activeMainTab === "cep" && <Cep />}
-          {activeMainTab === "atendimentos" && <Attendances />}
+          {activeMainTab === "atendimentos" && <Attendances key={user.id} />}
           {activeMainTab === "settings" && <SettingsPage />}
           {activeMainTab === "leitor" && <LeitorNfe />}
           {activeMainTab === "notes" && (
@@ -601,7 +601,7 @@ function App() {
               showGlobalToast={showGlobalToast}
             />
           )}
-          {activeMainTab === "kpi" && <Kpi />}
+          {activeMainTab === "kpi" && <Kpi key={user.id} />}
           {activeMainTab !== "hub" && activeMainTab !== "quicklinks" && activeMainTab !== "atendimentos" && activeMainTab !== "cep" && activeMainTab !== "settings" && activeMainTab !== "leitor" && activeMainTab !== "notes" && activeMainTab !== "kpi" && (
             <div className="text-center py-12 text-slate-500">Modulo {activeMainTab} em construcao.</div>
           )}
