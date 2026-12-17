@@ -1,13 +1,14 @@
-import { Undo, Redo, Eraser } from 'lucide-react';
+import { Undo, Redo, Eraser, Eye, CodeXml } from 'lucide-react';
 import { undo, redo } from '@codemirror/commands';
 import { replace } from './editorCommands';
 
-export default function EditorToolbar({ label, editorRef, available, reset }) {
+export default function EditorToolbar({ label, editorRef, available, reset, preview, togglePreview }) {
   function action(command) {
     const view = editorRef.current;
     view.focus();
     command(view);
   }
+  const modeLabel = (preview ? 'Mostrar Markdown bruto' : 'Mostrar prévia formatada') + ' — ' + label;
   const buttons = [
     ['Desfazer', Undo, undo, available?.undo],
     ['Refazer', Redo, redo, available?.redo],
@@ -15,6 +16,16 @@ export default function EditorToolbar({ label, editorRef, available, reset }) {
   ];
   return (
     <div className="flex gap-1 items-center">
+      <button
+        type="button"
+        title={modeLabel}
+        aria-label={modeLabel}
+        className="p-2 rounded-lg text-teal-700 bg-teal-50 hover:bg-teal-100 dark:text-teal-200 dark:bg-teal-950 dark:hover:bg-teal-900"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={togglePreview}
+      >
+        {preview ? <CodeXml size={16} /> : <Eye size={16} />}
+      </button>
       {buttons.map(([name, icon, command, enabled]) => {
         const Icon = icon;
         return (

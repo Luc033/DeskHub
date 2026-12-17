@@ -12,9 +12,9 @@ export function safeUrl(value) {
 function linkAt(text, from) {
   const image = text[from] === '!';
   const start = from + (image ? 2 : 1);
-  let mid=start;
-  while(mid<text.length && !/[\n[\]]/.test(text[mid]))mid++;
-  if(mid===start || !text.startsWith('](',mid))return null;
+  let mid = start;
+  while (mid < text.length && !/[\n[\]]/.test(text[mid])) mid++;
+  if (mid === start || !text.startsWith('](', mid)) return null;
   let depth = 1;
   for (let i = mid + 2; i < text.length; i++) {
     if (text[i] === '\n') break;
@@ -27,7 +27,11 @@ function linkAt(text, from) {
       const url = text.slice(mid + 2, i);
       if (!url) return null;
       return {
-        kind: image || (text.slice(start, mid)==='sair' && url==='images/sign-out.png' && text[i+1]===')') ? 'image' : 'link',
+        kind:
+          image ||
+          (text.slice(start, mid) === 'sair' && url === 'images/sign-out.png' && text[i + 1] === ')')
+            ? 'image'
+            : 'link',
         from,
         to: i + 1,
         start,
@@ -45,94 +49,99 @@ function linkAt(text, from) {
 function emphasis(tokens, stack, text, at, width, ordered) {
   const kind = width === 2 ? 'bold' : 'italic';
   const open = stack.at(-1);
-  const before = text[at - 1], after = text[at + width];
+  const before = text[at - 1],
+    after = text[at + width];
   const spaced = width === 2 && before && !/\s/.test(before);
-  if (open?.kind === kind && at > open.start && before !== '\n' &&
-      (!/\s/.test(before) || open.spaced)) {
+  if (open?.kind === kind && at > open.start && before !== '\n' && (!/\s/.test(before) || open.spaced)) {
     stack.pop();
     if (!ordered || width === 2) {
-      tokens.push({kind, from:open.from, start:open.start, end:at, to:at+width});
+      tokens.push({ kind, from: open.from, start: open.start, end: at, to: at + width });
     }
     return true;
   }
   if (after && (!/\s/.test(after) || (spaced && after === ' '))) {
     // Uma nova abertura inequívoca invalida uma anterior sem fechamento.
-    const pending = stack.findIndex(t=>t.kind===kind);
-    if(pending>=0) stack.splice(pending);
-    stack.push({kind, from:at, start:at+width, spaced:after===' '});
+    const pending = stack.findIndex((t) => t.kind === kind);
+    if (pending >= 0) stack.splice(pending);
+    stack.push({ kind, from: at, start: at + width, spaced: after === ' ' });
   }
   return false;
 }
 
 function scanLine(text, from, stop, tokens, stack) {
-  const line = text.slice(from,stop);
+  const line = text.slice(from, stop);
   if (!line.trim()) {
-    stack.length=0;
+    stack.length = 0;
     return;
   }
   const marker = line.match(/^([ \t]*)(\d+\.|[-*])[ \t]+/);
   const ordered = marker?.[2].endsWith('.');
-  let i=from;
-  if(/^### [ \t]*\S/.test(line)){
-    stack.length=0;
-    tokens.push({kind:'heading',from,start:from+4,end:stop,to:stop});
-    i+=4;
+  let i = from;
+  if (/^### [ \t]*\S/.test(line)) {
+    stack.length = 0;
+    tokens.push({ kind: 'heading', from, start: from + 4, end: stop, to: stop });
+    i += 4;
   }
-  if(marker){
-    const start=i+marker[1].length;
-    if(ordered) tokens.push({kind:'ordered',from:start,to:stop,start,end:stop});
-    else tokens.push({kind:'bullet',from:start,to:start+1,start,end:start+1});
-    i+=marker[0].length;
+  if (marker) {
+    const start = i + marker[1].length;
+    if (ordered) tokens.push({ kind: 'ordered', from: start, to: stop, start, end: stop });
+    else tokens.push({ kind: 'bullet', from: start, to: start + 1, start, end: start + 1 });
+    i += marker[0].length;
   }
-  while(i<stop){
-    const c=text[i];
-    if(c==='\\'){
-      i+=text.startsWith('![',i+1)?3:2;
+  while (i < stop) {
+    const c = text[i];
+    if (c === '\\') {
+      i += text.startsWith('![', i + 1) ? 3 : 2;
       continue;
     }
-    if(c==='`'){
-      let end=i+1;
-      while(end<stop && text[end]!=='`') end+=text[end]==='\\'?2:1;
-      if(end<stop && end>i+1){
-        tokens.push({kind:'code',from:i,start:i+1,end,to:end+1});
-        i=end+1;
-      }else i++;
+    if (c === '`') {
+      let end = i + 1;
+      while (end < stop && text[end] !== '`') end += text[end] === '\\' ? 2 : 1;
+      if (end < stop && end > i + 1) {
+        tokens.push({ kind: 'code', from: i, start: i + 1, end, to: end + 1 });
+        i = end + 1;
+      } else i++;
       continue;
     }
-    if(c==='[' || (c==='!' && text[i+1]==='[')){
-      const link=linkAt(text,i);
-      if(link){
+    if (c === '[' || (c === '!' && text[i + 1] === '[')) {
+      const link = linkAt(text, i);
+      if (link) {
         tokens.push(link);
-        i=link.to;
+        i = link.to;
         continue;
       }
     }
-    if(c==='h' && (text.startsWith('https://',i)||text.startsWith('http://',i))){
-      while(i<stop && !/\s/.test(text[i])) i++;
+    if (c === 'h' && (text.startsWith('https://', i) || text.startsWith('http://', i))) {
+      while (i < stop && !/\s/.test(text[i])) i++;
       continue;
     }
-    if(c!=='*'){i++;continue}
-    const at=i;
-    while(text[i]==='*') i++;
-    const width=i-at;
-    if(width<=2) emphasis(tokens,stack,text,at,width,ordered);
-    else if(width===4 && stack.at(-1)?.kind==='bold'){
-      if(emphasis(tokens,stack,text,at,2,ordered)) emphasis(tokens,stack,text,at+2,2,ordered);
+    if (c !== '*') {
+      i++;
+      continue;
+    }
+    const at = i;
+    while (text[i] === '*') i++;
+    const width = i - at;
+    if (width <= 2) emphasis(tokens, stack, text, at, width, ordered);
+    else if (width === 4 && stack.at(-1)?.kind === 'bold') {
+      if (emphasis(tokens, stack, text, at, 2, ordered))
+        emphasis(tokens, stack, text, at + 2, 2, ordered);
     }
   }
 }
 
 export function parseFormatting(text) {
-  const tokens=[], stack=[];
-  let fenced=false;
-  for(let from=0;from<text.length;){
-    const newline=text.indexOf('\n',from);
-    const stop=newline<0?text.length:newline;
-    if(text.startsWith('```',from)){
-      fenced=!fenced;
-      stack.length=0;
-    }else if(!fenced)scanLine(text,from,stop,tokens,stack);
-    from=stop+1;
+  const tokens = [],
+    stack = [];
+  let fenced = false;
+  for (let from = 0; from < text.length; ) {
+    const newline = text.indexOf('\n', from);
+    const stop = newline < 0 ? text.length : newline;
+    if (text.startsWith('```', from)) {
+      fenced = !fenced;
+      stack.length = 0;
+    } else if (!fenced) scanLine(text, from, stop, tokens, stack);
+    from = stop + 1;
   }
-  return tokens.sort((a,b)=>a.from-b.from||b.to-a.to);
+  return tokens.sort((a, b) => a.from - b.from || b.to - a.to);
 }

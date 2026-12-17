@@ -23,34 +23,39 @@ class Marker extends WidgetType {
 
 // A decoração direta de linha participa da medição de altura do CodeMirror.
 function analyze(state) {
-  const tokens=parseFormatting(state.doc.toString());
-  const lines=Decoration.set(tokens.filter(t=>t.kind==='heading').map(t=>
-    Decoration.line({class:'dh-editor-heading'}).range(t.from)));
-  return {tokens,lines};
+  const tokens = parseFormatting(state.doc.toString());
+  const lines = Decoration.set(
+    tokens
+      .filter((t) => t.kind === 'heading')
+      .map((t) => Decoration.line({ class: 'dh-editor-heading' }).range(t.from)),
+  );
+  return { tokens, lines };
 }
-const syntax=StateField.define({
- create:analyze,
- update:(old,tr)=>tr.docChanged?analyze(tr.state):old,
- provide:field=>EditorView.decorations.from(field, value=>value.lines)
+const syntax = StateField.define({
+  create: analyze,
+  update: (old, tr) => (tr.docChanged ? analyze(tr.state) : old),
+  provide: (field) => EditorView.decorations.from(field, (value) => value.lines),
 });
 
 function decorate(view, tokens) {
   const ranges = [];
   const selection = view.state.selection.main;
-  const {from:visibleStart,to:visibleEnd}=view.viewport;
+  const { from: visibleStart, to: visibleEnd } = view.viewport;
   for (const { kind, from, to, start, end, title, url } of tokens) {
-    if(from>visibleEnd)break;
-    if(to<visibleStart)continue;
-    const editing = view.hasFocus && (selection.empty
-      ? selection.head>=from && selection.head<=to
-      : selection.from<to && selection.to>from);
-    if(kind==='heading'){
-      if(!editing) ranges.push(Decoration.replace({}).range(from,start));
+    if (from > visibleEnd) break;
+    if (to < visibleStart) continue;
+    const editing =
+      view.hasFocus &&
+      (selection.empty
+        ? selection.head >= from && selection.head <= to
+        : selection.from < to && selection.to > from);
+    if (kind === 'heading') {
+      if (!editing) ranges.push(Decoration.replace({}).range(from, start));
       continue;
     }
     if (kind === 'bullet' || kind === 'image') {
       if (!editing) {
-        const widget = kind==='bullet' ? new Marker('•') : new InlineImageWidget(title,url);
+        const widget = kind === 'bullet' ? new Marker('•') : new InlineImageWidget(title, url);
         ranges.push(Decoration.replace({ widget }).range(from, to));
       }
       continue;

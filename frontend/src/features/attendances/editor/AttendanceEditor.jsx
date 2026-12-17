@@ -1,3 +1,4 @@
+import { Compartment } from '@codemirror/state';
 import { formatting } from './formattingDecorations';
 import LinkEditorPopover from './LinkEditorPopover';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -11,6 +12,7 @@ import {
 } from '@codemirror/commands';
 import { wordHistory } from './editorCommands';
 
+const presentation = new Compartment();
 const theme = EditorView.theme({
   '&': { height: '100%', color: 'inherit', fontSize: '14px' },
   '&.cm-focused': { outline: 'none' },
@@ -19,10 +21,19 @@ const theme = EditorView.theme({
   '.cm-line': { padding: '0 4px' },
 });
 
-export default function AttendanceEditor({ editorRef, id, label, initialValue, hint, ...callbacks }) {
+export default function AttendanceEditor({
+  editorRef,
+  id,
+  label,
+  initialValue,
+  hint,
+  preview,
+  ...callbacks
+}) {
   const [link, setLink] = useState(null);
   const host = useRef(null);
   const initial = useRef(initialValue);
+  const initialMode = useRef(preview);
   const handlers = useRef(callbacks);
   useLayoutEffect(() => {
     handlers.current = callbacks;
@@ -33,7 +44,7 @@ export default function AttendanceEditor({ editorRef, id, label, initialValue, h
       doc: initial.current,
       extensions: [
         theme,
-        id === 'tratativa-textarea' ? formatting(setLink) : [],
+        presentation.of(initialMode.current ? formatting(setLink) : []),
         wordHistory,
         EditorView.lineWrapping,
         placeholder(hint),
@@ -76,6 +87,14 @@ export default function AttendanceEditor({ editorRef, id, label, initialValue, h
       view.destroy();
     };
   }, [editorRef, id, label, hint]);
+  useLayoutEffect(() => {
+    const view = editorRef.current;
+    const current = presentation.get(view.state);
+    if (Boolean(current.length) === preview) return;
+    view.dispatch({
+      effects: [view.scrollSnapshot(), presentation.reconfigure(preview ? formatting(setLink) : [])],
+    });
+  }, [editorRef, preview]);
   return (
     <>
       {link && <LinkEditorPopover link={link} onClose={() => setLink(null)} />}

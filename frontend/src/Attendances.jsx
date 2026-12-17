@@ -141,6 +141,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   const [dropdownSearch, setDropdownSearch] = useState("");
   const tratativaRef = useRef(null);
   const notesRef = useRef(null);
+  const [preview,setPreview]=useState({tratativa:true,notes:false});
   const [history,setHistory] = useState({});
   const dropdownTarget = useRef(null);
   const activeEditor = useRef(tratativaRef);
@@ -263,6 +264,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     setActiveDropdown(null);
     close();
     setHistory({});
+    setPreview({tratativa:true,notes:false});
     setAutoCategory(false);
     setLookup(false);
     setSaveError('');
@@ -1087,7 +1089,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1 min-h-[350px]">
                 <div className="flex flex-col h-full border border-slate-200 rounded-2xl overflow-hidden shadow-sm dark:border-slate-700">
-                  <div className="bg-slate-50 px-5 py-3 border-b border-slate-200 flex justify-between items-center shrink-0 dark:bg-slate-800/50 dark:border-slate-700">
+                  <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex flex-wrap gap-1 justify-between items-center shrink-0 dark:bg-slate-800/50 dark:border-slate-700">
                     <label className="text-sm font-bold text-slate-800 flex items-center gap-2 dark:text-slate-200">
                       <MessageSquare
                         size={18}
@@ -1128,18 +1130,18 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                           </defs>
                         </svg>
                       </button>
-                      <EditorToolbar label="tratativa" editorRef={tratativaRef} available={history.tratativa}
+                      <EditorToolbar label="tratativa" editorRef={tratativaRef} preview={preview.tratativa} togglePreview={()=>setPreview(prev=>({...prev,tratativa:!prev.tratativa}))} available={history.tratativa}
                         reset={()=>getDefaultTratativa(editorType)} />
                     </div>
                   </div>
                   <AttendanceEditor id="tratativa-textarea" label="Tratativa Final" editorRef={tratativaRef}
-                    initialValue={form.tratativa} hint="Descreva o atendimento..."
+                    preview={preview.tratativa} initialValue={form.tratativa} hint="Descreva o atendimento..."
                     onChange={(value,h)=>updateEditor('tratativa',value,h)}
                     {...editorEvents(tratativaRef)} />
                 </div>
 
                 <div className="flex flex-col h-full bg-amber-50/50 border border-amber-200 rounded-2xl overflow-hidden shadow-sm dark:bg-[#F2C94C]/10 dark:border-[#C9A02A]/40">
-                  <div className="bg-amber-100/60 px-5 py-3 border-b border-amber-200 flex justify-between items-center shrink-0 dark:bg-[#C9A02A]/20 dark:border-[#C9A02A]/30">
+                  <div className="bg-amber-100/60 px-4 py-3 border-b border-amber-200 flex flex-wrap gap-1 justify-between items-center shrink-0 dark:bg-[#C9A02A]/20 dark:border-[#C9A02A]/30">
                     <label className="text-sm font-bold text-amber-800 flex items-center gap-2 dark:text-[#F2C94C]">
                       <Zap
                         size={18}
@@ -1147,10 +1149,10 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                       />{" "}
                       Anotações Internas
                     </label>
-                    <EditorToolbar label="anotações" editorRef={notesRef} available={history.notes} reset={()=>''} />
+                    <EditorToolbar label="anotações" editorRef={notesRef} preview={preview.notes} togglePreview={()=>setPreview(prev=>({...prev,notes:!prev.notes}))} available={history.notes} reset={()=>''} />
                   </div>
                   <AttendanceEditor id="anotacoes-textarea" label="Anotações Internas" editorRef={notesRef}
-                    {...editorEvents(notesRef)} initialValue={form.notes} hint="Notas privadas..."
+                    {...editorEvents(notesRef)} preview={preview.notes} initialValue={form.notes} hint="Notas privadas..."
                     onChange={(value,h)=>updateEditor('notes',value,h)} />
                 </div>
               </div>
