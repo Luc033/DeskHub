@@ -1,3 +1,4 @@
+import { InlineImageWidget } from './images/InlineImageWidget';
 import { StateField } from '@codemirror/state';
 import { Decoration, ViewPlugin, WidgetType, EditorView } from '@codemirror/view';
 import { parseFormatting } from './formattingParser';
@@ -37,7 +38,7 @@ function decorate(view, tokens) {
   const ranges = [];
   const selection = view.state.selection.main;
   const {from:visibleStart,to:visibleEnd}=view.viewport;
-  for (const { kind, from, to, start, end } of tokens) {
+  for (const { kind, from, to, start, end, title, url } of tokens) {
     if(from>visibleEnd)break;
     if(to<visibleStart)continue;
     const editing = view.hasFocus && (selection.empty
@@ -49,8 +50,8 @@ function decorate(view, tokens) {
     }
     if (kind === 'bullet' || kind === 'image') {
       if (!editing) {
-        const label = kind === 'bullet' ? '•' : '▧ ' + view.state.sliceDoc(start, end);
-        ranges.push(Decoration.replace({ widget: new Marker(label) }).range(from, to));
+        const widget = kind==='bullet' ? new Marker('•') : new InlineImageWidget(title,url);
+        ranges.push(Decoration.replace({ widget }).range(from, to));
       }
       continue;
     }

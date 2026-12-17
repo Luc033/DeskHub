@@ -74,3 +74,19 @@ test('intervalos UTF-16, escape, precedência de código, URL e imagem',()=>{
  assert.deepEqual(parseFormatting('\\![escapado](images/cog.png)'),[])
  assert.deepEqual(contents('*um\n- dois\n* três*','italic'),['um\n- dois\n* três'])
 })
+
+import { iconRegistry } from '../src/features/attendances/editor/images/iconRegistry.js';
+test('catálogo exato e compatibilidade restrita com o ícone sair',()=>{
+ assert.equal(iconRegistry.size,20);
+ for(const url of iconRegistry.keys()){
+  const [image]=parseFormatting('![nome]('+url+')')
+  assert.equal(image.kind,'image')
+  assert.ok(iconRegistry.get(image.url).icon)
+ }
+ assert.equal(iconRegistry.get('https://invalid.example/cog.png'),undefined)
+ const odd='[sair](images/sign-out.png))'
+ assert.equal(parseFormatting(odd)[0].to,odd.length-1)
+ assert.equal(parseFormatting(odd)[0].kind,'image')
+ assert.equal(parseFormatting(odd.slice(0,-1))[0].kind,'link')
+ assert.equal(parseFormatting('[outro](images/sign-out.png))')[0].kind,'link')
+})

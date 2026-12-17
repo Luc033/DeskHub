@@ -27,7 +27,7 @@ function linkAt(text, from) {
       const url = text.slice(mid + 2, i);
       if (!url) return null;
       return {
-        kind: image ? 'image' : 'link',
+        kind: image || (text.slice(start, mid)==='sair' && url==='images/sign-out.png' && text[i+1]===')') ? 'image' : 'link',
         from,
         to: i + 1,
         start,

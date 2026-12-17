@@ -564,3 +564,18 @@
   font-weight: 700;
   color: inherit;
 }
+.dh-inline-image {
+  display:inline-flex;
+  width:16px;
+  height:16px;
+  margin-inline:2px;
+  vertical-align:-3px;
+  color:inherit;
+}
+.dh-inline-image img {width:100%;height:100%;object-fit:contain}
+.dh-icon-warning {color:#a16207}
+.dh-icon-info {color:#0369a1}
+.dh-icon-danger {color:#b91c1c}
+.dark .dh-icon-warning {color:#fde047}
+.dark .dh-icon-info {color:#7dd3fc}
+.dark .dh-icon-danger {color:#fda4af}

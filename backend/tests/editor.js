@@ -36,7 +36,7 @@ module.exports = async function checkEditor(page, ctrl, url, browser, chromium =
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), ref[0]);
   }
   await enter(editor, '![Local](images/cog.png)\nfim');
-  await page.waitForFunction(() => document.querySelector('#tratativa-textarea').textContent.includes('▧ Local'));
+  await page.waitForSelector('#tratativa-textarea .dh-inline-image[aria-label=Local] .lucide-settings');
   assert.equal(await page.$('#tratativa-textarea img[src]'), null);
   await enter(notes, raw);
   await enter(editor, raw);
