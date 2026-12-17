@@ -123,7 +123,7 @@ export default function KpiSettings({ onGuard }) {
       setSaving(false);
     }
   }
-  const Feedback = error || dirty ? AlertCircle : saving ? LoaderCircle : CheckCircle2;
+  const Feedback = saving ? LoaderCircle : error || dirty ? AlertCircle : CheckCircle2;
   return (
     <section className="dh dh-goals space-y-6">
       <div className="flex gap-5 items-center">

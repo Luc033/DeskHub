@@ -126,7 +126,7 @@ export function search(rows, query, f, today = operationalDate()) {
   );
 }
 
-// Preserva os offsets UTF-16 originais mesmo com acentos decompostos e espaços repetidos.
+// O trecho é uma cópia para exibição. A tratativa armazenada permanece intacta.
 export function excerpt(raw, query, f) {
   const text = String(raw ?? '')
     .trim()

@@ -283,7 +283,13 @@ export default function AttendanceHistory({
           aria-label="Data dos atendimentos"
           type="date"
           className="dh-btn min-w-0"
-          value={date}
+          value={
+            active
+              ? filters.period === 'custom' && filters.from === filters.to
+                ? filters.from
+                : ''
+              : date
+          }
           onChange={(e) => {
             if (e.target.value) {
               setDate(e.target.value);
@@ -318,6 +324,11 @@ export default function AttendanceHistory({
             <button
               key={k}
               className="dh-chip"
+              aria-label={
+                k === 'period' && filters.period === 'all'
+                  ? 'Restringir à data selecionada'
+                  : 'Remover filtro ' + label
+              }
               onClick={() => {
                 if (k === 'period' && filters.period === 'all') {
                   setApplied({ ...filters, period: 'custom', from: date, to: date });

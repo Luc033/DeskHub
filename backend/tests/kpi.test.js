@@ -19,6 +19,8 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
   app.use(express.json(), express.static(path.resolve(__dirname, '../../frontend/dist')));
   let fail = false;
   app.use('/api/kpis', (req, res, next) => (fail ? res.sendStatus(503) : next()));
+  let failSave = false;
+  app.put('/api/settings/kpi', (req, res, next) => (failSave ? res.sendStatus(503) : next()));
   let pendingMigration = false;
   app.use('/api/settings/kpi', (req, res, next) =>
     pendingMigration ? res.status(503).json({ code: 'KPI_SCHEMA_OUTDATED' }) : next(),
@@ -246,18 +248,52 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     pendingMigration = true;
     await openSettings();
     assert.equal(await page.$eval('input[name=calls]', (el) => el.value), '25');
-    assert.equal(await page.$eval('input[name=calls]',el=>el.form.querySelector('button:not([type=button])').disabled), true);
-    if (process.env.UI_SHOTS) await page.screenshot({path:path.join(process.env.UI_SHOTS,'goals.png')});
+    assert.equal(
+      await page.$eval(
+        'input[name=calls]',
+        (el) => el.form.querySelector('button:not([type=button])').disabled,
+      ),
+      true,
+    );
+    if (process.env.UI_SHOTS)
+      await page.screenshot({ path: path.join(process.env.UI_SHOTS, 'goals.png') });
+    async function setGoal(name, value) {
+      await page.$eval(
+        'input[name=' + name + ']',
+        (el, v) => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        },
+        value,
+      );
+    }
+    await setGoal('hours', '24');
+    assert.deepEqual(await page.$eval('input[name=minutes]', (el) => [el.disabled, el.value]), [
+      true,
+      '0',
+    ]);
+    await setGoal('rate', '94,321');
+    assert.equal(await page.$eval('input[name=rate]', (el) => el.getAttribute('aria-invalid')), 'true');
+    assert.equal(
+      await page.$eval(
+        'input[name=calls]',
+        (el) => el.form.querySelector('button:not([type=button])').disabled,
+      ),
+      true,
+    );
     await click('Restaurar padrões');
     await wait('Restaurar metas padrão?');
     await click('Cancelar');
-    await page.waitForSelector('dialog[open]', {hidden:true});
+    await page.waitForSelector('dialog[open]', { hidden: true });
     await page.evaluate(() => {
       const form = document.querySelector('input[name=calls]').form;
       Object.entries({ calls: 55, rate: 65.75, hours: 1, minutes: 7, tickets: 9 }).forEach(
         ([name, n]) => {
           const el = form.elements[name];
-          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(n).replace('.', ','));
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(
+            el,
+            String(n).replace('.', ','),
+          );
           el.dispatchEvent(new Event('input', { bubbles: true }));
         },
       );
@@ -266,7 +302,12 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await click('Minha Conta');
     await wait('Descartar alterações?');
     await click('Cancelar');
-    await page.waitForSelector('dialog[open]', {hidden:true});
+    await page.waitForSelector('dialog[open]', { hidden: true });
+    failSave = true;
+    await click('Salvar configurações');
+    await wait('Não foi possível salvar');
+    assert.equal(await page.$eval('input[name=rate]', (el) => el.value), '65,75');
+    failSave = false;
     await click('Salvar configurações');
     await wait('Configurações salvas');
     await page.reload();
@@ -297,96 +338,177 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await select(0, 2018);
     await select(2, 1);
     await wait('01/03');
-    const historical = await prisma.attendance.create({data:{userId:a,type:'phone',status:'finalized',category:'Fiscal',
-      openedAt:new Date('2025-12-03T17:27Z'),descricao:'Consulta de emissão de NF-e',tratativa:'Para corrigir a rejeição 225, verifique o XML.'}});
-    await prisma.attendance.create({data:{userId:b,type:'phone',tratativa:'Rejeição 225 alheia'}});
-    await prisma.attendance.createMany({data:[
-      ['2025-11-21','Análise da rejeição na emissão de NF-e','A rejeição 225 ocorre quando há inconsistências na identificação do destinatário.'],
-      ['2025-11-12','Validação do cadastro do destinatário','Revise a rejeição 225 antes de transmitir a nota fiscal.'],
-      ['2025-11-05','Rejeição 225 em devolução','A rejeição 225 pode ocorrer em uma devolução de mercadoria.'],
-      ['2025-10-30','Ajuste no XML','Para tratar a rejeição 225, confira o cadastro do cliente e o endereço.'],
-      ['2025-10-17','NF-e de saída','Foi possível corrigir a rejeição 225 após atualizar o CNPJ.'],
-    ].map(([day,descricao,tratativa])=>({userId:a,type:'phone',status:'finalized',category:'Fiscal',openedAt:new Date(day+'T13:30Z'),descricao,tratativa}))});
-    const disposable = await prisma.attendance.create({data:{userId:a,type:'phone',descricao:'Teste de exclusão'}});
-    const otherUser = await prisma.attendance.create({data:{userId:b,type:'phone'}});
-    const date = disposable.openedAt.toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
-    const removeBatch = ids => fetch(url+'/api/attendances/batch',{method:'DELETE',
-      headers:{Authorization:'Bearer '+token(a),'Content-Type':'application/json'},
-      body:JSON.stringify({date,ids,type:'phone'})});
-    assert.equal((await removeBatch([disposable.id,otherUser.id])).status,409);
-    assert.equal(await prisma.attendance.count({where:{id:{in:[disposable.id,otherUser.id]}}}),2);
-    const temp=await prisma.attendance.create({data:{userId:a,type:'phone',openedAt:disposable.openedAt}});
-    assert.equal((await removeBatch([temp.id])).status,204);
+    const historical = await prisma.attendance.create({
+      data: {
+        userId: a,
+        type: 'phone',
+        status: 'finalized',
+        category: 'Fiscal',
+        openedAt: new Date('2025-12-03T17:27Z'),
+        descricao: 'Consulta de emissão de NF-e',
+        tratativa: 'Para corrigir a rejeição 225, verifique o XML.',
+      },
+    });
+    await prisma.attendance.create({
+      data: { userId: b, type: 'phone', tratativa: 'Rejeição 225 alheia' },
+    });
+    await prisma.attendance.createMany({
+      data: [
+        [
+          '2025-11-21',
+          'Análise da rejeição na emissão de NF-e',
+          'A rejeição 225 ocorre quando há inconsistências na identificação do destinatário.',
+        ],
+        [
+          '2025-11-12',
+          'Validação do cadastro do destinatário',
+          'Revise a rejeição 225 antes de transmitir a nota fiscal.',
+        ],
+        [
+          '2025-11-05',
+          'Rejeição 225 em devolução',
+          'A rejeição 225 pode ocorrer em uma devolução de mercadoria.',
+        ],
+        [
+          '2025-10-30',
+          'Ajuste no XML',
+          'Para tratar a rejeição 225, confira o cadastro do cliente e o endereço.',
+        ],
+        ['2025-10-17', 'NF-e de saída', 'Foi possível corrigir a rejeição 225 após atualizar o CNPJ.'],
+      ].map(([day, descricao, tratativa]) => ({
+        userId: a,
+        type: 'phone',
+        status: 'finalized',
+        category: 'Fiscal',
+        openedAt: new Date(day + 'T13:30Z'),
+        descricao,
+        tratativa,
+      })),
+    });
+    const disposable = await prisma.attendance.create({
+      data: { userId: a, type: 'phone', descricao: 'Teste de exclusão' },
+    });
+    const otherUser = await prisma.attendance.create({ data: { userId: b, type: 'phone' } });
+    const date = disposable.openedAt.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+    const removeBatch = (ids) =>
+      fetch(url + '/api/attendances/batch', {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer ' + token(a), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date, ids, type: 'phone' }),
+      });
+    assert.equal((await removeBatch([disposable.id, otherUser.id])).status, 409);
+    assert.equal(
+      await prisma.attendance.count({ where: { id: { in: [disposable.id, otherUser.id] } } }),
+      2,
+    );
+    const temp = await prisma.attendance.create({
+      data: { userId: a, type: 'phone', openedAt: disposable.openedAt },
+    });
+    assert.equal((await removeBatch([temp.id])).status, 204);
+    await openSettings();
+    await click('Restaurar padrões');
+    await page.click('dialog .dh-primary');
+    await wait('Configurações salvas com sucesso');
+    assert.equal((await (await api(a, settings)).json()).dailyCallTarget, defaults.dailyCallTarget);
+    assert.equal(
+      (
+        await api(a, settings, {
+          ...defaults,
+          dailyCallTarget: 55,
+          dailyTicketTarget: 9,
+          attendanceRateTarget: 65.75,
+          dailyPauseLimitMins: 67,
+        })
+      ).status,
+      200,
+    );
     await click('Atendimentos');
-    const search='[aria-label="Pesquisar nas tratativas"]';
+    const search = '[aria-label="Pesquisar nas tratativas"]';
     await page.waitForSelector(search);
-    await page.type(search,'rejeicao 225');
+    await page.type(search, 'rejeicao 225');
     await wait('6 atendimentos encontrados');
-    assert.equal(await page.$eval('.dh-results mark',el=>el.innerText),'rejeição 225');
-    assert.equal(await page.$eval('.dh-results h3',el=>el.textContent.includes('Nº ')),true);
-    assert.ok(await page.$eval('.dh-results h3',(el,n)=>el.textContent.includes(String(n)),historical.number));
-    assert.equal(await page.evaluate(()=>document.body.innerText.includes('Excluir todos')),false);
-    const filters='button[aria-label="Filtros avançados"]';
+    assert.equal(await page.$eval('.dh-results mark', (el) => el.innerText), 'rejeição 225');
+    assert.equal(await page.$eval('.dh-results h3', (el) => el.textContent.includes('Nº ')), true);
+    assert.ok(
+      await page.$eval(
+        '.dh-results h3',
+        (el, n) => el.textContent.includes(String(n)),
+        historical.number,
+      ),
+    );
+    assert.equal(await page.evaluate(() => document.body.innerText.includes('Excluir todos')), false);
+    const filters = 'button[aria-label="Filtros avançados"]';
     await page.click(filters);
     await page.waitForSelector('dialog[open] summary');
     await page.click('dialog summary');
-    await page.evaluate(()=>Array.from(document.querySelectorAll('dialog details label')).find(l=>l.textContent==='Fiscal').click());
+    await page.evaluate(() =>
+      Array.from(document.querySelectorAll('dialog details label'))
+        .find((l) => l.textContent === 'Fiscal')
+        .click(),
+    );
     await page.click('dialog summary');
     await page.click('dialog button[aria-pressed=false]');
-    await page.type('dialog input[aria-label="Palavras obrigatórias"]','225');
+    await page.type('dialog input[aria-label="Palavras obrigatórias"]', '225');
     await page.keyboard.press('Enter');
     async function capture(name) {
-      if(!process.env.UI_SHOTS)return;
-      await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))));
-      await page.screenshot({path:path.join(process.env.UI_SHOTS,name+'.png')});
+      if (!process.env.UI_SHOTS) return;
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getAnimations()
+            .filter((a) => a.effect.getTiming().iterations !== Infinity)
+            .map((a) => a.finished.catch(() => {})),
+        ),
+      );
+      await page.screenshot({ path: path.join(process.env.UI_SHOTS, name + '.png') });
     }
     await capture('filters');
-    await page.setViewport({width:390,height:844});
-    await page.evaluate(()=>document.documentElement.classList.add('dark'));
+    await page.setViewport({ width: 390, height: 844 });
+    await page.evaluate(() => document.documentElement.classList.add('dark'));
     await capture('filters-small');
-    assert.ok(await page.$eval('dialog',el=>el.scrollWidth<=el.clientWidth+1));
-    await page.evaluate(()=>document.documentElement.classList.remove('dark'));
-    await page.setViewport({width:1440,height:950});
+    assert.ok(await page.$eval('dialog', (el) => el.scrollWidth <= el.clientWidth + 1));
+    await page.evaluate(() => document.documentElement.classList.remove('dark'));
+    await page.setViewport({ width: 1440, height: 950 });
     await click('Aplicar filtros');
     await wait('6 atendimentos encontrados');
     await wait('Categoria: Fiscal');
     await capture('results');
     await page.click(filters);
     await page.waitForSelector('dialog[open]');
-    await page.select('dialog select[aria-label="Status"]','in_progress');
+    await page.select('dialog select[aria-label="Status"]', 'in_progress');
     await page.click('dialog button[type=submit]');
     await wait('Nenhum atendimento encontrado');
     await page.click(filters);
     await page.waitForSelector('dialog[open]');
-    await page.select('dialog select[aria-label="Status"]','finalized');
+    await page.select('dialog select[aria-label="Status"]', 'finalized');
     await click('Cancelar');
-    await page.waitForSelector('dialog[open]',{hidden:true});
+    await page.waitForSelector('dialog[open]', { hidden: true });
     await wait('Nenhum atendimento encontrado');
     await page.click(filters);
-    await page.select('dialog select[aria-label="Status"]','finalized');
+    await page.select('dialog select[aria-label="Status"]', 'finalized');
     await click('Aplicar filtros');
     await wait('6 atendimentos encontrados');
     await click('Abrir atendimento');
     await page.waitForSelector('#attendance-form');
     await click('Fechar');
-    await page.waitForSelector('#attendance-form',{hidden:true});
+    await page.waitForSelector('#attendance-form', { hidden: true });
     await wait('6 atendimentos encontrados');
     await click('Limpar filtros');
-    const trash='[aria-label="Excluir atendimento '+disposable.number+'"]';
+    const trash = '[aria-label="Excluir atendimento ' + disposable.number + '"]';
     await page.waitForSelector(trash);
     await page.click(trash);
     await wait('Excluir atendimento?');
     await page.waitForSelector('dialog[open]');
-    if(process.env.UI_SHOTS){
-      await page.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished)));
-      await page.screenshot({path:path.join(process.env.UI_SHOTS,'delete.png')});
+    if (process.env.UI_SHOTS) {
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+      await page.screenshot({ path: path.join(process.env.UI_SHOTS, 'delete.png') });
     }
     await click('Cancelar');
-    await page.waitForSelector('dialog[open]',{hidden:true});
+    await page.waitForSelector('dialog[open]', { hidden: true });
     await page.click(trash);
     await click('Excluir atendimento');
-    await page.waitForSelector(trash,{hidden:true});
-    assert.equal(await prisma.attendance.count({where:{id:disposable.id}}),0);
+    await page.waitForSelector(trash, { hidden: true });
+    assert.equal(await prisma.attendance.count({ where: { id: disposable.id } }), 0);
     await page.waitForFunction(() => document.querySelector('input[type=number]')?.value === '6');
     await new Promise((resolve) => setTimeout(resolve, 1200));
     const today = (await (await api(a, 'kpis')).json()).find((row) => row.id !== before[0].id);
@@ -481,16 +603,23 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await page.click('button[type=submit]');
     await page.waitForSelector('dialog[open]');
     await wait('Rascunho recuperável');
-    if(process.env.UI_SHOTS){
-      await page.evaluate(()=>Promise.all(document.querySelector('dialog').getAnimations().map(a=>a.finished)));
-      await page.screenshot({path:path.join(process.env.UI_SHOTS,'recovery.png')});
+    if (process.env.UI_SHOTS) {
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .querySelector('dialog')
+            .getAnimations()
+            .map((a) => a.finished),
+        ),
+      );
+      await page.screenshot({ path: path.join(process.env.UI_SHOTS, 'recovery.png') });
     }
     await click('Recuperar depois');
-    await page.waitForSelector('dialog[open]', {hidden:true});
+    await page.waitForSelector('dialog[open]', { hidden: true });
     await click('Recuperar atendimento');
     await page.waitForSelector('dialog[open]');
     await page.keyboard.press('Escape');
-    await page.waitForSelector('dialog[open]', {hidden:true});
+    await page.waitForSelector('dialog[open]', { hidden: true });
     assert.deepEqual((await draft()).form, pending.form);
     await click('Recuperar atendimento');
     await page.waitForSelector('dialog[open]');
