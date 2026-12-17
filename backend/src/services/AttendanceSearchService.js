@@ -87,7 +87,7 @@ async function search(user, body) {
   const rows = await prisma.$transaction(
     async (tx) => {
       await tx.$executeRaw`SET LOCAL statement_timeout='12s'`;
-      await tx.$executeRaw`SET LOCAL pg_trgm.word_similarity_threshold=0.68`;
+      await tx.$executeRaw`SET LOCAL pg_trgm.word_similarity_threshold=0.62`;
       return tx.$queryRaw(build(user, data, offset));
     },
     { timeout: 14000 },

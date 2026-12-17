@@ -92,7 +92,11 @@ function build(user, { f, groups, negatives, query, pageSize }, offset) {
       (field ? [field] : f.fields).map((k) => {
         if (k === 'cnpj' || k === 'ticket') {
           if (!field && k === 'cnpj' && !/\d/.test(v) && doc(v).length !== 14) return sql`FALSE`;
-          return identifier(k, value, !field && /^\d{2,13}$/.test(v) && !quoted);
+          return identifier(
+            k,
+            value,
+            !field && groups.flat().length === 1 && /^\d{2,13}$/.test(v) && !quoted,
+          );
         }
         const c = cols[k];
         const parts = [literal(c, v)];
@@ -114,7 +118,14 @@ function build(user, { f, groups, negatives, query, pageSize }, offset) {
   const positives = groups.flat();
   function group(g, level) {
     const terms = g.map((t) => match(t, level));
-    if (f.mode !== 'any') return and(terms);
+    if (f.mode !== 'any') {
+      if (level === 2 && f.mode === 'smart' && g.every((t) => !t.field && !t.quoted)) {
+        const phrase = fold(g.map((t) => t.value).join(' '));
+        const alt = synonyms.find((pair) => pair.includes(phrase))?.find((v) => v !== phrase);
+        if (alt) return or([and(terms), match({ value: alt, quoted: true })]);
+      }
+      return and(terms);
+    }
     const fixed = g.map((t, i) => (t.field || t.quoted ? terms[i] : null)).filter(Boolean);
     const free = terms.filter((t) => !fixed.includes(t));
     return and(free.length ? [...fixed, or(free)] : fixed);
