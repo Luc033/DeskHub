@@ -111,7 +111,8 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   const [attendances, setAttendances] = useState([]);
   const [toast, setToast] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState(null);
+  const [isCurrentlyFinalized,setReadOnly]=useState(false);
+  const [editorType,setEditorType]=useState('phone');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [localTab, setLocalTab] = useState("phone");
 
@@ -221,9 +222,9 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   const [loadState,setLoadState]=useState('loading');
   useEffect(() => {
     const ctl=new AbortController();
-    reloadAttendances(ctl.signal);
+    reloadAttendances(selectedDate,ctl.signal);
     return ()=>ctl.abort();
-  },[]);
+  },[selectedDate]);
   useEffect(() => {
     Promise.all([
       fetch(`/api/messages`).then((res) => res.json()),
@@ -266,8 +267,8 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     setLookup(false);
     setSaveError('');
     setForm(draft.form);
-    setLocalTab(draft.attendanceType);
-    setEditingId(draft.attendanceId);
+    setEditorType(draft.attendanceType);
+    setReadOnly(finalized);
     setIsModalOpen(true);
   }
 
@@ -337,9 +338,9 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     return () => { cancelled=true; clearTimeout(timer); };
   }, [form.descricao,autoCategory,isModalOpen,isSubmitting]);
 
-  async function reloadAttendances(signal){
+  async function reloadAttendances(day,signal){
     try{
-      const response=await apiCall('/api/attendances',{signal});
+      const response=await apiCall('/api/attendances?day='+encodeURIComponent(day),{signal});
       if(!response.ok)throw new Error();
       const rows=await response.json();
       if(!Array.isArray(rows))throw new Error();
@@ -356,7 +357,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       try {
         const row = await active.persist();
         if (session.current !== active) return;
-        setEditingId(row.id);
+
         setAttendances(prev => [row, ...prev.filter(a=>a.id!==row.id)]);
         setSaveError('');
       } catch (err) {
@@ -367,7 +368,10 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   },[form,isModalOpen]);
 
   function start(att) {
-    if (readDraft(user.id)) return showToast('Recupere ou descarte o rascunho pendente antes de continuar.');
+    if (readDraft(user.id)) {
+      onDefer();
+      return showToast('Recupere ou descarte o rascunho pendente antes de continuar.');
+    }
     const type = att?.type ?? localTab;
     const form = {
       ticket:att?.ticket ?? '#', descricao:att?.descricao ?? '', cnpj:att?.cnpj ?? '',
@@ -392,13 +396,13 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       const copied = !finalize || await copyToClipboard(form.tratativa,'Atendimento finalizado e tratativa copiada!');
       if (copied) {
         setIsModalOpen(false);
-        setEditingId(null);
+
       } else {
-        setEditingId(saved.id);
+        setReadOnly(true);
         setAttendances(prev=>[saved,...prev.filter(row=>row.id!==saved.id)]);
         setSaveError('Atendimento finalizado. Copie a tratativa manualmente.');
       }
-      await reloadAttendances();
+      await reloadAttendances(selectedDate);
     } catch (err) { setSaveError(err.message + ' Confira o rascunho antes de sair.'); }
     finally { setIsSubmitting(false); }
   }
@@ -409,10 +413,27 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   const [deletion,setDeletion]=useState(null);
   async function confirmDelete(){
     const ids=deletion.rows.map(row=>row.id);
-    const res=await apiCall('/api/attendances/'+(deletion.bulk?'batch':encodeURIComponent(ids[0])),{
+    const draft=readDraft(user.id);
+    if (draft && ids.includes(draft.attendanceId ?? draft.draftId))
+      throw new Error('Recupere ou descarte o rascunho deste atendimento antes de excluir.');
+    let res;
+    try {
+      res=await apiCall('/api/attendances/'+(deletion.bulk?'batch':encodeURIComponent(ids[0])),{
       method:'DELETE',
       ...(deletion.bulk?{headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,type:deletion.rows[0].type,date:deletion.date})}:{})
     });
+    } catch {
+      setAttendances([]);
+      await reloadAttendances(selectedDate);
+      setDeletion(null);
+      return showToast('Resposta perdida. Verifique a lista atualizada antes de repetir.');
+    }
+    if([404,409].includes(res.status)){
+      setAttendances([]);
+      await reloadAttendances(selectedDate);
+      setDeletion(null);
+      return showToast('A lista mudou. Confira os registros e confirme novamente.');
+    }
     if(!res.ok)throw new Error('Não foi possível excluir. Confira os registros e tente novamente.');
     setAttendances(prev=>prev.filter(row=>!ids.includes(row.id)));
     setDeletion(null);
@@ -442,9 +463,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     return operationalDate(dateVal) === selectedDate;
   });
 
-  const isCurrentlyFinalized = editingId
-    ? attendances.find((a) => a.id === editingId)?.status === "finalized"
-    : false;
+
 
   const handleDropdownToggle = async (type) => {
     close();
@@ -657,9 +676,9 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
         </div>
       </div>
 
-      <AttendanceHistory categories={Object.keys(CATEGORY_STYLES)} rows={attendances} dayRows={filteredAttendances} tab={localTab} setTab={setLocalTab}
-        date={selectedDate} setDate={setSelectedDate} onNew={handleOpenNew} onOpen={start}
-        loadState={loadState} retry={()=>{setLoadState('loading');reloadAttendances()}}
+      <AttendanceHistory categories={[...Object.keys(CATEGORY_STYLES),...dynamicCategories.map(c=>c.name)]} revision={attendances} onDelete={row=>setDeletion({rows:[row]})} dayRows={filteredAttendances} tab={localTab} setTab={setLocalTab}
+        date={selectedDate} setDate={d=>{if(d!==selectedDate){setLoadState('loading');setSelectedDate(d)}}} onNew={handleOpenNew} onOpen={start}
+        loadState={loadState} retry={()=>{setLoadState('loading');reloadAttendances(selectedDate)}}
         onDeleteAll={()=>setDeletion({rows:filteredAttendances,bulk:true,date:selectedDate})}>
       {/* LISTAGEM DE ATENDIMENTOS NA TELA PRINCIPAL */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -763,7 +782,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   </span>
                 ) : (
                   <span className="bg-[#6A2C70]/10 text-[#6A2C70] px-3 py-1.5 rounded-md text-sm font-bold flex items-center gap-2 shrink-0 dark:bg-[#6A2C70]/30 dark:text-[#d8a1de]">
-                    {localTab === "phone" ? (
+                    {editorType === "phone" ? (
                       <PhoneCall size={16} />
                     ) : (
                       <Ticket size={16} />
@@ -786,6 +805,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   <button
                     type="button"
                     onMouseDown={(e) => e.stopPropagation()}
+                    disabled={isCurrentlyFinalized}
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
@@ -856,6 +876,10 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
               onSubmit={handleFinalize}
               className="flex-1 overflow-y-auto p-6 flex flex-col gap-6"
             >
+              {isCurrentlyFinalized ? <dl className="grid gap-4 text-slate-800 dark:text-slate-100">
+              {Object.entries({descricao:'Descrição',companyName:'Razão social',cnpj:'CNPJ',ticket:'Ticket',category:'Categoria',tratativa:'Tratativa Final',notes:'Anotações Internas'}).map(([key,label])=>
+                form[key] && !(key==='ticket'&&form[key]==='#') && <div key={key}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap break-words">{form[key]}</dd></div>)}
+              </dl> : <>
               <div className="grid grid-cols-1 md:grid-cols-12 gap-5 shrink-0">
                 <div className="md:col-span-6 relative">
                   <label className="block text-sm font-semibold text-slate-700 mb-1 dark:text-slate-300">
@@ -1105,7 +1129,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                         </svg>
                       </button>
                       <EditorToolbar label="tratativa" editorRef={tratativaRef} available={history.tratativa}
-                        reset={()=>getDefaultTratativa(localTab)} />
+                        reset={()=>getDefaultTratativa(editorType)} />
                     </div>
                   </div>
                   <AttendanceEditor id="tratativa-textarea" label="Tratativa Final" editorRef={tratativaRef}
@@ -1130,6 +1154,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                     onChange={(value,h)=>updateEditor('notes',value,h)} />
                 </div>
               </div>
+            </>}
             </form>
 
             <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-3 shrink-0 dark:bg-slate-800/50 dark:border-slate-800">

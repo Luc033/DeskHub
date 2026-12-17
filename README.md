@@ -1,6 +1,6 @@
 # 🚀 DeskHub Pro
 
-![Version](https://img.shields.io/badge/version-3.3.0-emerald.svg)
+![Version](https://img.shields.io/badge/version-3.3.1-emerald.svg)
 ![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?style=flat&logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat&logo=postgresql&logoColor=white)
@@ -57,15 +57,15 @@ cp .env.production.example .env
 
 ```
 
-## DeskHub 3.3.0
+## DeskHub 3.3.1
 
 A versão do produto vem de `frontend/package.json` e aparece no rodapé das páginas autenticadas. Consulte o [changelog](CHANGELOG.md) e o [relatório de validação](RELEASE-3.3.0.md).
 
 ### DeskHub Deep Search
 
-Em **Atendimentos**, digite na caixa de pesquisa para consultar o histórico da conta. A busca inicial inclui ligações e tickets de qualquer data e pesquisa somente a tratativa final. Os cartões mostram o número do registro, a abertura no horário de São Paulo, o status, a categoria e um trecho com destaque. **Abrir atendimento** conserva a consulta ao retornar. **Limpar filtros** na lista ou Escape na caixa de pesquisa restaura a lista diária.
+Em **Atendimentos**, abra a lupa. A consulta cobre o histórico pessoal de ligações e tickets, independentemente da aba e data diárias. Os campos iniciais são tratativa, descrição, razão social, CNPJ e ticket. Anotações são opcionais. Enter antecipa a busca. **Encerrar pesquisa** ou Escape no campo retorna à lista diária. **Limpar filtros** conserva a consulta.
 
-Em **Filtros avançados**, escolha o período, o tipo, o status, uma ou mais categorias, CNPJ, razão social e número do ticket. Selecione os campos pesquisados. Descrição e anotações são opcionais. Use vírgula ou Enter para separar expressões obrigatórias ou excluídas. **Aplicar filtros** confirma a seleção. **Cancelar** mantém os filtros anteriores.
+Use **Filtros avançados** para combinar período por abertura ou finalização em São Paulo, tipo, status, categorias atuais ou antigas, CNPJ, empresa, descrição, ticket, número interno e termos obrigatórios ou excluídos. Confirme em **Aplicar filtros**. Exemplo de consulta com operador, alternativa e exclusão global — `descricao:"ICMS diferido" OR DIFAL -devolução`.
 
 | Modo | Regra |
 |---|---|
@@ -74,9 +74,9 @@ Em **Filtros avançados**, escolha o período, o tipo, o status, uma ou mais cat
 | Todas as palavras | Exige todos os termos, inclusive em campos diferentes |
 | Qualquer palavra | Basta um termo em um dos campos habilitados |
 
-A consulta ignora acentos, caixa e espaços repetidos. A ordenação pode usar relevância, data ou número. O navegador processa a lista já entregue pela API autenticada em um Web Worker, sem enviar consultas a serviços externos. Os resultados são exibidos de 12 em 12. O índice é descartado ao sair da pesquisa. O consumo de memória depende do histórico da conta.
+O PostgreSQL pesquisa textos sem distinção de caixa e acentos. Os resultados chegam de 24 em 24, ordenados por relevância ou data. O [relatório](RELEASE-3.3.0.md) explica operadores, paginação e limitações.
 
-**Excluir todos** fica disponível apenas na lista diária. Antes de confirmar, confira a data, o tipo e os números exibidos. O servidor valida o lote inteiro em uma transação. Uma divergência impede o lote. **Recuperar depois** e Escape mantêm o rascunho na conta atual.
+**Excluir todos** exige digitar EXCLUIR e só funciona na lista diária. A transação confere o lote inteiro por usuário, data e tipo. **Recuperar depois** e Escape conservam o rascunho. Descartar requer nova confirmação e preserva o registro no servidor.
 
 ### KPIs
 
@@ -96,38 +96,11 @@ A taxa aceita ponto ou vírgula e até duas casas decimais. Com 24 horas, os min
 
 ### Atualização e testes
 
-A passagem da 3.2.1 para a 3.3.0 não adiciona migrations nem pacotes. Com a instalação Compose já ativa, na raiz do repositório e com a main limpa, execute cada comando após o sucesso do anterior.
-
-```powershell
-git pull --ff-only origin main
-docker compose up -d --no-deps --force-recreate backend frontend
-docker compose exec backend npx prisma migrate status
-docker compose ps
-```
-
-O Compose deste projeto monta os fontes locais. Aguarde a geração do Prisma Client e a atualização de dependências do Vite. O PostgreSQL e seus volumes permanecem ativos.
+A versão 3.3.1 completa o roteiro da 3.3.0. A instalação passa de 20 para 21 migrations e exige pg_trgm e unaccent. Siga o [procedimento PowerShell](docs/ATUALIZAR-3.3.1.md), incluindo backup e pausa de escritas. Preserve o volume do PostgreSQL.
 
 #### Histórico de compatibilidade da 3.2.1
 
 A 3.2.1 recupera a migration histórica `20260612120000_add_user_tratativa_preferences`. O arquivo original possui 137 bytes, LF e SHA-256 `d31654933a777181d2a1f6282a84cf92400196ae8bd9dd62e9b1d5f1b639cfa1`. Os dois campos opcionais de texto em `users` são preservados. Antes de atualizar, confirme o backup e suspenda gravações concorrentes.
-
-Para um banco **já atualizado**, use a raiz do projeto com o PostgreSQL ativo. Confira se o Git está na main e se há alterações locais. Se recuperou o SQL manualmente e ele aparece como arquivo não rastreado, confira o hash e guarde o arquivo fora do repositório antes do pull. Preserve quaisquer alterações locais.
-
-```powershell
-git pull --ff-only origin main
-docker compose run --rm --no-deps backend npm run db:check
-docker compose run --rm --no-deps backend npx prisma migrate status
-```
-
-Só prossiga se o resultado for `APPLIED`, o histórico estiver em dia e os comandos anteriores tiverem sido concluídos com sucesso. O Compose monta os fontes atuais. A atualização abaixo recria apenas a aplicação, preserva o volume do PostgreSQL e regenera o cliente Prisma no início do backend.
-
-```powershell
-docker compose build frontend
-docker compose up -d --no-deps --force-recreate --renew-anon-volumes backend frontend
-docker compose exec backend npm run db:check
-docker compose exec backend npx prisma migrate status
-docker compose ps
-```
 
 #### Instalação nova ou migrations pendentes
 

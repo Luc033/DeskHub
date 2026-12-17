@@ -100,7 +100,7 @@ export default function KpiSettings({ onGuard }) {
     setError('');
     setSuccess(false);
     const next = { ...fields, [name]: value };
-    if (Number(next.hours) === 24) next.minutes = '0';
+    if (parse('hours', next.hours) === 24) next.minutes = '0';
     setFields(next);
   }
   async function save(body) {
@@ -310,7 +310,7 @@ export default function KpiSettings({ onGuard }) {
                 {data.defaults.dailyPauseLimitMins} minutos de pausa
               </div>
               <div className="dh-actions">
-                <button className="dh-btn" onClick={close}>
+                <button className="dh-btn" data-initial onClick={close}>
                   Cancelar
                 </button>
                 <button

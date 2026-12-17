@@ -148,7 +148,7 @@
   animation: dh-fade 0.16s reverse forwards;
 }
 .dh-wide {
-  width: min(1100px, 95vw);
+  width: min(960px, 95vw);
   margin: auto !important;
 }
 .dh-close {
@@ -551,3 +551,9 @@
     display: none;
   }
 }
+.dh-panel.dh-danger {width:min(550px,94vw)}
+.dh-search {margin-inline:auto 0;max-width:480px;flex-basis:480px}
+.dh-search.dh-collapsed {max-width:46px;padding:12px;transition-duration:220ms}
+.dh-search.dh-searching {max-width:480px;transition-duration:280ms}
+.dh-chip {max-width:100%;overflow-wrap:anywhere}
+@media(max-width:760px){.dh-search.dh-searching{max-width:100%}.dh-search{margin:0}}

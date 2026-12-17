@@ -13,63 +13,11 @@ import {
   ExternalLink,
   LoaderCircle,
 } from 'lucide-react';
-import { defaults, fields, sorts, statuses, types, periods, modes, excerpt } from './search';
-
-function chips(f) {
-  return [
-    [
-      'period',
-      'Período',
-      f.period === 'custom'
-        ? f.from.split('-').reverse().join('/') + ' – ' + f.to.split('-').reverse().join('/')
-        : periods[f.period],
-    ],
-    ['categories', 'Categoria', f.categories.join(', ')],
-    ['type', 'Tipo', types[f.type]],
-    ['status', 'Status', statuses[f.status]],
-    ['company', 'Razão social', f.company],
-    ['ticket', 'Ticket', f.ticket],
-    ['cnpj', 'CNPJ', f.cnpj],
-    ['mode', 'Modo', f.mode !== 'smart' && modes[f.mode]],
-    ['required', 'Obrigatórias', f.required.join(', ')],
-    ['excluded', 'Excluídas', f.excluded.join(', ')],
-    ['fields', 'Campos', f.fields.join() !== 'tratativa' && f.fields.map((k) => fields[k]).join(', ')],
-  ].filter(([, , v]) => v);
-}
-
-function Results({ rows, query, filters, onOpen, onSort }) {
-  const [response, setResponse] = useState(null);
-  const [attempt, setAttempt] = useState(0);
-  const worker = useRef(null);
-  useEffect(() => {
-    const engine = new Worker(new URL('./search.worker.js', import.meta.url), { type: 'module' });
-    worker.current = engine;
-    engine.postMessage({ rows });
-    return () => engine.terminate();
-  }, [rows, attempt]);
-  useEffect(() => {
-    const engine = worker.current;
-    const id = crypto.getRandomValues(new Uint32Array(1))[0];
-    const state = { rows, query, filters, attempt, limit: 12 };
-    engine.onmessage = ({ data }) => {
-      if (data.id === id) setResponse({ ...state, results: data.results });
-    };
-    engine.onerror = () => setResponse({ ...state, error: true });
-    const timer = setTimeout(() => engine.postMessage({ id, query, filters }), 230);
-    return () => {
-      clearTimeout(timer);
-      engine.onmessage = null;
-      engine.onerror = null;
-    };
-  }, [rows, query, filters, attempt]);
-  const loading =
-    !response ||
-    rows !== response.rows ||
-    query !== response.query ||
-    filters !== response.filters ||
-    attempt !== response.attempt;
-  const results = loading ? null : response.results;
-  const count = results?.length;
+import { defaults, fields, sorts, statuses, types, periods, chips, restrictive } from './search';
+import { useAttendanceSearch } from './useAttendanceSearch';
+import { apiCall } from '../../../lib/api';
+function Results({ search, filters, onSort, onOpen }) {
+  const { items, loading, total: count, error, retry, more, nextCursor } = search;
   return (
     <>
       <div className="flex flex-wrap gap-4 items-center ml-auto text-sm">
@@ -79,7 +27,7 @@ function Results({ rows, query, filters, onOpen, onSort }) {
               <LoaderCircle className="animate-spin" size={18} />
               Pesquisando…
             </>
-          ) : response.error ? (
+          ) : error ? (
             'Erro na pesquisa'
           ) : count === 1 ? (
             '1 atendimento encontrado'
@@ -103,92 +51,116 @@ function Results({ rows, query, filters, onOpen, onSort }) {
           </select>
         </label>
       </div>
-      {loading ? null : response.error ? (
-        <button className="dh-btn" onClick={() => setAttempt(attempt + 1)}>
-          Tentar novamente
-        </button>
-      ) : !count ? (
-        <p className="w-full text-center py-12 text-[var(--muted)]">
+      {error && (
+        <div role="alert">
+          {error}{' '}
+          <button className="dh-btn" onClick={retry}>
+            Tentar novamente
+          </button>
+        </div>
+      )}
+      {!loading && !error && !count && (
+        <p className="w-full text-center py-10">
           Nenhum atendimento encontrado. Revise a pesquisa ou os filtros.
         </p>
-      ) : (
-        <div className="dh-results grid w-full gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {results.slice(0, response.limit).map(({ index, key }) => {
-            const row = rows[index];
-            const Icon = row.type === 'phone' ? PhoneCall : Ticket;
-            return (
-              <article className="dh-card min-w-0 p-5 flex flex-col gap-3" key={row.id}>
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <h3 className="flex items-center gap-2 font-bold text-lg">
-                      <Icon size={20} className="text-[var(--teal)]" />
-                      Nº {row.number}
-                    </h3>
-                    <p className="mt-1 text-sm text-[var(--muted)] flex gap-2 items-center">
-                      <CalendarDays size={16} />
-                      {new Date(row.openedAt).toLocaleString('pt-BR', {
+      )}
+      <div className="dh-results grid w-full gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {loading && !items.length && [1, 2, 3].map((k) => <div key={k} className="dh-skeleton" />)}
+        {items.map((row) => {
+          const Icon = row.type === 'phone' ? PhoneCall : Ticket;
+          return (
+            <article className="dh-card min-w-0 p-5 flex flex-col gap-3" key={row.id}>
+              <div className="flex justify-between items-start gap-2">
+                <div>
+                  <h3 className="flex items-center gap-2 font-bold text-lg">
+                    <Icon size={20} className="text-[var(--teal)]" />
+                    Nº {row.number}
+                  </h3>
+                  <p className="mt-1 text-sm text-[var(--muted)] flex gap-2 items-center">
+                    <CalendarDays size={16} />
+                    {new Date(row.openedAt).toLocaleString('pt-BR', {
+                      timeZone: 'America/Sao_Paulo',
+                      dateStyle: 'short',
+                      timeStyle: 'short',
+                    })}
+                  </p>
+                  {row.closedAt && (
+                    <small className="text-[var(--muted)]">
+                      Finalizado em{' '}
+                      {new Date(row.closedAt).toLocaleString('pt-BR', {
                         timeZone: 'America/Sao_Paulo',
                         dateStyle: 'short',
                         timeStyle: 'short',
                       })}
-                    </p>
-                  </div>
-                  <div className="text-xs grid justify-items-end gap-1.5">
-                    <span
-                      className={
-                        'px-2 py-1 rounded-lg font-bold uppercase ' +
-                        (row.status === 'finalized'
-                          ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100'
-                          : 'bg-purple-500/10 text-[var(--purple)]')
-                      }
-                    >
-                      {statuses[row.status]}
-                    </span>
-                    <span className="bg-sky-500/10 rounded-md px-2 py-1">{row.category}</span>
-                  </div>
-                </div>
-                <h4 className="font-bold break-words line-clamp-2">
-                  {row.descricao || row.companyName || row.ticket || 'Sem descrição'}
-                </h4>
-                <p className="text-sm break-words text-[var(--muted)] leading-relaxed line-clamp-3">
-                  {key !== 'tratativa' && <strong>{fields[key]} · </strong>}
-                  {excerpt(row[key], query, filters).map((p, i) =>
-                    p.highlight ? (
-                      <mark className="rounded bg-yellow-300 text-slate-950 font-bold" key={i}>
-                        {p.text}
-                      </mark>
-                    ) : (
-                      p.text
-                    ),
+                    </small>
                   )}
-                </p>
-                <button
-                  className="dh-btn mt-auto text-[var(--teal)] !min-h-9 !py-2"
-                  onClick={() => onOpen(row)}
-                >
-                  <ExternalLink size={17} />
-                  Abrir atendimento
-                </button>
-              </article>
-            );
-          })}
-          {count > response.limit && (
-            <button
-              className="dh-btn col-span-full"
-              onClick={() => setResponse({ ...response, limit: response.limit + 12 })}
-            >
-              Carregar mais
-            </button>
-          )}
-        </div>
-      )}
+                </div>
+                <div className="text-xs grid justify-items-end gap-1.5">
+                  <span
+                    className={
+                      'px-2 py-1 rounded-lg font-bold uppercase ' +
+                      (row.status === 'finalized'
+                        ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100'
+                        : 'bg-purple-500/10 text-[var(--purple)]')
+                    }
+                  >
+                    {statuses[row.status]}
+                  </span>
+                  <span className="bg-sky-500/10 rounded-md px-2 py-1 break-all">{row.category}</span>
+                </div>
+              </div>
+              <h4 className="font-bold break-words line-clamp-2">
+                {row.descricao || row.companyName || row.ticket || 'Sem descrição'}
+              </h4>
+              <small className="break-words empty:hidden">
+                {[row.companyName, row.cnpj, row.ticket !== '#' && row.ticket]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+              <p className="text-sm break-words text-[var(--muted)] leading-relaxed line-clamp-3">
+                {row.match && <strong>{fields[row.match.field]} · </strong>}
+                {row.approximate && 'Aproximado · '}
+                {row.synonym && 'Sinônimo · '}
+                {row.match?.parts.map((p, i) =>
+                  p.highlight ? (
+                    <mark className="rounded bg-yellow-300 text-slate-950 font-bold" key={i}>
+                      {p.text}
+                    </mark>
+                  ) : (
+                    p.text
+                  ),
+                )}
+              </p>
+              <button
+                className="dh-btn mt-auto text-[var(--teal)] !min-h-9 !py-2"
+                onClick={() => onOpen(row)}
+              >
+                <ExternalLink size={17} />
+                Abrir atendimento
+              </button>
+              <button
+                className="text-xs text-[var(--danger)] self-end"
+                aria-label={'Excluir atendimento ' + row.number}
+                onClick={() => onOpen(row, true)}
+              >
+                Excluir
+              </button>
+            </article>
+          );
+        })}
+        {nextCursor && !loading && (
+          <button className="dh-btn col-span-full" onClick={more}>
+            Carregar mais resultados
+          </button>
+        )}
+      </div>
     </>
   );
 }
-
 export default function AttendanceHistory({
   categories,
-  rows,
+  revision,
+  onDelete,
   dayRows,
   tab,
   setTab,
@@ -201,20 +173,60 @@ export default function AttendanceHistory({
   loadState,
   retry,
 }) {
-  const [query, setQuery] = useState('');
-  const [applied, setApplied] = useState(null);
+  const [request, setRequest] = useState({ query: '', filters: defaults });
+  const { query, filters } = request;
   const [advanced, setAdvanced] = useState(false);
-  const input = useRef(null);
-  const active = !!query.trim() || !!applied;
-  const filters = applied ?? defaults;
+  const [expanded, expand] = useState(false);
+  const [message, inform] = useState('');
+  const [historical, setHistorical] = useState([]);
+  const input = useRef(null),
+    opener = useRef(null),
+    pending = useRef(null);
+  const active = !!query.trim() || restrictive(filters);
   const labels = chips(filters);
-  function choose(type) {
-    setTab(type);
-    if (active) setApplied({ ...filters, type });
+  const search = useAttendanceSearch(request, active, revision);
+  function apply(filters) {
+    setRequest({ filters, query });
   }
   function clear() {
-    setApplied(null);
-    setQuery('');
+    inform('');
+    setRequest({ filters: defaults, query: '' });
+    expand(false);
+    opener.current?.focus();
+  }
+  useEffect(() => {
+    if (!advanced) return;
+    const ctl = new AbortController();
+    apiCall('/api/attendances/categories', { signal: ctl.signal })
+      .then((r) => {
+        if (!r.ok) throw new Error();
+        return r.json();
+      })
+      .then(setHistorical)
+      .catch(() => {
+        if (!ctl.signal.aborted) setHistorical(null);
+      });
+    return () => ctl.abort();
+  }, [advanced]);
+  useEffect(() => () => pending.current?.abort(), [request]);
+  async function detail(row, remove = false) {
+    pending.current?.abort();
+    const ctl = new AbortController();
+    pending.current = ctl;
+    inform('');
+    try {
+      const r = await apiCall('/api/attendances/' + encodeURIComponent(row.id), { signal: ctl.signal });
+      if (r.status === 404) {
+        inform('Atendimento indisponível. Resultados atualizados.');
+        search.retry();
+        return;
+      }
+      if (!r.ok) throw new Error();
+      const data = await r.json();
+      if (!ctl.signal.aborted) (remove ? onDelete : onOpen)(data);
+    } catch {
+      if (!ctl.signal.aborted) inform('Falha ao abrir atendimento. Tente novamente.');
+    }
   }
   return (
     <section className="dh space-y-5">
@@ -222,12 +234,13 @@ export default function AttendanceHistory({
         <div className="flex bg-slate-200/70 dark:bg-slate-800 p-1 rounded-2xl">
           {Object.entries(types).map(([type, label]) => {
             const Icon = type === 'phone' ? PhoneCall : Ticket;
-            const selected = active ? filters.type === type : tab === type;
+            const selected = tab === type;
             return (
               <button
                 key={type}
                 aria-pressed={selected}
-                onClick={() => choose(type)}
+                disabled={active}
+                onClick={() => setTab(type)}
                 className={
                   'flex gap-2 px-4 py-2 items-center font-bold text-sm rounded-xl ' +
                   (selected ? 'bg-[var(--surface)] shadow-sm text-[var(--teal)]' : 'text-[var(--muted)]')
@@ -239,63 +252,72 @@ export default function AttendanceHistory({
             );
           })}
         </div>
-        <div className={'dh-search ' + (active ? 'dh-searching' : '')}>
-          <Search size={21} className="shrink-0 text-[var(--teal)]" />
-          <input
-            ref={input}
-            type="text"
-            maxLength={300}
-            aria-label="Pesquisar nas tratativas"
-            placeholder="Pesquisar nas tratativas..."
-            className="min-w-0 flex-1 bg-transparent !outline-none"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') clear();
-            }}
-          />
-          {query && (
-            <button
-              aria-label="Limpar busca"
-              onClick={() => {
-                setQuery('');
-                input.current.focus();
-              }}
-            >
-              <X size={19} />
-            </button>
-          )}
+
+        <div className={'dh-search ' + (expanded ? 'dh-searching' : 'dh-collapsed')}>
           <button
-            className="relative px-3 border-l border-[var(--line)] text-[var(--teal)]"
-            aria-label="Filtros avançados"
-            title="Filtros avançados"
-            onClick={() => setAdvanced(true)}
+            ref={opener}
+            title="Pesquisar atendimentos"
+            aria-label="Pesquisar atendimentos"
+            aria-expanded={expanded}
+            onClick={() => {
+              expand(true);
+              requestAnimationFrame(() => input.current?.focus());
+            }}
           >
-            <SlidersHorizontal size={21} />
-            {active && (
-              <span className="absolute -right-2 -top-4 rounded-full bg-teal-700 text-white text-xs w-5 h-5 grid place-items-center">
-                {labels.length}
-              </span>
-            )}
+            <Search size={21} className="text-[var(--teal)]" />
           </button>
+          {expanded && (
+            <>
+              <input
+                ref={input}
+                maxLength={300}
+                aria-label="Pesquisa histórica"
+                placeholder="Pesquisar atendimentos..."
+                className="min-w-0 flex-1 bg-transparent !outline-none"
+                value={query}
+                onChange={(e) => setRequest({ filters, query: e.target.value, delay: true })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') clear();
+                  if (e.key === 'Enter' && request.delay && search.loading && !search.sent())
+                    apply(filters);
+                }}
+              />
+              {query && (
+                <button
+                  aria-label="Limpar busca"
+                  onClick={() => {
+                    setRequest({ query: '', filters });
+                    input.current.focus();
+                  }}
+                >
+                  <X size={18} />
+                </button>
+              )}
+              {search.loading && <LoaderCircle size={17} className="animate-spin" />}
+              <button
+                className="relative px-3 border-l border-[var(--line)] text-[var(--teal)]"
+                aria-label="Filtros avançados"
+                title="Filtros avançados"
+                onClick={() => setAdvanced(true)}
+              >
+                <SlidersHorizontal size={21} />
+                {labels.length > 0 && (
+                  <span className="absolute -right-2 -top-4 rounded-full bg-teal-700 text-white text-xs w-5 h-5 grid place-items-center">
+                    {labels.length}
+                  </span>
+                )}
+              </button>
+            </>
+          )}
         </div>
         <input
           aria-label="Data dos atendimentos"
           type="date"
           className="dh-btn min-w-0"
-          value={
-            active
-              ? filters.period === 'custom' && filters.from === filters.to
-                ? filters.from
-                : ''
-              : date
-          }
+          disabled={active}
+          value={date}
           onChange={(e) => {
-            if (e.target.value) {
-              setDate(e.target.value);
-              if (active)
-                setApplied({ ...filters, period: 'custom', from: e.target.value, to: e.target.value });
-            }
+            if (e.target.value) setDate(e.target.value);
           }}
         />
         {!active && dayRows.length > 0 && (
@@ -309,54 +331,48 @@ export default function AttendanceHistory({
           Novo
         </button>
       </div>
-      {loadState === 'failed' ? (
+      {!active && loadState === 'failed' ? (
         <div role="alert">
           Não foi possível carregar os atendimentos.{' '}
           <button className="dh-btn" onClick={retry}>
             Tentar novamente
           </button>
         </div>
-      ) : loadState === 'loading' ? (
+      ) : !active && loadState === 'loading' ? (
         <p role="status">Carregando atendimentos…</p>
       ) : active ? (
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap w-full items-center gap-3">
+            <h2 className="font-bold">Resultados da pesquisa</h2>
+            {periods[filters.period]}
+            <button className="dh-btn ml-auto" onClick={clear}>
+              Encerrar pesquisa
+            </button>
+          </div>
+          {message && <p role="alert">{message}</p>}
           {labels.map(([k, label, value]) => (
             <button
               key={k}
               className="dh-chip"
-              aria-label={
-                k === 'period' && filters.period === 'all'
-                  ? 'Restringir à data selecionada'
-                  : 'Remover filtro ' + label
-              }
-              onClick={() => {
-                if (k === 'period' && filters.period === 'all') {
-                  setApplied({ ...filters, period: 'custom', from: date, to: date });
-                  return;
-                }
-                const next = { ...filters, [k]: defaults[k] };
-                setApplied(next);
-              }}
+              aria-label={'Remover filtro ' + label}
+              onClick={() => apply({ ...filters, [k]: defaults[k] })}
             >
-              <span>
-                {label}: {value}
-              </span>
+              {label}: {value}
               <X size={15} />
             </button>
           ))}
           <button
             className="flex gap-2 items-center text-sm text-[var(--teal)] font-semibold px-2"
-            onClick={clear}
+            onClick={() => apply(defaults)}
           >
             <Trash2 size={16} />
             Limpar filtros
           </button>
           <Results
-            rows={rows}
-            query={query.trim()}
+            search={search}
+            onOpen={detail}
             filters={filters}
-            onOpen={onOpen}
-            onSort={(sort) => setApplied({ ...filters, sort })}
+            onSort={(sort) => apply({ ...filters, sort })}
           />
         </div>
       ) : (
@@ -366,14 +382,14 @@ export default function AttendanceHistory({
         <AdvancedFilters
           query={query}
           filters={filters}
-          categories={[
-            ...new Set([...categories, ...rows.map((row) => row.category).filter(Boolean)]),
-          ].sort((a, b) => a.localeCompare(b, 'pt-BR'))}
+          categories={[...new Set([...categories, ...(historical || [])])].sort((a, b) =>
+            a.localeCompare(b, 'pt-BR'),
+          )}
+          categoryError={!historical}
           count={(f) => chips(f).length}
           onDismiss={() => setAdvanced(false)}
           onApply={(draft) => {
-            setApplied(draft);
-            if (draft.type) setTab(draft.type);
+            apply(draft);
             setAdvanced(false);
           }}
         />

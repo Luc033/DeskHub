@@ -1,4 +1,14 @@
-import { Phone, Ticket, CalendarDays, FileText, Layers, FilePenLine } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Phone,
+  Building,
+  Hash,
+  Ticket,
+  CalendarDays,
+  FileText,
+  Layers,
+  FilePenLine,
+} from 'lucide-react';
 import ConfirmDialog from '../../shared/components/ConfirmDialog';
 import { operationalDate } from '../../lib/kpi';
 
@@ -12,11 +22,26 @@ function timestamp(value) {
 }
 
 export default function RecoveryDialog({ draft, ...actions }) {
+  const [discard, setDiscard] = useState(false);
+  if (discard)
+    return (
+      <ConfirmDialog
+        key="discard"
+        danger
+        title="Descartar rascunho?"
+        description="As alterações locais não recuperadas serão descartadas. O atendimento salvo no servidor será preservado."
+        confirmText="Confirmar descarte"
+        onDismiss={() => setDiscard(false)}
+        onConfirm={actions.onDiscard}
+      />
+    );
   const phone = draft.attendanceType === 'phone';
   const details = [
     [phone ? Phone : Ticket, 'Tipo', phone ? 'Ligação' : 'Ticket'],
     [CalendarDays, 'Última alteração', timestamp(draft.updatedAt)],
     [FileText, 'Descrição', draft.form.descricao?.trim() || 'Sem descrição'],
+    ...(draft.form.companyName ? [[Building, 'Razão social', draft.form.companyName]] : []),
+    ...(draft.form.ticket && draft.form.ticket !== '#' ? [[Hash, 'Ticket', draft.form.ticket]] : []),
     [
       Layers,
       'Estado',
@@ -38,6 +63,7 @@ export default function RecoveryDialog({ draft, ...actions }) {
       confirmText="Recuperar atendimento"
       discardText="Descartar rascunho"
       {...actions}
+      onDiscard={() => setDiscard(true)}
     >
       <div className="dh-recovery mt-6 flex items-center gap-6 p-4 sm:p-6 rounded-2xl border border-teal-500/20 border-l-[6px] border-l-teal-300 bg-gradient-to-tr from-teal-500/10 to-sky-500/5">
         <FilePenLine

@@ -81,7 +81,16 @@ function TermField({ title, items, onChange }) {
     </div>
   );
 }
-export default function AdvancedFilters({ filters, query, categories, onApply, onDismiss, count }) {
+export default function AdvancedFilters({
+  filters,
+  query,
+  categories,
+  categoryError,
+  onApply,
+  onDismiss,
+  count,
+}) {
+  const [categoryQuery, searchCategory] = useState('');
   const [draft, setDraft] = useState(filters);
   const [reset, setReset] = useState(0);
   function set(key, value) {
@@ -107,15 +116,28 @@ export default function AdvancedFilters({ filters, query, categories, onApply, o
       </select>
     );
   }
-  const invalidDate = draft.period === 'custom' && (!draft.from || !draft.to || draft.from > draft.to);
+  const invalidDate =
+    draft.period === 'custom' &&
+    ((!draft.from && !draft.to) || (draft.from && draft.to && draft.from > draft.to));
   const error = invalidDate
     ? 'Informe um período válido.'
-    : !draft.fields.length
-      ? 'Selecione pelo menos um campo de pesquisa.'
-      : (draft.cnpj && !/[a-z0-9]/i.test(draft.cnpj)) ||
-          (draft.ticket && !/[a-z0-9]/i.test(draft.ticket))
-        ? 'Confira o CNPJ e o número do ticket.'
-        : '';
+    : draft.number && (!/^\d+$/.test(draft.number) || +draft.number < 1 || +draft.number > 2147483647)
+      ? 'Confira o número interno.'
+      : !draft.fields.length &&
+          (draft.required.length ||
+            draft.excluded.length ||
+            query
+              .replace(
+                /-?(cnpj|empresa|ticket|descricao|tratativa|anotacoes|atendimento):("[^"]+"|\S+)/gi,
+                '',
+              )
+              .replace(/\bOR\b/gi, '')
+              .trim())
+        ? 'Selecione pelo menos um campo de pesquisa.'
+        : (draft.cnpj && !/[a-z0-9]/i.test(draft.cnpj)) ||
+            (draft.ticket && !/[a-z0-9]/i.test(draft.ticket))
+          ? 'Confira o CNPJ e o número do ticket.'
+          : '';
   const total = count(draft);
   return (
     <PanelDialog
@@ -152,6 +174,10 @@ export default function AdvancedFilters({ filters, query, categories, onApply, o
           <div className="grid gap-x-6 gap-y-5 md:grid-cols-6">
             <Group icon={CalendarDays} title="Período" className="md:col-span-2">
               {select('period', 'Período', periods)}
+              {select('reference', 'Referência da data', {
+                openedAt: 'Abertura',
+                closedAt: 'Finalização',
+              })}
               {draft.period === 'custom' && (
                 <div className="grid gap-2 mt-2">
                   {['from', 'to'].map((k) => (
@@ -203,16 +229,28 @@ export default function AdvancedFilters({ filters, query, categories, onApply, o
                   <ChevronDown size={18} />
                 </summary>
                 <div className="absolute left-0 right-0 mt-1 bg-[var(--surface)] rounded-xl border border-[var(--edge)] z-10 shadow-xl p-2 max-h-52 overflow-auto">
-                  {categories.map((c) => (
-                    <label key={c} className="flex gap-2 items-center p-2 text-sm cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={draft.categories.includes(c)}
-                        onChange={() => toggle('categories', c)}
-                      />
-                      {c}
-                    </label>
-                  ))}
+                  <input
+                    className="dh-input"
+                    aria-label="Pesquisar categoria"
+                    placeholder="Buscar categoria"
+                    value={categoryQuery}
+                    onChange={(e) => searchCategory(e.target.value)}
+                  />
+                  {categoryError && (
+                    <p role="alert">Falha ao obter categorias históricas. Reabra os filtros.</p>
+                  )}
+                  {categories
+                    .filter((c) => c.toLowerCase().includes(categoryQuery.toLowerCase()))
+                    .map((c) => (
+                      <label key={c} className="flex gap-2 items-center p-2 text-sm cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={draft.categories.includes(c)}
+                          onChange={() => toggle('categories', c)}
+                        />
+                        {c}
+                      </label>
+                    ))}
                 </div>
               </details>
               {draft.categories.map((c) => (
@@ -231,6 +269,8 @@ export default function AdvancedFilters({ filters, query, categories, onApply, o
               [IdCard, 'cnpj', 'CNPJ', '00.000.000/0000-00'],
               [Users, 'company', 'Razão social', 'Digite a razão social'],
               [Hash, 'ticket', 'Número do ticket', 'Ex.: 12345'],
+              [FileSearch, 'description', 'Descrição do atendimento', 'Trecho da descrição'],
+              [Hash, 'number', 'Número interno do atendimento', 'Ex.: 248'],
             ].map(([icon, key, title, hint]) => (
               <Group key={key} icon={icon} title={title} className="md:col-span-2">
                 <input
@@ -241,9 +281,29 @@ export default function AdvancedFilters({ filters, query, categories, onApply, o
                   maxLength={100}
                   onChange={(e) => set(key, e.target.value)}
                 />
+                {key !== 'number' &&
+                  select(
+                    key + 'Match',
+                    'Correspondência de ' + title,
+                    key === 'description'
+                      ? { contains: 'Contém', exact: 'Frase exata', all: 'Todas as palavras' }
+                      : key === 'company'
+                        ? { contains: 'Contém', exact: 'Exata' }
+                        : { exact: 'Exato', partial: 'Parcial' },
+                  )}
               </Group>
             ))}
-            <Group icon={SearchCheck} title="Modo de busca" className="md:col-span-4">
+            <Group icon={SearchCheck} title="Modo de busca" className="md:col-span-6">
+              <p className="text-xs text-[var(--muted)] mb-2">
+                {
+                  {
+                    smart: 'Considera grafias próximas e sinônimos técnicos.',
+                    exact: 'Busca a sequência no mesmo campo.',
+                    all: 'Exige todos os termos nos campos selecionados.',
+                    any: 'Basta um dos termos gerais.',
+                  }[draft.mode]
+                }
+              </p>
               <div className="dh-options">
                 {Object.entries(modes).map(([k, v]) => (
                   <label key={k}>
@@ -279,6 +339,14 @@ export default function AdvancedFilters({ filters, query, categories, onApply, o
                   </label>
                 ))}
               </div>
+              <div className="flex flex-wrap gap-2 text-xs text-[var(--teal)] mt-2">
+                <button type="button" onClick={() => set('fields', Object.keys(fields))}>
+                  Selecionar todos
+                </button>
+                <button type="button" onClick={() => set('fields', defaults.fields)}>
+                  Restaurar seleção padrão
+                </button>
+              </div>
             </Group>
             <Group title="Ordenação" icon={ArrowUpDown} className="md:col-span-3">
               {select('sort', 'Ordenação dos resultados', sorts)}
@@ -289,7 +357,7 @@ export default function AdvancedFilters({ filters, query, categories, onApply, o
               {error}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-3 mt-6 border-t pt-5 border-[var(--edge)]">
+          <div className="flex flex-wrap items-center gap-3 mt-6 border-t py-3 border-[var(--edge)] bg-[var(--surface)] sticky bottom-0 z-20">
             <button
               type="button"
               className="flex gap-2 items-center text-[var(--teal)] font-bold mr-auto"

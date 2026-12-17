@@ -57,6 +57,24 @@ module.exports = {
 
   async index(req, res) {
     try {
+      res.set('Cache-Control', 'no-store');
+      const { day } = req.query;
+      if (day !== undefined) {
+        if (
+          typeof day !== 'string' ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+          !Number.isFinite(Date.parse(day)) ||
+          new Date(day).toISOString().slice(0, 10) !== day
+        )
+          return res.sendStatus(400);
+        const rows = await prisma.$queryRaw`WITH days AS (
+          SELECT ${day}::date AS date UNION SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date
+        ) SELECT a.* FROM days d JOIN "Attendance" a ON
+        a."openedAt">=(d.date::timestamp AT TIME ZONE 'America/Sao_Paulo' AT TIME ZONE 'UTC')
+        AND a."openedAt"<((d.date+1)::timestamp AT TIME ZONE 'America/Sao_Paulo' AT TIME ZONE 'UTC')
+        WHERE a."userId"=${req.userId} ORDER BY a."openedAt" DESC,a.id DESC`;
+        return res.json(rows);
+      }
       const attendances = await prisma.attendance.findMany({
         where: { userId: req.userId },
         orderBy: { openedAt: 'desc' },
@@ -74,19 +92,26 @@ module.exports = {
       !Array.isArray(ids) ||
       !ids.length ||
       ids.length > 5000 ||
-      ids.some((id) => typeof id !== 'string' || !id) ||
+      ids.some(
+        (id) => typeof id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id),
+      ) ||
       new Set(ids).size !== ids.length ||
       !['phone', 'ticket'].includes(type) ||
       !/^\d{4}-\d{2}-\d{2}$/.test(date)
     )
       return res.sendStatus(400);
-    const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' });
+    if (!Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)
+      return res.sendStatus(400);
     const where = { userId: req.userId, type, id: { in: ids } };
     const ok = await prisma.$transaction(
       async (tx) => {
-        const rows = await tx.attendance.findMany({ where, select: { openedAt: true } });
-        if (rows.length !== ids.length || rows.some((row) => day.format(row.openedAt) !== date))
-          return false;
+        const rows = await tx.$queryRaw`SELECT id FROM "Attendance"
+          WHERE "userId" = ${req.userId} AND type = ${type}
+          AND "openedAt" >= (${date}::date::timestamp AT TIME ZONE 'America/Sao_Paulo' AT TIME ZONE 'UTC')
+          AND "openedAt" < ((${date}::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo' AT TIME ZONE 'UTC')
+          FOR UPDATE`;
+        const confirmed = new Set(ids);
+        if (rows.length !== ids.length || rows.some((row) => !confirmed.has(row.id))) return false;
         const result = await tx.attendance.deleteMany({ where });
         if (result.count !== ids.length) throw new Error('Conflito na exclusão');
         return true;
@@ -99,10 +124,10 @@ module.exports = {
   async delete(req, res) {
     try {
       const { id } = req.params;
-      await prisma.attendance.deleteMany({
+      const result = await prisma.attendance.deleteMany({
         where: { id: String(id), userId: req.userId },
       });
-      return res.status(204).send();
+      return res.sendStatus(result.count ? 204 : 404);
     } catch (error) {
       console.error(error);
       return res.status(500).json({ error: 'Erro ao deletar atendimento' });

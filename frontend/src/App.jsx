@@ -285,7 +285,7 @@ function App() {
           setPending(null);
           setActiveMainTab('atendimentos');
         }}/>}
-      {pending && deferred && <button className="bg-amber-100 text-slate-900 p-2" onClick={()=>setDeferred(false)}>Recuperar atendimento</button>}
+      {pending && deferred && <button className="bg-amber-100 text-slate-900 p-2" onClick={()=>navigate(()=>setDeferred(false))}>Recuperar atendimento</button>}
       {/* TOAST GLOBAL */}
       {globalToast && (
         <div className="fixed top-20 right-8 bg-slate-800 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 z-[200] animate-in fade-in slide-in-from-top-5 dark:bg-slate-700 dark:border dark:border-slate-600">
