@@ -424,7 +424,11 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       200,
     );
     await click('Atendimentos');
-    const search = '[aria-label="Pesquisar nas tratativas"]';
+    await page.waitForSelector('.dh-collapsed');
+    await capture('collapsed');
+    await page.click('.dh-collapsed button');
+    await capture('expanded');
+    const search = '[aria-label="Pesquisa histórica"]';
     await page.waitForSelector(search);
     await page.type(search, 'rejeicao 225');
     await wait('6 atendimentos encontrados');
@@ -495,6 +499,8 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await page.waitForSelector('#attendance-form', { hidden: true });
     await wait('6 atendimentos encontrados');
     await click('Limpar filtros');
+    assert.equal(await page.$eval(search,el=>el.value),'rejeicao 225');
+    await click('Encerrar pesquisa');
     const trash = '[aria-label="Excluir atendimento ' + disposable.number + '"]';
     await page.waitForSelector(trash);
     await page.click(trash);

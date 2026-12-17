@@ -800,6 +800,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   <button
                     type="button"
                     onMouseDown={(e) => e.stopPropagation()}
+                    disabled={isCurrentlyFinalized}
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
@@ -870,6 +871,10 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
               onSubmit={handleFinalize}
               className="flex-1 overflow-y-auto p-6 flex flex-col gap-6"
             >
+              {isCurrentlyFinalized ? <dl className="grid gap-4 text-slate-800 dark:text-slate-100">
+              {Object.entries({descricao:'Descrição',companyName:'Razão social',cnpj:'CNPJ',ticket:'Ticket',category:'Categoria',tratativa:'Tratativa Final',notes:'Anotações Internas'}).map(([key,label])=>
+                form[key] && !(key==='ticket'&&form[key]==='#') && <div key={key}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap break-words">{form[key]}</dd></div>)}
+              </dl> : <>
               <div className="grid grid-cols-1 md:grid-cols-12 gap-5 shrink-0">
                 <div className="md:col-span-6 relative">
                   <label className="block text-sm font-semibold text-slate-700 mb-1 dark:text-slate-300">
@@ -1144,6 +1149,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                     onChange={(value,h)=>updateEditor('notes',value,h)} />
                 </div>
               </div>
+            </>}
             </form>
 
             <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-3 shrink-0 dark:bg-slate-800/50 dark:border-slate-800">
