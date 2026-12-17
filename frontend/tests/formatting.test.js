@@ -29,3 +29,24 @@ test('links com parênteses e restrição de protocolos', () => {
   for (const value of ['javascript:alert(1)', 'data:text/html,oi', '//example.org', 'file:///tmp/x'])
     assert.ok(!safeUrl(value));
 });
+
+const sample = readFileSync(new URL('./editor-preview.txt', import.meta.url), 'utf8');
+const contents = (s,kind) => parseFormatting(s).filter(t=>t.kind===kind).map(t=>s.slice(t.start,t.end));
+test('título de três hashtags',()=>assert.deepEqual(contents(sample,'heading'),['Configuração']));
+test('imagem não inverte negrito de texto vizinho',()=>{
+ assert.deepEqual(contents(sample,'bold').slice(0,2),['Preferências (![preferencias](images/cog.png))> Notas fiscais> Natureza de operação','Incluir']);
+});
+test('listas consecutivas com negrito multilinha',()=>{
+ for(const marker of ['•','-','*']){
+ const body='Produto\n'+marker+' NCM\n'+marker+' Grupo de Produtos';
+ assert.deepEqual(contents(marker+' **'+body+'**','bold'),[body])
+ }
+});
+test('links mantêm ênfase externa',()=>{
+ for(const [marker,kind] of [['*','italic'],['**','bold']]){
+ const body='[Hiperlink](https://example.com/path(x))';
+ const text=marker+body+marker;
+ assert.deepEqual(contents(text,kind),[body])
+ assert.deepEqual(contents(text,'link'),['Hiperlink'])
+ }
+});

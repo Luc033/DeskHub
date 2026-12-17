@@ -16,6 +16,13 @@ module.exports = async function checkEditor(page, ctrl, url, browser, chromium =
     }
   }
   if (chromium) {
+    if(process.env.EDITOR_SHOTS){
+      const sample=fs.readFileSync(path.join(__dirname,'../../frontend/tests/editor-preview.txt'),'utf8');
+      await enter(editor,sample);
+      await enter(notes,sample);
+      await page.evaluate(()=>document.activeElement.blur());
+      await page.screenshot({path:path.join(process.env.EDITOR_SHOTS,(process.env.BASELINE?'before':'after')+'.png')});
+    }
     await enter(editor, ref);
     await page.waitForSelector('.dh-bold');
     await ctrl('a');

@@ -1,0 +1,11 @@
+### Configuração
+
+Acesse o Menu **Preferências (![preferencias](images/cog.png))> Notas fiscais> Natureza de operação** clique em **Incluir** .
+
+• **Produto
+• NCM
+• Grupo de Produtos**
+
+**[Hiperlink em negrito](https://example.com)** e *[Hiperlink em itálico](https://example.com)*
+
+![DICA](https://i.imgur.com/V0FRmo0.png) Confira o cadastro antes de salvar.
