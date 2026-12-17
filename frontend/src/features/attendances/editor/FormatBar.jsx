@@ -1,4 +1,4 @@
-import {createElement} from 'react'
+import { createElement } from 'react';
 import { Heading3, Bold, Italic, Link, Code, List, ListOrdered, Image } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { pressed } from './formatCommands';
@@ -46,7 +46,7 @@ export default function FormatBar({ editorRef, label }) {
           }}
           className="p-1.5 rounded-md hover:bg-teal-100 dark:hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-teal-500 motion-safe:transition-colors aria-pressed:bg-teal-700 aria-pressed:text-white aria-[pressed=mixed]:bg-teal-200 aria-[pressed=mixed]:text-teal-900"
         >
-          {createElement(Icon,{size:16})}
+          {createElement(Icon, { size: 16 })}
         </button>
       ))}
       <span className="mx-1 h-5 border-r border-slate-300" />

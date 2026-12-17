@@ -111,7 +111,15 @@ function style(view, kind, warn) {
       content = text.slice(x, y);
     if (containing) {
       const t = containing;
-      if(tokens.some(other=>other.from===t.start&&other.to===t.end&&other.start===x&&other.end===y)){x=t.start;y=t.end}
+      if (
+        tokens.some(
+          (other) =>
+            other.from === t.start && other.to === t.end && other.start === x && other.end === y,
+        )
+      ) {
+        x = t.start;
+        y = t.end;
+      }
       x = Math.max(x, t.start);
       y = Math.min(y, t.end);
       content = text.slice(x, y);
