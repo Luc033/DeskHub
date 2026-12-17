@@ -1,6 +1,6 @@
 # 🚀 DeskHub Pro
 
-![Version](https://img.shields.io/badge/version-3.2.0-emerald.svg)
+![Version](https://img.shields.io/badge/version-3.2.1-emerald.svg)
 ![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?style=flat&logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat&logo=postgresql&logoColor=white)
@@ -57,9 +57,9 @@ cp .env.production.example .env
 
 ```
 
-## DeskHub 3.2.0
+## DeskHub 3.2.1
 
-A versão do produto vem de `frontend/package.json` e aparece no rodapé das páginas autenticadas. Consulte o [changelog](CHANGELOG.md) e o [relatório de validação](RELEASE-3.2.0.md).
+A versão do produto vem de `frontend/package.json` e aparece no rodapé das páginas autenticadas. Consulte o [changelog](CHANGELOG.md) e o [relatório de validação](RELEASE-3.2.1.md).
 
 ### KPIs
 
@@ -77,23 +77,51 @@ A tratativa mostra negrito, itálico, código, listas e links no próprio editor
 
 ### Atualização e testes
 
-Use PostgreSQL com as migrations versionadas. Em uma instalação já gerenciada pelo Prisma, revise `npx prisma migrate status` no diretório `backend`, faça backup e aplique `npx prisma migrate deploy` antes de executar a API. Bancos inicializados por db push ou com migrations interrompidas precisam de conferência do histórico antes do deploy. Não marque uma migration como aplicada sem verificar seu efeito.
+A 3.2.1 recupera a migration histórica `20260612120000_add_user_tratativa_preferences`. O arquivo original possui 137 bytes, LF e SHA-256 `d31654933a777181d2a1f6282a84cf92400196ae8bd9dd62e9b1d5f1b639cfa1`. Os dois campos opcionais de texto em `users` são preservados. Antes de atualizar, confirme o backup e suspenda gravações concorrentes.
 
-No Docker, atualizar somente o frontend não cria a tabela de metas. Na raiz do projeto, confira o histórico com `docker compose exec backend npx prisma migrate status`. Se houver apenas migrations pendentes conhecidas e o backup estiver pronto, execute os comandos abaixo. Se o Prisma indicar histórico divergente ou falha anterior, investigue antes de prosseguir.
+Para um banco **já atualizado**, use a raiz do projeto com o PostgreSQL ativo. Confira se o Git está na main e se há alterações locais. Se recuperou o SQL manualmente e ele aparece como arquivo não rastreado, confira o hash e guarde o arquivo fora do repositório antes do pull. Preserve quaisquer alterações locais.
 
-```sh
-docker compose exec backend npx prisma migrate deploy
-docker compose exec backend npx prisma generate
-docker compose restart backend
+```powershell
+git pull --ff-only origin main
+docker compose run --rm --no-deps backend npm run db:check
+docker compose run --rm --no-deps backend npx prisma migrate status
 ```
 
-O servidor de desenvolvimento regenera o cliente Prisma ao iniciar para atualizar volumes antigos. A aplicação das migrations continua explícita. Em Configurações → KPI, clique em **Tentar novamente** após a API reiniciar.
+Só prossiga se o resultado for `APPLIED`, o histórico estiver em dia e os comandos anteriores tiverem sido concluídos com sucesso. O Compose monta os fontes atuais. A atualização abaixo recria apenas a aplicação, preserva o volume do PostgreSQL e regenera o cliente Prisma no início do backend.
+
+```powershell
+docker compose build frontend
+docker compose up -d --no-deps --force-recreate --renew-anon-volumes backend frontend
+docker compose exec backend npm run db:check
+docker compose exec backend npx prisma migrate status
+docker compose ps
+```
+
+#### Instalação nova ou migrations pendentes
+
+Com o PostgreSQL disponível e a imagem do backend construída, use `docker compose run --rm --no-deps backend npm run db:deploy`. O comando executa a verificação de tratativas antes de chamar o Prisma. O uso direto de `prisma migrate deploy` pula essa verificação. Em instalações existentes, confira antes o histórico completo e o backup.
+
+| Resultado de db:check | Procedimento |
+|---|---|
+| APPLIED | Checksum e colunas conferidos. Não reaplicar a migration histórica. |
+| PENDING | Não há colunas nem registro ativo dessa migration. Revise as demais pendências antes do deploy. |
+| REVIEW_BASELINE | As duas colunas TEXT opcionais existem sem registro ativo. O deploy fica bloqueado para prevenir duplicidade. |
+| NO_BASELINE, HISTORY_CONFLICT, SCHEMA_CONFLICT ou CHECKSUM_CONFLICT | Interrompa. Verifique o banco de destino, as colunas, o arquivo original e o histórico completo. Não force a reconciliação. |
+
+Somente em `REVIEW_BASELINE`, após comprovar a equivalência integral do SQL, a validade das migrations anteriores e a existência do backup, o responsável pelo banco pode registrar a execução prévia usando o Prisma. Não execute esta etapa se a migration já estiver registrada.
+
+```powershell
+docker compose run --rm --no-deps backend npx prisma migrate resolve --applied 20260612120000_add_user_tratativa_preferences
+docker compose run --rm --no-deps backend npm run db:check
+```
+
+Confira `APPLIED` antes de considerar outras migrations. Não edite a tabela de histórico, não redefina o banco e não remova volumes de dados.
 
 Para reproduzir a suíte, use Node 22 ou superior, Chromium e um banco PostgreSQL local dedicado chamado `deskhub_test`. Aponte `DATABASE_URL` para esse banco em `127.0.0.1` e defina `CHROME_BIN` caso o Chromium esteja fora de `/usr/bin/chromium`. Defina `FIREFOX_BIN` com o caminho do executável para incluir o segundo navegador.
 
 ```bash
 (cd frontend && npm ci && npm run lint && npm test && npm run build)
-(cd backend && npm ci && npx prisma generate && npx prisma migrate deploy && npm test)
+(cd backend && npm ci && npx prisma generate && npm run db:deploy && npm test)
 ```
 
 A suíte usa contas efêmeras, uma API em porta local aleatória e o build do frontend. A BrasilAPI e os itens dos menus são simulados. Não use banco de produção, backups pessoais ou chaves reais.

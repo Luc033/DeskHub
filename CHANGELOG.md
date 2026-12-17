@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.2.1] — 2026-12-17
+
+- Recuperada a migration histórica das preferências de tratativa, com checksum original e LF. Modelo User sincronizado com as duas colunas opcionais.
+- Adicionada verificação antes da implantação para detectar duplicidade, schema parcial e checksum divergente.
+- Corrigida a reutilização de dependências antigas do frontend no Docker. O backend de desenvolvimento regenera o Prisma Client.
+- A tela de metas identifica falhas de atualização e permite tentar novamente.
+- Protegidos rascunhos contra revisões divergentes em outra aba. Ampliados testes de concorrência, CNPJ, editores, clipboard e finalização.
+
+Veja o [relatório técnico](RELEASE-3.2.1.md) e as [instruções de atualização](README.md#atualização-e-testes).
+
 ## [3.2.0] — 2026-12-17
 
 ### Added
