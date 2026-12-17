@@ -148,7 +148,7 @@
   animation: dh-fade 0.16s reverse forwards;
 }
 .dh-wide {
-  width: min(1100px, 95vw);
+  width: min(960px, 95vw);
   margin: auto !important;
 }
 .dh-close {
