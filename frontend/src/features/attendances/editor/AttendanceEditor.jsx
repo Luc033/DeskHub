@@ -1,3 +1,4 @@
+import { run, shortcut } from './formatCommands';
 import { Compartment, EditorState } from '@codemirror/state';
 import { formatting } from './formattingDecorations';
 import LinkEditorPopover from './LinkEditorPopover';
@@ -32,6 +33,7 @@ export default function AttendanceEditor({
   ...callbacks
 }) {
   const [link, setLink] = useState(null);
+  const [warning,setWarning]=useState('');
   const host = useRef(null);
   const initial = useRef(initialValue);
   const initialMode = useRef(preview);
@@ -40,6 +42,11 @@ export default function AttendanceEditor({
     handlers.current = callbacks;
   });
   useLayoutEffect(() => {
+    function command(kind){
+      setWarning('')
+      return run(view,kind,{warn:setWarning,open:setLink})
+    }
+    const toolbar=e=>command(e.detail)
     const view = new EditorView({
       parent: host.current,
       doc: initial.current,
@@ -56,7 +63,12 @@ export default function AttendanceEditor({
           ...(readOnly ? { 'aria-readonly': 'true', tabindex: '0' } : {}),
         }),
         readOnly ? [] : EditorView.domEventHandlers({
-          keydown: (e) => !e.isComposing && handlers.current.onKeyDown?.(e),
+          keydown: (e) => {
+ if(e.isComposing||e.keyCode===229)return false
+ if(handlers.current.onKeyDown?.(e))return true
+ const kind=shortcut(e)
+ return kind?command(kind):false
+ },
           focus: () => {
             handlers.current.onFocus?.();
           },
@@ -67,6 +79,7 @@ export default function AttendanceEditor({
         }),
         keymap.of([...historyKeymap, ...defaultKeymap]),
         readOnly ? [] : EditorView.updateListener.of((update) => {
+          if(update.docChanged||update.selectionSet)update.view.dom.dispatchEvent(new Event('dh-selection'))
           if (!update.docChanged) {
             if (update.selectionSet && !update.state.selection.eq(update.startState.selection))
               handlers.current.onBlur?.();
@@ -87,8 +100,10 @@ export default function AttendanceEditor({
         }),
       ],
     });
+    view.dom.addEventListener('dh-format',toolbar)
     editorRef.current = view;
     return () => {
+      view.dom.removeEventListener('dh-format',toolbar)
       editorRef.current = null;
       view.destroy();
     };
@@ -103,6 +118,7 @@ export default function AttendanceEditor({
   }, [editorRef, preview]);
   return (
     <>
+      {warning&&<button type="button" role="alert" className="text-xs text-amber-800 bg-amber-50 p-1" onClick={()=>setWarning('')}>{warning} ×</button>}
       {link && <LinkEditorPopover link={link} onClose={() => setLink(null)} />}
       <div ref={host} className="flex-1 min-h-0 overflow-hidden text-slate-700 dark:text-slate-200" />
     </>

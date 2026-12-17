@@ -1,3 +1,4 @@
+import FormatBar from './FormatBar';
 import { Undo, Redo, Eraser, Eye, CodeXml } from 'lucide-react';
 import { undo, redo } from '@codemirror/commands';
 import { replace } from './editorCommands';
@@ -15,7 +16,8 @@ export default function EditorToolbar({ label, readOnly, editorRef, available, r
     ['Limpar', Eraser, (view) => replace(view, reset(), 0, view.state.doc.length), true],
   ];
   return (
-    <div className="flex gap-1 items-center">
+    <div className="flex flex-wrap gap-1 items-center">
+      {!readOnly && <FormatBar editorRef={editorRef} label={label} />}
       <button
         type="button"
         title={modeLabel}

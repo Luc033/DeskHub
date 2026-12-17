@@ -1,0 +1,118 @@
+import {isolateHistory} from '@codemirror/commands'
+import {parseFormatting} from './formattingParser.js'
+const marks={bold:'**', italic:'*',code:'`'}
+const cache=new WeakMap()
+function analysis(doc){
+ if(!cache.has(doc)){
+ const text=doc.toString()
+ const fences=[]
+ let open
+ for(const m of text.matchAll(/^[ \t]*```.*$/gm)){
+ if(open===undefined) open=m.index
+ else {fences.push([open,m.index+m[0].length]);open=undefined}
+ }
+ if(open!==undefined)fences.push([open,text.length])
+ cache.set(doc,{text,tokens:parseFormatting(text),fences})
+ }
+ return cache.get(doc)
+}
+export function shortcut(e){
+ if(e.isComposing||e.keyCode===229||e.altKey||e.getModifierState?.('AltGraph'))return
+ if(!e.ctrlKey&&!e.metaKey)return e.key==='Enter'&&!e.shiftKey?'enter':undefined
+ if(e.shiftKey)return {Digit3:'heading',Digit7:'ordered',Digit8:'bullet'}[e.code]??{'#':'heading','&':'ordered','*':'bullet','3':'heading','7':'ordered','8':'bullet'}[e.key]
+ return {b:'bold',i:'italic',k:'link'}[e.key.toLowerCase()]
+}
+function dispatch(view,changes,from,to=from){
+ const reverse=view.state.selection.main.anchor>view.state.selection.main.head
+ const selection=from===undefined?undefined:reverse?{anchor:to,head:from}:{anchor:from,head:to}
+ view.dispatch({changes,selection,scrollIntoView:true,annotations:isolateHistory.of('full')})
+ return true
+}
+function protectedRange(state,kind){
+ const {from,to}=state.selection.main
+ const {tokens,fences}=analysis(state.doc)
+ if(fences.some(([a,b])=>a<=to&&from<=b))return true
+ return tokens.some(t=>{
+ if(!['link','image','code','bold','italic'].includes(t.kind)||from>=t.to||to<=t.from||from<=t.from&&to>=t.to)return false
+ if(['link','image'].includes(t.kind))return true
+ return (t.kind==='code'&&kind!=='code')||from<t.start||to>t.end
+ })
+}
+export function pressed(state,kind){
+ const s=state.selection.main
+ if(['heading','ordered','bullet'].includes(kind)){
+ const items=lines(state).map(l=>l.kind===kind)
+ return items.some(Boolean)?items.every(Boolean)||'mixed':false
+ }
+ let mixed=false
+ for(const t of analysis(state.doc).tokens){
+ if(t.kind!==kind)continue
+ if(s.from>=t.start&&s.to<=t.end||s.from===t.from&&s.to===t.to)return true
+ if(s.from<t.to&&s.to>t.from)mixed=true
+ }
+ return mixed?'mixed':false
+}
+function style(view,kind,warn){
+ const {doc,selection:{main:s}}=view.state
+ const {text,tokens}=analysis(doc)
+ const mark=marks[kind], n=mark.length
+ const a=s.from,b=s.to
+ const refuse=()=>{warn('Seleção ambígua. Selecione o texto completo sem cortar a sintaxe.');return true}
+ if(protectedRange(view.state,kind))return refuse()
+ if(s.empty){
+ const t=tokens.find(t=>t.kind===kind&&t.start<=a&&a<=t.end)
+ if(t&&a===t.end)return dispatch(view,[],t.to)
+ if(t)return refuse()
+ if(a>=n&&text.slice(a-n,a+n)===mark+mark&&!tokens.some(t=>t.from<a+n&&t.to>a-n&&t.kind===kind))return dispatch(view,{from:a-n,to:a+n,insert:''},a-n)
+ return dispatch(view,{from:a,insert:mark+mark},a+n)
+ }
+ const changes=[]
+ let start,finish,delta=0
+ const pattern=kind==='code'?/[^\n]+/g:/[^\n]+(?:\n(?![ \t]*\n)[^\n]+)*/g
+ for(const m of text.slice(a,b).matchAll(pattern)){
+ let x=a+m.index,y=x+m[0].length
+ if(!m[0].trim())continue
+ const containing=tokens.find(t=>t.kind===kind&&(t.start<=x&&y<=t.end||t.from===x&&t.to===y))
+ const whole=tokens.filter(t=>t.kind===kind&&x<=t.from&&y>=t.to)
+ let before='',after='',content=text.slice(x,y)
+ if(containing){
+ const t=containing
+ x=Math.max(x,t.start);y=Math.min(y,t.end)
+ content=text.slice(x,y)
+ if(x===t.start)x=t.from;else before=mark
+ if(y===t.end)y=t.to;else after=mark
+ }else{
+ if(kind==='code'&&content.includes('`')&&!whole.length)return refuse()
+ for(const t of whole.reverse())content=content.slice(0,t.from-x)+text.slice(t.start,t.end)+content.slice(t.to-x)
+ const lead=content.match(/^\s*/)[0],trail=content.match(/\s*$/)[0]
+ before=lead+mark;after=mark+trail;content=content.trim()
+ }
+ const insert=before+content+after
+ start??=x+delta+before.length
+ finish=x+delta+insert.length-after.length
+ delta+=insert.length-(y-x)
+ changes.push({from:x,to:y,insert})
+ }
+ if(!changes.length)return refuse()
+ const next=view.state.changes(changes).apply(doc)
+ const nextTokens=analysis(next).tokens
+ for(const type of ['link','image','code','bold','italic']){
+ const count=list=>list.filter(t=>t.kind===type).length
+ if(type!==kind&&count(nextTokens)<count(tokens))return refuse()
+ }
+ if(!tokens.some(t=>t.kind===kind&&t.from<b&&t.to>a)&&!nextTokens.some(t=>t.kind===kind&&t.start<=start&&t.end>=start))return refuse()
+ return dispatch(view,changes,start,finish)
+}
+export function run(view,kind,{warn=()=>{},open=()=>{}}={}){
+ if(view.state.readOnly)return false
+ const {doc,selection:{main:s}}=view.state
+ if(marks[kind])return style(view,kind,warn)
+ if(kind==='link'||kind==='image'){
+ const existing=kind==='link'&&analysis(doc).tokens.find(t=>t.kind==='link'&&t.from<=s.from&&s.to<=t.to)
+ if(!existing&&protectedRange(view.state,kind)){warn('Selecione fora do código, imagem ou link.');return true}
+ const box=view.coordsAtPos(s.head)??view.dom.getBoundingClientRect()
+ open({kind,view,doc,left:box.left,bottom:box.bottom,from:s.from,to:s.to,title:view.state.sliceDoc(s.from,s.to),url:'',...existing})
+ return true
+ }
+ return lineCommand(view,kind)
+}
