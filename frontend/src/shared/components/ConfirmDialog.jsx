@@ -1,74 +1,77 @@
-import { useEffect, useRef, useState, useId } from 'react';
+import { useState, useRef } from 'react';
+import PanelDialog from './PanelDialog';
+import { Trash2, History, Clock } from 'lucide-react';
 
 export default function ConfirmDialog({
   title,
   description,
   children,
-  confirmText,
-  cancelText,
   onConfirm,
-  onCancel,
   onDismiss,
+  confirmText,
+  onDiscard,
+  discardText,
+  danger = false,
+  icon,
+  wide,
 }) {
-  const ref = useRef(null);
-  const id = useId();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => {
-    const dialog = ref.current;
-    const previous = document.activeElement;
-    dialog.showModal();
-    return () => {
-      dialog.close();
-      previous?.focus();
-    };
-  }, []);
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  const Icon = icon ?? (danger ? Trash2 : History);
   async function run(action) {
-    if (busy) return;
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
+    setError('');
     try {
       await action();
-    } catch (err) {
-      setError(err.message);
+    } catch (e) {
+      setError(e.message || 'Não foi possível concluir a ação.');
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby={id}
-      aria-describedby={id + '-desc'}
-      className="m-auto max-w-md rounded-2xl p-6 shadow-xl backdrop:bg-slate-950/60 dark:bg-slate-800 dark:text-white"
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!busy) onDismiss?.();
-      }}
-    >
-      <h2 id={id} className="text-xl font-bold">
-        {title}
-      </h2>
-      <p id={id + '-desc'} className="my-4 text-sm">
-        {description}
-      </p>
-      {children}
-      {error && (
-        <p role="alert" className="text-red-500">
-          {error}
-        </p>
+    <PanelDialog {...{ title, description, danger, busy, onDismiss, wide }} icon={Icon}>
+      {(close) => (
+        <>
+          {children}
+          {error && (
+            <p className="text-red-600 dark:text-red-300 mt-4" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="dh-actions">
+            {danger && (
+              <button className="dh-btn" disabled={busy} onClick={close}>
+                Cancelar
+              </button>
+            )}
+            <button
+              className={'dh-btn ' + (danger ? 'dh-delete' : 'dh-primary')}
+              disabled={busy}
+              onClick={() => run(onConfirm)}
+            >
+              <Icon size={20} />
+              {busy ? 'Aguarde…' : confirmText}
+            </button>
+            {!danger && (
+              <button className="dh-btn" disabled={busy} onClick={close}>
+                <Clock size={20} />
+                Recuperar depois
+              </button>
+            )}
+            {onDiscard && (
+              <button className="dh-btn dh-soft-delete" disabled={busy} onClick={() => run(onDiscard)}>
+                <Trash2 size={20} />
+                {discardText}
+              </button>
+            )}
+          </div>
+        </>
       )}
-      <div className="flex gap-3 justify-end mt-5 text-sm">
-        <button
-          disabled={busy}
-          className="bg-emerald-700 text-white px-4 py-2 rounded-lg"
-          onClick={() => run(onConfirm)}
-        >
-          {confirmText}
-        </button>
-        <button disabled={busy} onClick={() => run(onCancel)}>
-          {cancelText}
-        </button>
-      </div>
-    </dialog>
+    </PanelDialog>
   );
 }

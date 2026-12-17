@@ -297,7 +297,29 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await select(0, 2018);
     await select(2, 1);
     await wait('01/03');
+    const disposable = await prisma.attendance.create({data:{userId:a,type:'phone',descricao:'Teste de exclusão'}});
+    const otherUser = await prisma.attendance.create({data:{userId:b,type:'phone'}});
+    const date = disposable.openedAt.toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
+    const removeBatch = ids => fetch(url+'/api/attendances/batch',{method:'DELETE',
+      headers:{Authorization:'Bearer '+token(a),'Content-Type':'application/json'},
+      body:JSON.stringify({date,ids,type:'phone'})});
+    assert.equal((await removeBatch([disposable.id,otherUser.id])).status,409);
+    assert.equal(await prisma.attendance.count({where:{id:{in:[disposable.id,otherUser.id]}}}),2);
+    const temp=await prisma.attendance.create({data:{userId:a,type:'phone',openedAt:disposable.openedAt}});
+    assert.equal((await removeBatch([temp.id])).status,204);
     await click('Atendimentos');
+    const trash='[aria-label="Excluir atendimento '+disposable.number+'"]';
+    await page.waitForSelector(trash);
+    await page.click(trash);
+    await wait('Excluir atendimento?');
+    await page.waitForSelector('dialog[open]');
+    if(process.env.UI_SHOTS)await page.screenshot({path:path.join(process.env.UI_SHOTS,'delete.png')});
+    await click('Cancelar');
+    await page.waitForSelector('dialog[open]',{hidden:true});
+    await page.click(trash);
+    await click('Excluir atendimento');
+    await page.waitForSelector(trash,{hidden:true});
+    assert.equal(await prisma.attendance.count({where:{id:disposable.id}}),0);
     await page.waitForFunction(() => document.querySelector('input[type=number]')?.value === '6');
     await new Promise((resolve) => setTimeout(resolve, 1200));
     const today = (await (await api(a, 'kpis')).json()).find((row) => row.id !== before[0].id);
@@ -392,6 +414,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await page.click('button[type=submit]');
     await page.waitForSelector('dialog[open]');
     await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog[open]', {hidden:true});
     assert.deepEqual((await draft()).form, pending.form);
     await click('Recuperar atendimento');
     await page.waitForSelector('dialog[open]');

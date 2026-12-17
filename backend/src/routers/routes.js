@@ -247,6 +247,8 @@ routes.put(
   AttendanceController.finalize
 );
 
+routes.delete('/attendances/batch', AttendanceController.deleteBatch);
+
 routes.delete(
   '/attendances/:id',
   AttendanceController.delete

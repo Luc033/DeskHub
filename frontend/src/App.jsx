@@ -276,9 +276,9 @@ function App() {
       </PanelDialog>}
       {pending && !deferred && <ConfirmDialog title="Recuperar atendimento"
         description="Encontramos um atendimento que não foi salvo integralmente. Deseja continuar de onde parou?"
-        confirmText="Recuperar atendimento" cancelText="Descartar rascunho"
+        confirmText="Recuperar atendimento" discardText="Descartar rascunho"
         onDismiss={()=>setDeferred(true)}
-        onCancel={()=>{if(!clearDraft(pending)) throw new Error('Rascunho alterado. Recarregue a página.'); setPending(null);}}
+        onDiscard={()=>{if(!clearDraft(pending)) throw new Error('Rascunho alterado. Recarregue a página.'); setPending(null);}}
         onConfirm={()=>{
           setRecovery(pending);
           setPending(null);

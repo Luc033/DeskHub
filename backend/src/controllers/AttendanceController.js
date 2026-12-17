@@ -68,6 +68,34 @@ module.exports = {
     }
   },
 
+  async deleteBatch(req, res) {
+    const { ids, type, date } = req.body ?? {};
+    if (
+      !Array.isArray(ids) ||
+      !ids.length ||
+      ids.length > 5000 ||
+      ids.some((id) => typeof id !== 'string' || !id) ||
+      new Set(ids).size !== ids.length ||
+      !['phone', 'ticket'].includes(type) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date)
+    )
+      return res.sendStatus(400);
+    const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' });
+    const where = { userId: req.userId, type, id: { in: ids } };
+    const ok = await prisma.$transaction(
+      async (tx) => {
+        const rows = await tx.attendance.findMany({ where, select: { openedAt: true } });
+        if (rows.length !== ids.length || rows.some((row) => day.format(row.openedAt) !== date))
+          return false;
+        const result = await tx.attendance.deleteMany({ where });
+        if (result.count !== ids.length) throw new Error('Conflito na exclusão');
+        return true;
+      },
+      { isolationLevel: 'Serializable' },
+    );
+    return res.sendStatus(ok ? 204 : 409);
+  },
+
   async delete(req, res) {
     try {
       const { id } = req.params;

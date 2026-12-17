@@ -1,3 +1,4 @@
+import DeleteAttendance from './features/attendances/DeleteAttendance';
 import AttendanceEditor from './features/attendances/editor/AttendanceEditor';
 import EditorToolbar from './features/attendances/editor/EditorToolbar';
 import {replace} from './features/attendances/editor/editorCommands';
@@ -413,25 +414,18 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   const handleCloseModal = () => finish(false);
   const handleFinalize = e => {e.preventDefault(); finish(true);};
 
-  const handleDelete = async (id, e) => {
-    if (e) e.stopPropagation();
-    if (
-      window.confirm(
-        "Tem certeza que deseja apagar este registo para sempre?",
-      )
-    ) {
-      try {
-        await apiCall(`/api/attendances/${id}`, {
-          method: "DELETE",
-        });
-        await reloadAttendances();
-        showToast("Registo apagado!");
-      } catch (error) {
-        console.error('Erro ao deletar:', error);
-        showToast('Erro ao deletar atendimento.');
-      }
-    }
-  };
+  const [deletion,setDeletion]=useState(null);
+  async function confirmDelete(){
+    const ids=deletion.rows.map(row=>row.id);
+    const res=await apiCall('/api/attendances/'+(deletion.bulk?'batch':encodeURIComponent(ids[0])),{
+      method:'DELETE',
+      ...(deletion.bulk?{headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,type:deletion.rows[0].type,date:deletion.date})}:{})
+    });
+    if(!res.ok)throw new Error('Não foi possível excluir. Confira os registros e tente novamente.');
+    setAttendances(prev=>prev.filter(row=>!ids.includes(row.id)));
+    setDeletion(null);
+    showToast(deletion.bulk?'Atendimentos excluídos.':'Atendimento excluído.');
+  }
 
   const currentLocalDateString = operationalDate();
 
@@ -459,29 +453,6 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   const isCurrentlyFinalized = editingId
     ? attendances.find((a) => a.id === editingId)?.status === "finalized"
     : false;
-
-  const handleDeleteAll = async () => {
-    if (
-      window.confirm(
-        "CUIDADO: Deseja excluir permanentemente TODOS os atendimentos nesta aba?",
-      )
-    ) {
-      for (const att of filteredAttendances) {
-        try {
-          const res = await fetch(`/api/attendances/${att.id}`, {
-            method: "DELETE",
-          });
-          if (!res.ok) throw new Error();
-        } catch {
-          await reloadAttendances();
-          return showToast('Falha ao excluir todos os atendimentos.');
-        }
-      }
-      const idsToRemove = filteredAttendances.map((a) => a.id);
-      setAttendances(attendances.filter((a) => !idsToRemove.includes(a.id)));
-      showToast("Todos os registros foram apagados!");
-    }
-  };
 
   const handleDropdownToggle = async (type) => {
     close();
@@ -610,6 +581,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
           <span className="font-medium text-sm">{toast}</span>
         </div>
       )}
+      {deletion && <DeleteAttendance selection={deletion} onDismiss={()=>setDeletion(null)} onConfirm={confirmDelete}/>}
       <AutocompletePopover
         popup={popup}
         listRef={listRef}
@@ -733,7 +705,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
 
           {filteredAttendances.length > 0 && (
             <button
-              onClick={handleDeleteAll}
+              onClick={()=>setDeletion({rows:filteredAttendances,bulk:true,date:selectedDate})}
               className="flex-1 sm:flex-none flex justify-center items-center gap-2 text-red-600 bg-red-50 hover:bg-red-100 px-4 py-2.5 rounded-xl font-bold text-sm transition-colors border border-red-100 dark:bg-red-950/30 dark:border-red-900/50 dark:hover:bg-red-900/40 dark:text-red-400"
             >
               <Trash2 size={16} /> Excluir todos
@@ -1395,9 +1367,9 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
 
       {/* LISTAGEM DE ATENDIMENTOS NA TELA PRINCIPAL */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {filteredAttendances.map((att, index) => {
+        {filteredAttendances.map((att) => {
           const isInProgress = att.status === "in_progress";
-          const displayNumber = filteredAttendances.length - index;
+          const displayNumber = att.number;
 
           return (
             <div
@@ -1427,7 +1399,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   Nº {displayNumber}
                 </h4>
                 <button
-                  onClick={(e) => handleDelete(att.id, e)}
+                  aria-label={"Excluir atendimento "+att.number} onClick={e=>{e.stopPropagation();setDeletion({rows:[att]})}}
                   className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors shrink-0 dark:hover:bg-red-950/30 dark:hover:text-red-400"
                 >
                   <Trash2 size={16} />
