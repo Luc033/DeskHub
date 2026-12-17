@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.3.1] — 2026-12-17
+
+- Concluído o roteiro integral da 3.3.0 com busca autenticada no PostgreSQL, cinco campos padrão, operadores, filtros estruturados, paginação e visualização somente leitura.
+- Exclusão coletiva exige EXCLUIR e valida o conjunto da data. Descarte de rascunho exige confirmação adicional. Ajustes de foco, metas, guardas de navegação e estados de erro.
+- A migration aditiva 20261217000200_attendance_search cria extensões, projeção sincronizada e índices. Consulte [medições e ressalvas](RELEASE-3.3.0.md) e [atualização com backup](docs/ATUALIZAR-3.3.1.md).
+
 ## [3.3.0] — 2026-12-17
 
 - Metas de KPI com quatro cartões, edição decimal brasileira, validação por campo, restauração confirmada e proteção de saída.
