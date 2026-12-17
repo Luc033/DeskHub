@@ -72,6 +72,11 @@ function scanLine(text, from, stop, tokens, stack) {
   const marker = line.match(/^([ \t]*)(\d+\.|[-*])[ \t]+/);
   const ordered = marker?.[2].endsWith('.');
   let i=from;
+  if(/^### [ \t]*\S/.test(line)){
+    stack.length=0;
+    tokens.push({kind:'heading',from,start:from+4,end:stop,to:stop});
+    i+=4;
+  }
   if(marker){
     const start=i+marker[1].length;
     if(ordered) tokens.push({kind:'ordered',from:start,to:stop,start,end:stop});

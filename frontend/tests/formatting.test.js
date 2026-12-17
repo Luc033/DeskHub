@@ -50,3 +50,8 @@ test('links mantêm ênfase externa',()=>{
  assert.deepEqual(contents(text,'link'),['Hiperlink'])
  }
 });
+
+test('somente ### no início com conteúdo',()=>{
+ for(const text of ['#1234','###','###  ','#### título','###tag','  ### título','`### código`','https://example.com/### título','\\### teste'])
+ assert.deepEqual(contents(text,'heading'),[])
+})

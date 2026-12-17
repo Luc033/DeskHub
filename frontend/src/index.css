@@ -557,3 +557,10 @@
 .dh-search.dh-searching {max-width:480px;transition-duration:280ms}
 .dh-chip {max-width:100%;overflow-wrap:anywhere}
 @media(max-width:760px){.dh-search.dh-searching{max-width:100%}.dh-search{margin:0}}
+
+.cm-editor .cm-content .cm-line.dh-editor-heading {
+  padding: 6px 4px 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: inherit;
+}

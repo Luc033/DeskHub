@@ -1,3 +1,4 @@
+import { StateField } from '@codemirror/state';
 import { Decoration, ViewPlugin, WidgetType, EditorView } from '@codemirror/view';
 import { parseFormatting } from './formattingParser';
 
@@ -19,11 +20,28 @@ class Marker extends WidgetType {
   }
 }
 
+// A decoração direta de linha participa da medição de altura do CodeMirror.
+function analyze(state) {
+  const tokens=parseFormatting(state.doc.toString());
+  const lines=Decoration.set(tokens.filter(t=>t.kind==='heading').map(t=>
+    Decoration.line({class:'dh-editor-heading'}).range(t.from)));
+  return {tokens,lines};
+}
+const syntax=StateField.define({
+ create:analyze,
+ update:(old,tr)=>tr.docChanged?analyze(tr.state):old,
+ provide:field=>EditorView.decorations.from(field, value=>value.lines)
+});
+
 function decorate(view, tokens) {
   const ranges = [];
   const { head } = view.state.selection.main;
   for (const { kind, from, to, start, end } of tokens) {
     const editing = view.hasFocus && head >= from && head <= to;
+    if(kind==='heading'){
+      if(!editing) ranges.push(Decoration.replace({}).range(from,start));
+      continue;
+    }
     if (kind === 'bullet' || kind === 'image') {
       if (!editing) {
         const label = kind === 'bullet' ? '•' : '▧ ' + view.state.sliceDoc(start, end);
@@ -44,11 +62,11 @@ export function formatting(openLink) {
   const plugin = ViewPlugin.fromClass(
     class {
       constructor(view) {
-        this.tokens = parseFormatting(view.state.doc.toString());
+        this.tokens = view.state.field(syntax).tokens;
         this.decorations = decorate(view, this.tokens);
       }
       update(update) {
-        if (update.docChanged) this.tokens = parseFormatting(update.state.doc.toString());
+        if (update.docChanged) this.tokens = update.state.field(syntax).tokens;
         if (update.docChanged || update.selectionSet || update.focusChanged)
           this.decorations = decorate(update.view, this.tokens);
       }
@@ -56,7 +74,7 @@ export function formatting(openLink) {
     { decorations: (v) => v.decorations },
   );
   return [
-    plugin,
+    syntax,\n    plugin,
     EditorView.domEventHandlers({
       mousedown(event, view) {
         const link = event.target.closest('[data-link-start]');
