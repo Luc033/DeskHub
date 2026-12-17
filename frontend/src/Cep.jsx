@@ -30,7 +30,7 @@ export default function Cep() {
       } else {
         setCepResult(dados);
       }
-    } catch (err) {
+    } catch {
       setCepError('Erro de conexão. Tente novamente mais tarde.');
     } finally { 
       setCepLoading(false); 

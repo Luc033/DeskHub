@@ -1,12 +1,15 @@
-import React, { createContext, useState, useEffect } from 'react';
-
-
-export const AuthContext = createContext({});
+import { useState, useEffect } from 'react';
+import {AuthContext} from './auth';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(()=>Boolean(localStorage.getItem('deskhub_token')));
   const [sessionExpiredMessage, setSessionExpiredMessage] = useState(null);
+
+  function logout() {
+    localStorage.removeItem('deskhub_token');
+    setUser(null);
+  }
 
   // Escuta evento de token expirado
   useEffect(() => {
@@ -17,8 +20,15 @@ export function AuthProvider({ children }) {
       setTimeout(() => setSessionExpiredMessage(null), 5000);
     };
 
-    window.addEventListener('auth:token-expired', handleTokenExpired);
-    return () => window.removeEventListener('auth:token-expired', handleTokenExpired);
+    const changed = event => {
+      if (event.key === 'deskhub_token' || event.key === null) setUser(null);
+    };
+    window.addEventListener('storage',changed);
+    window.addEventListener('auth:token-expired',handleTokenExpired);
+    return () => {
+      window.removeEventListener('storage',changed);
+      window.removeEventListener('auth:token-expired',handleTokenExpired);
+    };
   }, []);
 
   // Assim que o site abre, verifica se já tem um token salvo
@@ -35,14 +45,12 @@ export function AuthProvider({ children }) {
         throw new Error('Token inválido');
       })
       .then(data => {
-        setUser(data);
+        if (localStorage.getItem('deskhub_token') === recoveredToken) setUser(data);
       })
       .catch(() => {
-        logout(); // Se der erro (expirou), desloga
+        if (localStorage.getItem('deskhub_token') === recoveredToken) logout();
       })
       .finally(() => setLoading(false));
-    } else {
-      setLoading(false);
     }
   }, []);
 
@@ -77,11 +85,6 @@ export function AuthProvider({ children }) {
       const data = await res.json();
       throw new Error(data.error || 'Erro ao registrar');
     }
-  };
-
-  const logout = () => {
-    localStorage.removeItem('deskhub_token');
-    setUser(null);
   };
 
   return (

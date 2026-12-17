@@ -150,65 +150,6 @@ function getMetricAlias(metric) {
   return `${metric.aggregation}_${metric.field}`;
 }
 
-function formatMoney(value) {
-  const number = Number(value);
-
-  if (!Number.isFinite(number)) {
-    return value ?? "-";
-  }
-
-  return new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(number);
-}
-
-function formatNumber(value) {
-  const number = Number(value);
-
-  if (!Number.isFinite(number)) {
-    return value ?? "-";
-  }
-
-  return new Intl.NumberFormat("pt-BR", {
-    maximumFractionDigits: 4,
-  }).format(number);
-}
-
-function formatDate(value) {
-  if (!value) return "-";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return new Intl.DateTimeFormat("pt-BR").format(date);
-}
-
-function formatCell(value, column) {
-  if (value === null || value === undefined || value === "") {
-    return "-";
-  }
-
-  const type = column?.type;
-
-  if (type === "money") {
-    return formatMoney(value);
-  }
-
-  if (["number", "decimal", "integer"].includes(type)) {
-    return formatNumber(value);
-  }
-
-  if (type === "date" || type === "datetime") {
-    return formatDate(value);
-  }
-
-  return String(value);
-}
-
 async function readJsonResponse(response) {
   const text = await response.text();
 

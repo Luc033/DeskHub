@@ -66,6 +66,8 @@ function getDefaultVisibleColumns(columns) {
 // COMPONENTE
 // ==========================================================
 
+const EMPTY = [];
+
 export default function AnalysisResults({
   inspectionSummary,
   analysis,
@@ -77,10 +79,10 @@ export default function AnalysisResults({
   onOpenSidebar,
 }) {
   const columns =
-    analysis?.columns || [];
+    analysis?.columns || EMPTY;
 
   const rows =
-    analysis?.rows || [];
+    analysis?.rows || EMPTY;
 
   const [search, setSearch] =
     useState("");
@@ -113,68 +115,17 @@ export default function AnalysisResults({
       [columns],
     );
 
-  useEffect(() => {
-    if (columns.length === 0) {
-      setVisibleColumns([]);
-      return;
-    }
-
-    setVisibleColumns(
-      (current) => {
-        const available =
-          new Set(
-            columns.map(
-              (column) =>
-                column.id,
-            ),
-          );
-
-        const stillValid =
-          current.filter(
-            (id) =>
-              available.has(id),
-          );
-
-        /*
-         * Se ainda não havia configuração de colunas,
-         * ou nenhuma das antigas existe mais,
-         * usamos o padrão da análise nova.
-         */
-        if (
-          stillValid.length === 0
-        ) {
-          return getDefaultVisibleColumns(
-            columns,
-          );
-        }
-
-        /*
-         * Novas colunas retornadas pela API entram
-         * automaticamente na primeira atualização.
-         */
-        const currentSet =
-          new Set(stillValid);
-
-        const missing =
-          columns
-            .map(
-              (column) =>
-                column.id,
-            )
-            .filter(
-              (id) =>
-                !currentSet.has(
-                  id,
-                ),
-            );
-
-        return [
-          ...stillValid,
-          ...missing,
-        ];
-      },
-    );
-  }, [columns]);
+  // Reconciliar a seleção apenas quando a API devolver um conjunto novo.
+  const [previousColumns, setPreviousColumns] = useState(null);
+  if (columns !== previousColumns) {
+    setPreviousColumns(columns);
+    const available = new Set(columns.map(column => column.id));
+    const kept = visibleColumns.filter(id => available.has(id));
+    const selected = new Set(kept);
+    setVisibleColumns(kept.length
+      ? [...kept, ...columns.map(column => column.id).filter(id => !selected.has(id))]
+      : defaultVisibleColumns);
+  }
 
   // ========================================================
   // BUSCA LOCAL

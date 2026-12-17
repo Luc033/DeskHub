@@ -1,10 +1,10 @@
 import React, { useState, useContext } from 'react';
-import { AuthContext } from './contexts/AuthContext';
+import { AuthContext } from './contexts/auth';
 import { Mail, Lock, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
 import logo from './assets/logo.ico';
 
 export default function Login() {
-  const { login } = useContext(AuthContext);
+  const { login, sessionExpiredMessage } = useContext(AuthContext);
   
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -41,6 +41,7 @@ export default function Login() {
           </p>
         </div>
 
+        {sessionExpiredMessage && <p role="status" className="mb-4 text-amber-600">{sessionExpiredMessage}</p>}
         {error && (
           <div className="mb-6 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-xl flex items-center gap-3 text-red-600 dark:text-red-400 text-sm font-bold animate-in slide-in-from-top-2">
             <AlertCircle size={18} />

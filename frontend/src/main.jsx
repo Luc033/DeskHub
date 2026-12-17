@@ -3,7 +3,8 @@ import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import Login from './Login.jsx'
 import './index.css'
-import { AuthProvider, AuthContext } from './contexts/AuthContext.jsx' 
+import { AuthProvider } from './contexts/AuthContext.jsx'
+import { AuthContext } from './contexts/auth'
 
 const originalFetch = window.fetch;
 
@@ -35,7 +36,7 @@ window.fetch = async (resource, config) => {
   return response;
 };
 
-function RootComponent() {
+export function RootComponent() {
   const { loading, user } = useContext(AuthContext);
 
   if (loading) {

@@ -19,7 +19,7 @@ import {
   PhoneCall,
   Ticket,
 } from "lucide-react";
-import { AuthContext } from "./contexts/AuthContext";
+import { AuthContext } from "./contexts/auth";
 
 export default function Settings() {
   const { user } = useContext(AuthContext);
@@ -139,7 +139,7 @@ export default function Settings() {
         localStorage.setItem("my_default_tratativa_ticket", defaultTratativas.ticket);
         showToast("Tratativas padrão sincronizadas na nuvem!");
       }
-    } catch (err) {
+    } catch {
       showToast("Erro ao salvar. Verifique a conexão.");
     }
   };
@@ -172,7 +172,7 @@ export default function Settings() {
         }));
         showToast("Configurações da IA atualizadas!");
       }
-    } catch (err) {
+    } catch {
       showToast("Erro ao salvar configurações da IA.");
     }
   };
@@ -231,7 +231,7 @@ export default function Settings() {
         showToast("Foto de perfil atualizada!");
 
         setTimeout(() => window.location.reload(), 1500);
-      } catch (err) {
+      } catch {
         setProfileError("Falha ao enviar a imagem para o servidor.");
       }
     };

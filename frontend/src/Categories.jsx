@@ -5,7 +5,6 @@ export default function Categories({ searchQuery, refreshKey }) {
   const [categories, setCategories] = useState([]);
   const [toast, setToast] = useState(null);
   const [editingItem, setEditingItem] = useState(null);
-  const [newName, setNewName] = useState('');
 
   const showToast = (msg) => {
     setToast(msg);
@@ -27,31 +26,6 @@ export default function Categories({ searchQuery, refreshKey }) {
         setCategories([]);
       });
   }, [refreshKey]);
-
-  const handleCreate = async (e) => {
-    e.preventDefault();
-    const trimmed = newName.trim();
-    if (!trimmed) return;
-    try {
-      const res = await fetch('/api/categories', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: trimmed })
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        showToast(err.error || 'Erro ao criar categoria');
-        return;
-      }
-      const created = await res.json();
-      setCategories(prev => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
-      setNewName('');
-      showToast('Categoria criada com sucesso!');
-    } catch (error) {
-      console.error('Erro ao criar categoria:', error);
-      showToast('Erro de rede ao criar categoria');
-    }
-  };
 
   const handleDelete = async (id) => {
     if (window.confirm('Tem certeza que deseja excluir esta categoria?')) {
@@ -145,7 +119,7 @@ export default function Categories({ searchQuery, refreshKey }) {
         ))}
       </div>
 
-      {filtered.length === 0 && !newName && (
+      {filtered.length === 0 && (
         <div className="text-center py-16 text-slate-400 bg-white border border-dashed border-slate-300 rounded-2xl dark:bg-slate-800 dark:border-slate-700 dark:text-slate-500">
           <Tags className="h-12 w-12 mx-auto mb-3 opacity-50" />
           <p className="font-medium text-slate-500 dark:text-slate-400">Nenhuma categoria cadastrada.</p>

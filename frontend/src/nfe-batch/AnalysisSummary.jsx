@@ -11,9 +11,10 @@ import {
 function StatItem({
   label,
   value,
-  icon: Icon,
+  icon,
   tone = "default",
 }) {
+  const Icon = icon;
   const toneClasses = {
     default: {
       icon: "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400",

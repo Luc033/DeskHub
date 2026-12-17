@@ -238,7 +238,7 @@ function Dashboard({anoAtual, mesAtual, semanaAtual, today, selectedYear, select
                     contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', backgroundColor: '#1e293b', color: '#fff' }}
                     formatter={(value, name) => {
                       if (name.includes("Pausas")) return [formatTime(value), name];
-                      if (name.includes("Taxa")) return [`${value}%`, name];
+                      if (name.includes("%")) return [`${value}%`, name];
                       return [value, name];
                     }}
                   />

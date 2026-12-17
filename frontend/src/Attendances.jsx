@@ -7,7 +7,7 @@ import CnpjInput from './CnpjInput';
 import { operationalDate } from "./lib/kpi";
 import { useDailyKpi } from "./lib/useDailyKpi";
 import { attendanceSession } from "./lib/attendanceSession";
-import { useLayoutEffect, useState, useEffect, useRef, useContext } from "react";
+import { useEffectEvent, useLayoutEffect, useState, useEffect, useRef, useContext } from "react";
 import {
   Phone,
   Ticket,
@@ -32,8 +32,8 @@ import {
 import { useAutocomplete } from "./useAutocomplete";
 import AutocompletePopover from "./AutocompletePopover";
 import { apiCall } from "./lib/api";
-import { readDraft } from "./lib/attendanceDraftStorage";
-import { AuthContext } from "./contexts/AuthContext";
+import { readDraft, newDraftId } from "./lib/attendanceDraftStorage";
+import { AuthContext } from "./contexts/auth";
 
 // ================= FUNÇÕES UTILITÁRIAS =================
 const formatDateTime = (dateString) => {
@@ -49,13 +49,56 @@ const formatDateTime = (dateString) => {
   });
 };
 
-export default function Attendances({recovery,onConsumed}) {
+const CATEGORY_STYLES = {
+  Fiscal: {
+    bg: "bg-[#dcfce7] dark:bg-[#166534]/30",
+    text: "text-[#166534] dark:text-[#bbf7d0]",
+    border: "border-[#bbf7d0] dark:border-[#166534]/60",
+  },
+  Integrações: {
+    bg: "bg-[#dbeafe] dark:bg-[#1e40af]/30",
+    text: "text-[#1e40af] dark:text-[#bfdbfe]",
+    border: "border-[#bfdbfe] dark:border-[#1e40af]/60",
+  },
+  ERP: {
+    bg: "bg-[#fef9c3] dark:bg-[#854d0e]/30",
+    text: "text-[#854d0e] dark:text-[#fef08a]",
+    border: "border-[#fef08a] dark:border-[#854d0e]/60",
+  },
+  Logística: {
+    bg: "bg-[#fee2e2] dark:bg-[#991b1b]/30",
+    text: "text-[#991b1b] dark:text-[#fecaca]",
+    border: "border-[#fecaca] dark:border-[#991b1b]/60",
+  },
+  "Minha conta": {
+    bg: "bg-[#f3e8ff] dark:bg-[#6A2C70]/30",
+    text: "text-[#6b21a8] dark:text-[#e9d5ff]",
+    border: "border-[#e9d5ff] dark:border-[#6A2C70]/60",
+  },
+  Financeiro: {
+    bg: "bg-[#ffedd5] dark:bg-[#9a3412]/30",
+    text: "text-[#9a3412] dark:text-[#fed7aa]",
+    border: "border-[#fed7aa] dark:border-[#9a3412]/60",
+  },
+  API: {
+    bg: "bg-[#f1f5f9] dark:bg-[#175676]/40",
+    text: "text-[#0f172a] dark:text-[#cbd5e1]",
+    border: "border-[#cbd5e1] dark:border-[#175676]/60",
+  },
+  Outros: {
+    bg: "bg-white dark:bg-slate-800",
+    text: "text-slate-600 dark:text-slate-200",
+    border: "border-slate-200 dark:border-slate-600",
+  },
+};
+
+export default function Attendances({recovery,onConsumed,onDefer}) {
   // Helper function para obter a tratativa correta baseada no tipo
   const getDefaultTratativa = (type = "phone") => {
     const phoneDefault = localStorage.getItem("my_default_tratativa_phone");
     const ticketDefault = localStorage.getItem("my_default_tratativa_ticket");
     const fallback = "Olá, tudo bem?\n\nMe chamo Lucas e conforme conversamos...";
-    
+
     if (type === "phone") return phoneDefault || fallback;
     if (type === "ticket") return ticketDefault || fallback;
     return fallback;
@@ -84,51 +127,6 @@ export default function Attendances({recovery,onConsumed}) {
 
   const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
   const [dynamicCategories, setDynamicCategories] = useState([]);
-
-  const CATEGORY_STYLES = {
-    Fiscal: {
-      bg: "bg-[#dcfce7] dark:bg-[#166534]/30",
-      text: "text-[#166534] dark:text-[#bbf7d0]",
-      border: "border-[#bbf7d0] dark:border-[#166534]/60",
-    },
-    Integrações: {
-      bg: "bg-[#dbeafe] dark:bg-[#1e40af]/30",
-      text: "text-[#1e40af] dark:text-[#bfdbfe]",
-      border: "border-[#bfdbfe] dark:border-[#1e40af]/60",
-    },
-    ERP: {
-      bg: "bg-[#fef9c3] dark:bg-[#854d0e]/30",
-      text: "text-[#854d0e] dark:text-[#fef08a]",
-      border: "border-[#fef08a] dark:border-[#854d0e]/60",
-    },
-    Logística: {
-      bg: "bg-[#fee2e2] dark:bg-[#991b1b]/30",
-      text: "text-[#991b1b] dark:text-[#fecaca]",
-      border: "border-[#fecaca] dark:border-[#991b1b]/60",
-    },
-    "Minha conta": {
-      bg: "bg-[#f3e8ff] dark:bg-[#6A2C70]/30",
-      text: "text-[#6b21a8] dark:text-[#e9d5ff]",
-      border: "border-[#e9d5ff] dark:border-[#6A2C70]/60",
-    },
-    Financeiro: {
-      bg: "bg-[#ffedd5] dark:bg-[#9a3412]/30",
-      text: "text-[#9a3412] dark:text-[#fed7aa]",
-      border: "border-[#fed7aa] dark:border-[#9a3412]/60",
-    },
-    API: {
-      bg: "bg-[#f1f5f9] dark:bg-[#175676]/40",
-      text: "text-[#0f172a] dark:text-[#cbd5e1]",
-      border: "border-[#cbd5e1] dark:border-[#175676]/60",
-    },
-    Outros: {
-      bg: "bg-white dark:bg-slate-800",
-      text: "text-slate-600 dark:text-slate-200",
-      border: "border-slate-200 dark:border-slate-600",
-    },
-  };
-
-
 
   const [hubData, setHubData] = useState({
     messages: [],
@@ -276,11 +274,13 @@ export default function Attendances({recovery,onConsumed}) {
     setIsModalOpen(true);
   }
 
-  useEffect(()=>{
-    if (!recovery) return;
-    openForm(recovery);
+  const restore = useEffectEvent(draft=>{
+    openForm(draft);
     onConsumed();
-  },[recovery,onConsumed]);
+  });
+  useEffect(()=>{
+    if (recovery) restore(recovery);
+  },[recovery]);
 
   useEffect(() => {
     if (!lookup || !isModalOpen || isSubmitting) return;
@@ -382,7 +382,7 @@ export default function Attendances({recovery,onConsumed}) {
       notes:att?.notes ?? '', category:att?.category ?? 'Outros',
     };
     const base = att ? Object.fromEntries(Object.keys(form).map(k=>[k,att[k]])) : null;
-    openForm({schemaVersion:2,userId:user.id,draftId:crypto.randomUUID(),revision:0,
+    openForm({schemaVersion:2,userId:user.id,draftId:newDraftId(),revision:0,
       attendanceId:att?.id ?? null,attendanceType:type,form,base},att?.status==='finalized');
   }
 
@@ -468,10 +468,14 @@ export default function Attendances({recovery,onConsumed}) {
     ) {
       for (const att of filteredAttendances) {
         try {
-          await fetch(`/api/attendances/${att.id}`, {
+          const res = await fetch(`/api/attendances/${att.id}`, {
             method: "DELETE",
           });
-        } catch (e) {}
+          if (!res.ok) throw new Error();
+        } catch {
+          await reloadAttendances();
+          return showToast('Falha ao excluir todos os atendimentos.');
+        }
       }
       const idsToRemove = filteredAttendances.map((a) => a.id);
       setAttendances(attendances.filter((a) => !idsToRemove.includes(a.id)));
@@ -501,7 +505,7 @@ export default function Attendances({recovery,onConsumed}) {
         const res = await fetch(`/api/${endpoint}`);
         const data = await res.json();
         setHubData((prev) => ({ ...prev, [endpoint]: data }));
-      } catch (e) {}
+      } catch { showToast('Falha ao carregar atalhos.'); }
     }
   };
 
@@ -574,7 +578,7 @@ export default function Attendances({recovery,onConsumed}) {
         command: "",
       });
       showToast("Adicionado ao Hub!");
-    } catch (error) {}
+    } catch { showToast('Falha ao adicionar ao Hub.'); }
   };
 
   const getFilteredDropdownData = (type) => {
@@ -1134,6 +1138,20 @@ export default function Attendances({recovery,onConsumed}) {
 
             <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-3 shrink-0 dark:bg-slate-800/50 dark:border-slate-800">
               {saveError && <p role="alert" className="text-red-500 text-sm mr-auto">{saveError}</p>}
+              {saveError && !isCurrentlyFinalized && (
+                <button type="button" disabled={isSubmitting} className="text-sm underline dark:text-white"
+                  onClick={()=>{
+                    const current=readDraft(user.id);
+                    if (!current || JSON.stringify(current.form)!==JSON.stringify(form)) {
+                      setSaveError('Não foi possível confirmar a cópia local. Copie os dados antes de sair.');
+                      return;
+                    }
+                    clearTimeout(timerRef.current);
+                    session.current=null;
+                    setIsModalOpen(false);
+                    onDefer();
+                  }}>Manter rascunho e sair</button>
+              )}
               {isCurrentlyFinalized ? (
                 <button
                   type="button"

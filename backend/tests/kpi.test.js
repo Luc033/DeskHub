@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const {randomUUID} = require('node:crypto');
+const { randomUUID } = require('node:crypto');
 const jwt = require('jsonwebtoken');
 const path = require('node:path');
 
@@ -14,191 +14,301 @@ process.env.REFRESH_SECRET = randomUUID();
 const prisma = require('../src/lib/prisma');
 const routes = require('../src/routers/routes');
 
-test('histórico autenticado, isolamento, escrita diária e UI', async t => {
+test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
   const app = express();
-  app.use(express.json(), express.static(path.resolve(__dirname,'../../frontend/dist')));
+  app.use(express.json(), express.static(path.resolve(__dirname, '../../frontend/dist')));
   let fail = false;
-  app.use('/api/kpis', (req,res,next) => fail ? res.sendStatus(503) : next());
+  app.use('/api/kpis', (req, res, next) => (fail ? res.sendStatus(503) : next()));
   let interrupted = false;
-  app.use('/api/attendances',(req,res,next)=>{
-    if(interrupted && req.method!=='GET') return res.sendStatus(401);
+  app.use('/api/attendances', (req, res, next) => {
+    if (interrupted && req.method !== 'GET') return res.sendStatus(401);
     next();
   });
-  app.use('/api',routes);
-  const server = app.listen(0,'127.0.0.1');
-  await require('node:events').once(server,'listening');
+  app.use('/api', routes);
+  const server = app.listen(0, '127.0.0.1');
+  await require('node:events').once(server, 'listening');
   const url = 'http://127.0.0.1:' + server.address().port;
-  const users = [randomUUID(),randomUUID()];
-  const [a,b] = users;
+  const users = [randomUUID(), randomUUID()];
+  const [a, b] = users;
   const orphan = randomUUID();
   t.after(async () => {
     server.close();
-    const where = {OR:[{userId:{in:users}},{id:orphan}]};
-    await prisma.dailyKpi.deleteMany({where});
-    await prisma.attendance.deleteMany({where});
-    await prisma.user.deleteMany({where:{id:{in:users}}});
+    const where = { OR: [{ userId: { in: users } }, { id: orphan }] };
+    await prisma.dailyKpi.deleteMany({ where });
+    await prisma.attendance.deleteMany({ where });
+    await prisma.user.deleteMany({ where: { id: { in: users } } });
     await prisma.$disconnect();
   });
-  await prisma.user.createMany({data:users.map(id=>({id,name:'Teste',email:id+'@example.invalid',password:randomUUID()}))});
-  const owners = [a,b,null];
-  await prisma.attendance.createMany({data:owners.map(userId=>({
-    id:userId ? randomUUID() : orphan, userId, type:'phone', openedAt:new Date('2026-01-01T02:59Z')
-  }))});
-  await prisma.attendance.create({data:{userId:a,type:'ticket',openedAt:new Date('2018-03-01T12:00Z')}});
-  await prisma.dailyKpi.createMany({data:owners.map(userId=>({
-    id:userId ? randomUUID() : orphan, userId, date:new Date('2025-12-31'), missedCalls:3, pausesMins:61
-  }))});
-  const token = id => jwt.sign({id,role:'user'},process.env.JWT_SECRET);
-  const api = (id,route,body) => fetch(url+'/api/'+route,{
-    method:body?(route==='settings/kpi'?'PUT':'POST'):'GET', body:JSON.stringify(body),
-    headers:{Authorization:'Bearer '+token(id),'Content-Type':'application/json'}
+  const password = randomUUID();
+  const hash = await require('bcryptjs').hash(password, 4);
+  await prisma.user.createMany({
+    data: users.map((id) => ({ id, name: 'Teste', email: id + '@example.invalid', password: hash })),
   });
-  for(const route of ['attendances','kpis']){
-    assert.equal((await fetch(url+'/api/'+route)).status,401);
-    for(const id of users){
-      const rows = await (await api(id,route+'?userId='+b)).json();
-      assert.equal(rows.length,id===a && route==='attendances'?2:1);
-      assert.ok(rows.every(row=>row.userId===id));
+  const owners = [a, b, null];
+  await prisma.attendance.createMany({
+    data: owners.map((userId) => ({
+      id: userId ? randomUUID() : orphan,
+      userId,
+      type: 'phone',
+      openedAt: new Date('2026-01-01T02:59Z'),
+    })),
+  });
+  await prisma.attendance.create({
+    data: { userId: a, type: 'ticket', openedAt: new Date('2018-03-01T12:00Z') },
+  });
+  await prisma.dailyKpi.createMany({
+    data: owners.map((userId) => ({
+      id: userId ? randomUUID() : orphan,
+      userId,
+      date: new Date('2025-12-31'),
+      missedCalls: 3,
+      pausesMins: 61,
+    })),
+  });
+  const token = (id) => jwt.sign({ id, role: 'user' }, process.env.JWT_SECRET);
+  const api = (id, route, body) =>
+    fetch(url + '/api/' + route, {
+      method: body ? (route === 'settings/kpi' ? 'PUT' : 'POST') : 'GET',
+      body: JSON.stringify(body),
+      headers: { Authorization: 'Bearer ' + token(id), 'Content-Type': 'application/json' },
+    });
+  for (const route of ['attendances', 'kpis']) {
+    assert.equal((await fetch(url + '/api/' + route)).status, 401);
+    for (const id of users) {
+      const rows = await (await api(id, route + '?userId=' + b)).json();
+      assert.equal(rows.length, id === a && route === 'attendances' ? 2 : 1);
+      assert.ok(rows.every((row) => row.userId === id));
     }
   }
   const settings = 'settings/kpi';
-  const {defaults} = await (await api(a,settings)).json();
-  assert.deepEqual(defaults,{dailyCallTarget:25,dailyTicketTarget:3,dailyPauseLimitMins:150,attendanceRateTarget:94});
-  for (const bad of [{dailyCallTarget:0.2},{dailyTicketTarget:-1},{dailyPauseLimitMins:1441},
-    {attendanceRateTarget:101},{attendanceRateTarget:'4'},{attendanceRateTarget:0.001},{dailyCallTarget:null}]) {
-    assert.equal((await api(a,settings,{...defaults,...bad})).status,400);
+  const { defaults } = await (await api(a, settings)).json();
+  assert.deepEqual(defaults, {
+    dailyCallTarget: 25,
+    dailyTicketTarget: 3,
+    dailyPauseLimitMins: 150,
+    attendanceRateTarget: 94,
+  });
+  for (const bad of [
+    { dailyCallTarget: 0.2 },
+    { dailyTicketTarget: -1 },
+    { dailyPauseLimitMins: 1441 },
+    { attendanceRateTarget: 101 },
+    { attendanceRateTarget: '4' },
+    { attendanceRateTarget: 0.001 },
+    { dailyCallTarget: null },
+  ]) {
+    assert.equal((await api(a, settings, { ...defaults, ...bad })).status, 400);
   }
-  assert.equal((await api(a,settings,{})).status,400);
-  assert.equal((await api(b,settings,{...defaults,dailyCallTarget:0,userId:a})).status,200);
-  assert.equal((await (await api(a,settings)).json()).dailyCallTarget,25);
-  const before = await prisma.dailyKpi.findMany({where:{userId:a}});
-  assert.equal((await api(a,'kpis',{missedCalls:-1})).status,400);
-  assert.equal((await api(a,'kpis',{date:'1999-01-01',missedCalls:1})).status,409);
-  const responses = await Promise.all(Array.from({length:12},(_,i)=>api(a,'kpis',i%2?{missedCalls:6,userId:b}:{pausesMins:70})));
-  assert.ok(responses.every(r=>r.ok));
-  assert.equal(await prisma.dailyKpi.count({where:{userId:a}}),2);
-  assert.equal(await prisma.dailyKpi.count({where:{userId:b}}),1);
-  assert.deepEqual(await prisma.dailyKpi.findMany({where:{id:before[0].id}}),before);
-  assert.ok(await prisma.dailyKpi.findUnique({where:{id:orphan}}));
+  assert.equal((await api(a, settings, {})).status, 400);
+  assert.equal((await api(b, settings, { ...defaults, dailyCallTarget: 0, userId: a })).status, 200);
+  assert.equal((await (await api(a, settings)).json()).dailyCallTarget, 25);
+  assert.equal((await api(undefined, 'kpis')).status, 401);
+  for (const [model, route, data] of [
+    ['message', 'messages', { topic: 'Teste', title: 'Título', content: 'Texto' }],
+    ['shortcut', 'shortcuts', { title: 'Título', content: 'Conteúdo' }],
+    ['link', 'links', { title: 'Título', url: 'https://example.invalid' }],
+    ['emoji', 'emojis', { name: 'Teste', value: '🙂' }],
+    ['category', 'categories', { name: 'Teste' }],
+  ]) {
+    const row = await prisma[model].create({ data: { ...data, userId: a } });
+    try {
+      const update = (id) =>
+        fetch(url + '/api/' + route + '/' + row.id, {
+          method: 'PUT',
+          headers: { Authorization: 'Bearer ' + token(id), 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        });
+      assert.equal((await update(b)).status, 404);
+      assert.equal((await update(a)).status, 200);
+    } finally {
+      await prisma[model].delete({ where: { id: row.id } });
+    }
+  }
+  const before = await prisma.dailyKpi.findMany({ where: { userId: a } });
+  assert.equal((await api(a, 'kpis', { missedCalls: -1 })).status, 400);
+  assert.equal((await api(a, 'kpis', { date: '1999-01-01', missedCalls: 1 })).status, 409);
+  const responses = await Promise.all(
+    Array.from({ length: 12 }, (_, i) =>
+      api(a, 'kpis', i % 2 ? { missedCalls: 6, userId: b } : { pausesMins: 70 }),
+    ),
+  );
+  assert.ok(responses.every((r) => r.ok));
+  assert.equal(await prisma.dailyKpi.count({ where: { userId: a } }), 2);
+  assert.equal(await prisma.dailyKpi.count({ where: { userId: b } }), 1);
+  assert.deepEqual(await prisma.dailyKpi.findMany({ where: { id: before[0].id } }), before);
+  assert.ok(await prisma.dailyKpi.findUnique({ where: { id: orphan } }));
 
   const browser = await require('puppeteer').launch({
-    executablePath:process.env.CHROME_BIN || '/usr/bin/chromium',
-    args:process.env.CHROME_TEST_ARGS?.split(' ') ?? []
+    executablePath: process.env.CHROME_BIN || '/usr/bin/chromium',
+    args: process.env.CHROME_TEST_ARGS?.split(' ') ?? [],
   });
-  t.after(()=>browser.close());
-  await browser.defaultBrowserContext().overridePermissions(url,['clipboard-read','clipboard-write']);
+  t.after(() => browser.close());
+  await browser.defaultBrowserContext().overridePermissions(url, ['clipboard-read', 'clipboard-write']);
   const page = await browser.newPage();
-  await page.setViewport({width:1440,height:950});
+  await page.setViewport({ width: 1440, height: 950 });
   page.setDefaultTimeout(5000);
-  page.on('pageerror',err=>console.error(err.message));
+  page.on('pageerror', (err) => console.error(err.message));
   await page.emulateTimezone('Asia/Tokyo');
-  await page.evaluateOnNewDocument(value=>{
-    localStorage.setItem('deskhub_token',value);
-    localStorage.setItem('my_missed_calls','99');
-    localStorage.setItem('my_pauses','19:00');
-  },token(a));
+  await page.evaluateOnNewDocument((value) => {
+    localStorage.setItem('deskhub_token', value);
+    localStorage.setItem('my_missed_calls', '99');
+    localStorage.setItem('my_pauses', '19:00');
+  }, token(a));
   await page.setRequestInterception(true);
-  page.on('request',request=>{
-    const hub = {messages:{content:'mensagem'},shortcuts:{content:'rota'},links:{url:'https://example.invalid'},emojis:{value:'🙂'}};
-    const item=hub[request.url().split('/').pop()];
-    if (item && request.method()==='GET') return request.respond({contentType:'application/json',
-      body:JSON.stringify([{id:'1',name:'Atalho',title:'Atalho',command:'xyz',...item}])});
-    if(request.url().startsWith('https://brasilapi.com.br/')) {
-      return request.respond({headers:{'Access-Control-Allow-Origin':'*'},contentType:'application/json',body:JSON.stringify({razao_social:'Empresa simulada'})});
+  page.on('request', (request) => {
+    const hub = {
+      messages: { content: 'mensagem' },
+      shortcuts: { content: 'rota' },
+      links: { url: 'https://example.invalid' },
+      emojis: { value: '🙂' },
+    };
+    const item = hub[request.url().split('/').pop()];
+    if (item && request.method() === 'GET')
+      return request.respond({
+        contentType: 'application/json',
+        body: JSON.stringify([{ id: '1', name: 'Atalho', title: 'Atalho', command: 'xyz', ...item }]),
+      });
+    if (request.url().startsWith('https://brasilapi.com.br/')) {
+      return request.respond({
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        contentType: 'application/json',
+        body: JSON.stringify({ razao_social: 'Empresa simulada' }),
+      });
     }
     return request.continue();
   });
   await page.goto(url);
-  const click = async label => {
-    await page.waitForFunction(text=>Array.from(document.querySelectorAll('button')).some(b=>b.innerText.trim()===text),{},label);
-    await page.evaluate(text=>Array.from(document.querySelectorAll('button')).find(b=>b.innerText.trim()===text).click(),label);
+  const click = async (label) => {
+    await page.waitForFunction(
+      (text) => Array.from(document.querySelectorAll('button')).some((b) => b.innerText.trim() === text),
+      {},
+      label,
+    );
+    await page.evaluate(
+      (text) =>
+        Array.from(document.querySelectorAll('button'))
+          .find((b) => b.innerText.trim() === text)
+          .click(),
+      label,
+    );
   };
-  const wait = label=>page.waitForFunction(text=>document.body.innerText.toLowerCase().includes(text.toLowerCase()),{},label);
-  const select = (i,n)=>page.evaluate((i,n)=>{
-    const field=document.querySelectorAll('select')[i];
-    field.value=String(n);
-    field.dispatchEvent(new Event('change',{bubbles:true}));
-  },i,n);
+  const wait = (label) =>
+    page.waitForFunction(
+      (text) => document.body.innerText.toLowerCase().includes(text.toLowerCase()),
+      {},
+      label,
+    );
+  const select = (i, n) =>
+    page.evaluate(
+      (i, n) => {
+        const field = document.querySelectorAll('select')[i];
+        field.value = String(n);
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+      },
+      i,
+      n,
+    );
   try {
-    async function openSettings(){
+    async function openSettings() {
       await page.waitForSelector('button .lucide-chevron-down');
-      await page.evaluate(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Operador')).click());
+      await page.evaluate(() =>
+        Array.from(document.querySelectorAll('button'))
+          .find((b) => b.textContent.includes('Operador'))
+          .click(),
+      );
       await click('Configuracoes');
-      await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).filter(b=>b.innerText.trim()==='KPI').length===2);
-      await page.evaluate(()=>Array.from(document.querySelectorAll('button')).filter(b=>b.innerText.trim()==='KPI').at(-1).click());
+      await wait('V3.2.0');
+      await page.waitForFunction(
+        () =>
+          Array.from(document.querySelectorAll('button')).filter((b) => b.innerText.trim() === 'KPI')
+            .length === 2,
+      );
+      await page.evaluate(() =>
+        Array.from(document.querySelectorAll('button'))
+          .filter((b) => b.innerText.trim() === 'KPI')
+          .at(-1)
+          .click(),
+      );
       await page.waitForSelector('input[name=calls]');
     }
     await openSettings();
-    assert.equal(await page.$eval('input[name=calls]',el=>el.value),'25');
-    await page.evaluate(()=>{
-      const form=document.querySelector('input[name=calls]').form;
-      Object.entries({calls:55,rate:65.75,hours:1,minutes:7,tickets:9}).forEach(([name,n])=>form.elements[name].value=n);
+    assert.equal(await page.$eval('input[name=calls]', (el) => el.value), '25');
+    await page.evaluate(() => {
+      const form = document.querySelector('input[name=calls]').form;
+      Object.entries({ calls: 55, rate: 65.75, hours: 1, minutes: 7, tickets: 9 }).forEach(
+        ([name, n]) => (form.elements[name].value = n),
+      );
     });
     await click('Salvar configurações');
     await wait('Configurações salvas');
     await page.reload();
     await openSettings();
-    assert.equal(await page.$eval('input[name=calls]',el=>el.value),'55');
-    assert.equal((await (await api(b,settings)).json()).dailyCallTarget,0);
-    assert.equal((await (await api(a,settings)).json()).dailyPauseLimitMins,67);
-    fail=true;
+    assert.equal(await page.$eval('input[name=calls]', (el) => el.value), '55');
+    assert.equal((await (await api(b, settings)).json()).dailyCallTarget, 0);
+    assert.equal((await (await api(a, settings)).json()).dailyPauseLimitMins, 67);
+    fail = true;
     await click('KPI');
     await wait('Falha ao carregar');
-    fail=false;
+    fail = false;
     await click('Tentar novamente');
     await wait('DeskHub KPIs');
     await wait('65.75% de atendimento');
-    await select(0,2025);
-    await select(1,11);
+    await select(0, 2025);
+    await select(1, 11);
     await wait('25%');
     await wait('1h 1m');
-    assert.doesNotMatch(await page.evaluate(()=>document.body.innerText),/radar operacional/i);
+    assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /radar operacional/i);
     await click('Visão Semanal');
-    for(let i=1;i<=5;i++) {
-      await select(2,i);
-      await wait(i===5?'1h 1m':'Sem registros');
+    for (let i = 1; i <= 5; i++) {
+      await select(2, i);
+      await wait(i === 5 ? '1h 1m' : 'Sem registros');
     }
-    await select(1,2);
-    await select(2,6);
-    assert.equal(await page.evaluate(()=>document.querySelectorAll('select')[2].value),'6');
-    await select(0,2018);
-    await select(2,1);
+    await select(1, 2);
+    await select(2, 6);
+    assert.equal(await page.evaluate(() => document.querySelectorAll('select')[2].value), '6');
+    await select(0, 2018);
+    await select(2, 1);
     await wait('01/03');
     await click('Atendimentos');
-    await page.waitForFunction(()=>document.querySelector('input[type=number]')?.value==='6');
-    await new Promise(resolve=>setTimeout(resolve,1200));
-    const today = (await (await api(a,'kpis')).json()).find(row=>row.id!==before[0].id);
-    assert.equal(today.missedCalls,6);
-    assert.equal(today.pausesMins,70);
-    const draftKey = 'deskhub:attendance-draft:v2:'+a;
-    const draft = ()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),draftKey);
-    const fill = (selector,value)=>page.evaluate((selector,value)=>{
-      const el=document.querySelector(selector);
-      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,value);
-      el.dispatchEvent(new Event('input',{bubbles:true}));
-    },selector,value);
+    await page.waitForFunction(() => document.querySelector('input[type=number]')?.value === '6');
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    const today = (await (await api(a, 'kpis')).json()).find((row) => row.id !== before[0].id);
+    assert.equal(today.missedCalls, 6);
+    assert.equal(today.pausesMins, 70);
+    const draftKey = 'deskhub:attendance-draft:v2:' + a;
+    const draft = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), draftKey);
+    const fill = (selector, value) =>
+      page.evaluate(
+        (selector, value) => {
+          const el = document.querySelector(selector);
+          Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, value);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        },
+        selector,
+        value,
+      );
     await click('Novo');
     await page.waitForSelector('#attendance-form');
-    const cnpj='input[aria-label=CNPJ]';
+    const cnpj = 'input[aria-label=CNPJ]';
     await page.focus(cnpj);
     await page.keyboard.type('04252011000110');
     await wait('Empresa simulada');
     await page.keyboard.press('Backspace');
     await page.keyboard.type('1');
-    assert.equal((await draft()).form.companyName,'');
-    await page.$eval(cnpj,el=>el.setSelectionRange(4,5));
+    assert.equal((await draft()).form.companyName, '');
+    await page.$eval(cnpj, (el) => el.setSelectionRange(4, 5));
     await page.keyboard.type('a');
-    assert.equal((await draft()).form.cnpj,'04.2A2.011/0001-11');
-    assert.equal(await page.$eval(cnpj,el=>el.selectionStart),5);
+    assert.equal((await draft()).form.cnpj, '04.2A2.011/0001-11');
+    assert.equal(await page.$eval(cnpj, (el) => el.selectionStart), 5);
     await page.keyboard.down('Control');
     await page.keyboard.press('z');
-    assert.equal((await draft()).form.cnpj,'04.252.011/0001-11');
+    assert.equal((await draft()).form.cnpj, '04.252.011/0001-11');
     await page.keyboard.press('y');
     await page.keyboard.up('Control');
-    assert.equal((await draft()).form.cnpj,'04.2A2.011/0001-11');
-    interrupted=true;
-    const editor='#tratativa-textarea';
-    const notes='#anotacoes-textarea';
+    assert.equal((await draft()).form.cnpj, '04.2A2.011/0001-11');
+    interrupted = true;
+    const editor = '#tratativa-textarea';
+    const notes = '#anotacoes-textarea';
     async function ctrl(key) {
       await page.keyboard.down('Control');
       await page.keyboard.press(key);
@@ -206,112 +316,210 @@ test('histórico autenticado, isolamento, escrita diária e UI', async t => {
     }
     await page.focus(editor);
     await ctrl('a');
-    await page.keyboard.sendCharacter('  Olá 🌎  '+String.fromCharCode(10)+'fim');
+    await page.keyboard.sendCharacter('  Olá 🌎  ' + String.fromCharCode(10) + 'fim');
     await page.focus(notes);
     await page.keyboard.type('interno');
     await ctrl('z');
-    assert.equal((await draft()).form.notes,'');
+    assert.equal((await draft()).form.notes, '');
     await ctrl('y');
-    assert.equal((await draft()).form.notes,'interno');
+    assert.equal((await draft()).form.notes, 'interno');
     await page.click('[aria-label="Limpar anotações"]');
-    assert.equal((await draft()).form.notes,'');
+    assert.equal((await draft()).form.notes, '');
     await page.click('[aria-label="Desfazer anotações"]');
-    assert.equal((await draft()).form.tratativa,'  Olá 🌎  '+String.fromCharCode(10)+'fim');
-    await fill('input[placeholder="#5412345"]','123');
+    assert.equal((await draft()).form.tratativa, '  Olá 🌎  ' + String.fromCharCode(10) + 'fim');
+    await fill('input[placeholder="#5412345"]', '123');
     const pending = await draft();
-    assert.equal(pending.form.ticket,'#123');
-    assert.equal(pending.form.notes,'interno');
-    assert.equal(pending.userId,a);
-    await page.waitForFunction(()=>!localStorage.getItem('deskhub_token'));
-    interrupted=false;
-    await page.reload();
+    assert.equal(pending.form.ticket, '#123');
+    assert.equal(pending.form.notes, 'interno');
+    assert.equal(pending.userId, a);
+    await page.waitForFunction(() => !localStorage.getItem('deskhub_token'));
+    interrupted = false;
+    await page.waitForSelector('input[type=email]');
+    await page.type('input[type=email]', a + '@example.invalid');
+    await page.type('input[type=password]', password);
+    await page.click('button[type=submit]');
     await page.waitForSelector('dialog[open]');
     await page.keyboard.press('Escape');
-    assert.deepEqual((await draft()).form,pending.form);
+    assert.deepEqual((await draft()).form, pending.form);
     await click('Recuperar atendimento');
     await page.waitForSelector('dialog[open]');
     await click('Recuperar atendimento');
     await page.waitForSelector('#attendance-form');
-    assert.deepEqual((await draft()).form,pending.form);
-    await fill('input[placeholder^="erro na"]','Última alteração');
+    assert.deepEqual((await draft()).form, pending.form);
+    await fill('input[placeholder^="erro na"]', 'Última alteração');
     await page.click('[title="Copiar Descrição Completa"]');
-    await page.waitForFunction(async()=>await navigator.clipboard.readText()==='Auxílio referente Última alteração | referente ticket #123');
+    await page.waitForFunction(
+      async () =>
+        (await navigator.clipboard.readText()) ===
+        'Auxílio referente Última alteração | referente ticket #123',
+    );
     await click('Finalizar');
-    await page.waitForSelector('#attendance-form',{hidden:true});
-    const stored=await prisma.attendance.findUniqueOrThrow({where:{id:pending.draftId}});
-    assert.equal(stored.status,'finalized');
-    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),pending.form.tratativa);
-    assert.equal(stored.descricao,'Última alteração');
-    assert.equal(stored.tratativa,pending.form.tratativa);
-    assert.equal(stored.notes,'interno');
-    assert.equal(await draft(),null);
-    const create = {type:'ticket',draftId:randomUUID(),category:'Fiscal',companyName:'Teste'};
-    const first = await (await api(a,'attendances',create)).json();
-    assert.equal((await (await api(a,'attendances',create)).json()).id,first.id);
-    assert.equal((await api(b,'attendances',create)).status,409);
-    const edit = (id,key)=>fetch(url+'/api/attendances/'+key,{method:'PUT',
-      headers:{Authorization:'Bearer '+token(id),'Content-Type':'application/json'},body:JSON.stringify({notes:'teste'})});
-    assert.equal((await edit(b,first.id)).status,409);
-    assert.equal((await edit(a,stored.id)).status,409);
-    assert.equal((await edit(a,first.id)).status,200);
+    await page.waitForSelector('#attendance-form', { hidden: true });
+    const stored = await prisma.attendance.findUniqueOrThrow({ where: { id: pending.draftId } });
+    assert.equal(stored.status, 'finalized');
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), pending.form.tratativa);
+    assert.equal(stored.descricao, 'Última alteração');
+    assert.equal(stored.tratativa, pending.form.tratativa);
+    assert.equal(stored.notes, 'interno');
+    assert.equal(await draft(), null);
+    const create = { type: 'ticket', draftId: randomUUID(), category: 'Fiscal', companyName: 'Teste' };
+    const first = await (await api(a, 'attendances', create)).json();
+    assert.equal((await (await api(a, 'attendances', create)).json()).id, first.id);
+    assert.equal((await api(b, 'attendances', create)).status, 409);
+    const edit = (id, key) =>
+      fetch(url + '/api/attendances/' + key, {
+        method: 'PUT',
+        headers: { Authorization: 'Bearer ' + token(id), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notes: 'teste' }),
+      });
+    assert.equal((await edit(b, first.id)).status, 409);
+    assert.equal((await edit(a, stored.id)).status, 409);
+    assert.equal((await edit(a, first.id)).status, 200);
     await click('Novo');
     await page.waitForSelector(editor);
-    for (const [field,selector] of [['notes',notes],['tratativa',editor]]) {
+    for (const [field, selector] of [
+      ['notes', notes],
+      ['tratativa', editor],
+    ]) {
       await page.focus(selector);
-      await page.waitForFunction(selector=>document.activeElement.matches(selector),{},selector);
+      await page.waitForFunction((selector) => document.activeElement.matches(selector), {}, selector);
       await ctrl('a');
       await page.keyboard.sendCharacter('base');
-      for(const [name,value] of [['Mensagens','mensagem'],['Rotas','rota'],['Links','https://example.invalid'],['Emojis','🙂']]){
+      for (const [name, value] of [
+        ['Mensagens', 'mensagem'],
+        ['Rotas', 'rota'],
+        ['Links', 'https://example.invalid'],
+        ['Emojis', '🙂'],
+      ]) {
         await ctrl('a');
-        await page.waitForFunction(()=>getSelection().toString()==='base');
+        await page.waitForFunction(() => getSelection().toString() === 'base');
         await click(name);
         await page.waitForSelector('input[placeholder^="Pesquisar em"]');
         await page.keyboard.type('xyz');
         await page.keyboard.press('Enter');
-        assert.equal((await draft()).form[field],value);
+        assert.equal((await draft()).form[field], value);
         await ctrl('z');
-        assert.equal((await draft()).form[field],'base');
+        assert.equal((await draft()).form[field], 'base');
       }
-      for(const [trigger,value] of [['/','mensagem'],['|','mensagem'],['<','rota'],['&','https://example.invalid'],[':','🙂']]){
+      for (const [trigger, value] of [
+        ['/', 'mensagem'],
+        ['|', 'mensagem'],
+        ['<', 'rota'],
+        ['&', 'https://example.invalid'],
+        [':', '🙂'],
+      ]) {
         await ctrl('a');
-        await page.keyboard.type(trigger+'xyz',{delay:25});
-        await page.waitForFunction(text=>document.querySelector('[role=listbox]')?.parentElement.querySelector('span.ml-auto')?.textContent===text,{},trigger+'xyz');
-        if (trigger===':') await page.click('[role=listbox] li');
-        else await page.keyboard.press(trigger==='|'?'Tab':'Enter');
-        assert.equal((await draft()).form[field],value);
+        await page.keyboard.type(trigger + 'xyz', { delay: 25 });
+        await page.waitForFunction(
+          (text) =>
+            document.querySelector('[role=listbox]')?.parentElement.querySelector('span.ml-auto')
+              ?.textContent === text,
+          {},
+          trigger + 'xyz',
+        );
+        if (trigger === ':') await page.click('[role=listbox] li');
+        else await page.keyboard.press(trigger === '|' ? 'Tab' : 'Enter');
+        assert.equal((await draft()).form[field], value);
         await ctrl('z');
-        assert.equal((await draft()).form[field],trigger+'xyz');
+        assert.equal((await draft()).form[field], trigger + 'xyz');
         await ctrl('y');
-        assert.equal((await draft()).form[field],value);
+        assert.equal((await draft()).form[field], value);
       }
     }
-    assert.equal((await draft()).form.notes,'🙂');
-    await require('./editor')(page,ctrl,url,browser);
-    if(process.env.FIREFOX_BIN) {
-      const fx=await require('puppeteer').launch({browser:'firefox',executablePath:process.env.FIREFOX_BIN});
+    assert.equal((await draft()).form.notes, '🙂');
+    await require('./editor')(page, ctrl, url, browser);
+    await click('Fechar');
+    await page.waitForSelector(editor, { hidden: true });
+    await click('Tickets');
+    await click('Novo');
+    await page.waitForSelector(editor);
+    await page.focus(editor);
+    await ctrl('a');
+    await page.keyboard.sendCharacter('**ticket**  🌐');
+    await fill('input[placeholder="#5412345"]', '987');
+    const ticketDraft = await draft();
+    assert.equal(ticketDraft.attendanceType, 'ticket');
+    await page.reload();
+    await page.waitForSelector('dialog[open]');
+    await click('Recuperar atendimento');
+    await page.waitForSelector(editor);
+    assert.deepEqual((await draft()).form, ticketDraft.form);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+      document.execCommand = () => false;
+    });
+    await click('Finalizar');
+    await wait('Copie a tratativa manualmente');
+    assert.equal(await page.$eval(editor, (el) => el.textContent.includes('ticket')), true);
+    const ticket = await prisma.attendance.findUniqueOrThrow({ where: { id: ticketDraft.draftId } });
+    assert.equal(ticket.type, 'ticket');
+    assert.equal(ticket.status, 'finalized');
+    assert.equal(ticket.tratativa, '**ticket**  🌐');
+    await click('Fechar');
+    await page.waitForSelector(editor, { hidden: true });
+    await click('Novo');
+    await page.waitForSelector(editor);
+    const discarded = await draft();
+    await page.reload();
+    await page.waitForSelector('dialog[open]');
+    await click('Descartar rascunho');
+    assert.equal(await draft(), null);
+    assert.equal(await prisma.attendance.count({ where: { id: discarded.draftId } }), 0);
+    if (process.env.FIREFOX_BIN) {
+      const fx = await require('puppeteer').launch({
+        browser: 'firefox',
+        executablePath: process.env.FIREFOX_BIN,
+      });
       try {
-        const other=await fx.newPage();
+        const other = await fx.newPage();
         other.setDefaultTimeout(7500);
-        await other.setViewport({width:1360,height:920});
+        await other.setViewport({ width: 1360, height: 920 });
         await other.goto(url);
-        await other.evaluate(value=>{localStorage.setItem('deskhub_token',value);document.documentElement.classList.add('dark');},token(b));
+        await other.evaluate((value) => {
+          localStorage.setItem('deskhub_token', value);
+          document.documentElement.classList.add('dark');
+        }, token(b));
         await other.reload();
-        for(const label of ['Atendimentos','Novo']){
-          await other.waitForFunction(name=>Array.from(document.querySelectorAll('button')).some(el=>el.innerText.trim()===name),{},label);
-          await other.evaluate(name=>Array.from(document.querySelectorAll('button')).find(el=>el.innerText.trim()===name).click(),label);
+        for (const label of ['Atendimentos', 'Novo']) {
+          await other.waitForFunction(
+            (name) =>
+              Array.from(document.querySelectorAll('button')).some((el) => el.innerText.trim() === name),
+            {},
+            label,
+          );
+          await other.evaluate(
+            (name) =>
+              Array.from(document.querySelectorAll('button'))
+                .find((el) => el.innerText.trim() === name)
+                .click(),
+            label,
+          );
         }
         await other.waitForSelector(editor);
-        await other.evaluate(()=>document.documentElement.classList.add('dark'));
-        await require('./editor')(other,async key=>{
-          await other.keyboard.down('Control');
-          await other.keyboard.press(key);
-          await other.keyboard.up('Control');
-        },url,fx,false);
+        await other.evaluate(() => document.documentElement.classList.add('dark'));
+        await require('./editor')(
+          other,
+          async (key) => {
+            await other.keyboard.down('Control');
+            await other.keyboard.press(key);
+            await other.keyboard.up('Control');
+          },
+          url,
+          fx,
+          false,
+        );
         console.log('Firefox ESR validado');
-      } finally {await fx.close();}
+      } finally {
+        await fx.close();
+      }
     }
-  } catch(error) {
-    console.error(await page.evaluate(()=>[document.body.innerText.slice(0,950),document.querySelector('[role=listbox]')?.parentElement.outerHTML.slice(0,400)]));
+  } catch (error) {
+    console.error(
+      await page.evaluate(() => [
+        document.body.innerText.slice(0, 950),
+        document.querySelector('[role=listbox]')?.parentElement.outerHTML.slice(0, 400),
+      ]),
+    );
     throw error;
   }
 });
