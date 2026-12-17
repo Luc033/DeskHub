@@ -1,6 +1,6 @@
 # Changelog
 
-## [3.3.2] — Em revisão
+## [3.3.2] — 2026-12-17
 
 - Corrigidos os intervalos de negrito e itálico que incluem imagens, hiperlinks, código e listas multilinha.
 - Títulos com três hashtags e 20 entradas de ícones Lucide sólidos de 16 px, sem carregamento remoto.

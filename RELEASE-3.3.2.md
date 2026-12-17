@@ -1,6 +1,6 @@
 # DeskHub 3.3.2 — Editores de atendimento
 
-Versão local para revisão sobre v3.3.1 (5fc34de). Os exemplos foram extraídos do roteiro de 529 linhas. A comparação visual usa o DeskHub anterior e a versão proposta com dados sintéticos. As capturas do editor externo não estavam disponíveis para aferição pixel a pixel.
+Versão publicada a partir de v3.3.1 (5fc34de). Os exemplos foram extraídos do roteiro de 529 linhas. A comparação visual usa o DeskHub anterior e a versão 3.3.2 com dados sintéticos. As capturas do editor externo não estavam disponíveis para aferição pixel a pixel.
 
 ## Comparação
 
@@ -44,9 +44,9 @@ Frontend com ESLint, build Vite e 23 testes. Integração com PostgreSQL 16 Alpi
 - Na rodada final com ícones sólidos e 57.600 unidades UTF-16, 15 inserções via Puppeteer tiveram mediana de 23 ms e máximo de 27 ms. O intervalo inclui automação, sem isolar pintura. Não representa garantia para documentos maiores. Cada alteração de texto ainda reanalisa o documento. Movimentos de cursor reutilizam o resultado.
 - O build avisou sobre chunks acima de 500 kB e base Browserslist desatualizada. Não houve alteração em backend de produção, dependências, Prisma, migrations, Deep Search ou nas tags publicadas.
 
-## Avaliação local em PowerShell
+## Atualização em PowerShell
 
-A instalação de origem deve estar em v3.3.1 com suas 21 migrations em dia. Salve os atendimentos e feche abas em edição. Para avaliar antes da publicação, extraia o pacote de revisão em uma pasta fora do Git, como `$HOME\Downloads\DeskHub-3.3.2`. Use o mesmo projeto Compose da instalação. O bundle contém apenas os commits locais após v3.3.1. Execute por etapas e interrompa se houver erro.
+A instalação de origem deve estar em v3.3.1 com suas 21 migrations em dia. Salve os atendimentos e feche abas em edição. Use o mesmo projeto Compose da instalação. Se estiver avaliando o pacote local em HEAD destacado, confira a árvore limpa e volte à main com `git switch main`. Execute por etapas e interrompa se houver erro.
 
 ```powershell
 Set-Location 'K:\Projetos\DeskHub'
@@ -57,13 +57,12 @@ function Confirmar-DeskHub {
 git status --short --branch
 if ((git branch --show-current) -ne 'main' -or (git status --porcelain)) { throw 'Revise o trabalho local antes de continuar.' }
 if ((git rev-parse HEAD) -ne '5fc34de4638c72da9956d2acdedaeaf153956ab2') { throw 'Base diferente da 3.3.1. Não prossiga automaticamente.' }
-$bundle = Join-Path $HOME 'Downloads\DeskHub-3.3.2\DeskHub-3.3.2.bundle'
-git bundle verify "$bundle"
+git fetch origin main --tags
 Confirmar-DeskHub
-git fetch "$bundle" refs/heads/release/3.3.2
+git merge-base --is-ancestor v3.3.2 origin/main
 Confirmar-DeskHub
-git diff --stat HEAD FETCH_HEAD
-git switch --detach FETCH_HEAD
+git diff --stat HEAD v3.3.2
+git merge --ff-only v3.3.2
 Confirmar-DeskHub
 docker compose build frontend
 Confirmar-DeskHub
@@ -75,11 +74,11 @@ docker compose exec -T frontend node -p "require('./package.json').version"
 Confirmar-DeskHub
 ```
 
-Para retornar à main, confira a árvore limpa e execute os comandos abaixo. A branch main local permanece no commit original. Nenhum comando de banco é necessário. O procedimento é orientação para avaliação e não foi executado no Windows do usuário.
+Para voltar temporariamente à versão anterior, salve as edições e confira a árvore limpa. O checkout abaixo mantém a main na 3.3.2. Para retomar a versão nova, use `git switch main` e repita o build e a recriação do frontend. Nenhum comando de banco é necessário. O procedimento não foi executado no Windows do usuário.
 
 ```powershell
 if (git status --porcelain) { throw 'Preserve as alterações antes de retornar.' }
-git switch main
+git switch --detach v3.3.1
 Confirmar-DeskHub
 docker compose build frontend
 Confirmar-DeskHub
