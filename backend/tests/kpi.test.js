@@ -30,6 +30,12 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     if (interrupted && req.method !== 'GET') return res.sendStatus(401);
     next();
   });
+  let requests = 0;
+  app.post('/api/attendances/search', (req, res, next) => {
+    requests++;
+    if (req.body.query === 'atrasada') return setTimeout(() => res.json({ items: [], total: 0 }), 850);
+    next();
+  });
   app.use('/api', routes);
   const server = app.listen(0, '127.0.0.1');
   await require('node:events').once(server, 'listening');
@@ -405,7 +411,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       data: { userId: a, type: 'phone', openedAt: disposable.openedAt },
     });
     assert.equal((await removeBatch([temp.id])).status, 409);
-    assert.equal((await prisma.attendance.findUniqueOrThrow({where:{id:temp.id}})).userId,a);
+    assert.equal((await prisma.attendance.findUniqueOrThrow({ where: { id: temp.id } })).userId, a);
     await openSettings();
     await click('Restaurar padrões');
     await page.click('dialog .dh-primary');
@@ -425,19 +431,43 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     );
     await click('Atendimentos');
     await page.waitForSelector('.dh-collapsed');
+    await page.setViewport({ width: 1920, height: 1080 });
     await capture('collapsed');
     await page.click('.dh-collapsed button');
     await capture('expanded');
     const search = '[aria-label="Pesquisa histórica"]';
     await page.waitForSelector(search);
+    await page.type(search, 'atrasada');
+    await page.keyboard.press('Enter');
+    await page.waitForResponse((r) => r.url().endsWith('/attendances/search'));
+    assert.equal(requests, 1);
+    await page.click('[aria-label="Limpar busca"]');
+    await page.type(search, 'invalido:abc');
+    await page.keyboard.press('Enter');
+    await wait('Operador desconhecido');
+    await capture('error');
+    await page.click('[aria-label="Limpar busca"]');
+    await page.type(search, 'atrasada');
+    await page.keyboard.press('Enter');
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    await page.click('[aria-label="Limpar busca"]');
     await page.type(search, 'rejeicao 225');
+    await capture('loading');
     await wait('6 atendimentos encontrados');
-    assert.equal(await page.$eval('.dh-results mark', (el) => el.innerText), 'rejeição 225');
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    assert.equal(requests, 4);
+    assert.equal(
+      await page.$eval('.dh-results mark', (el) => el.innerText.toLowerCase()),
+      'rejeição 225',
+    );
     assert.equal(await page.$eval('.dh-results h3', (el) => el.textContent.includes('Nº ')), true);
     assert.ok(
       await page.$eval(
         '.dh-results h3',
-        (el, n) => el.textContent.includes(String(n)),
+        (el, n) =>
+          Array.from(document.querySelectorAll('.dh-results h3')).some((h) =>
+            h.textContent.includes(String(n)),
+          ),
         historical.number,
       ),
     );
@@ -467,6 +497,9 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       );
       await page.screenshot({ path: path.join(process.env.UI_SHOTS, name + '.png') });
     }
+    await page.setViewport({ width: 1366, height: 768 });
+    await capture('filters-laptop');
+    await page.setViewport({ width: 1440, height: 950 });
     await capture('filters');
     await page.setViewport({ width: 390, height: 844 });
     await page.evaluate(() => document.documentElement.classList.add('dark'));
@@ -495,14 +528,35 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await wait('6 atendimentos encontrados');
     await click('Abrir atendimento');
     await page.waitForSelector('#attendance-form');
+    assert.equal(await page.$('#attendance-form input, #attendance-form [contenteditable=true]'), null);
     await click('Fechar');
     await page.waitForSelector('#attendance-form', { hidden: true });
     await wait('6 atendimentos encontrados');
     await click('Limpar filtros');
-    assert.equal(await page.$eval(search,el=>el.value),'rejeicao 225');
+    assert.equal(await page.$eval(search, (el) => el.value), 'rejeicao 225');
     await click('Encerrar pesquisa');
     const trash = '[aria-label="Excluir atendimento ' + disposable.number + '"]';
     await page.waitForSelector(trash);
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    await click('Excluir todos');
+    await page.waitForSelector('dialog[open]');
+    assert.ok(await page.$eval('dialog .dh-delete', (b) => b.disabled));
+    await page.type('dialog input', 'EXCLUIR');
+    assert.equal(await page.$eval('dialog .dh-delete', (b) => b.disabled), false);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog[open]', { hidden: true });
+    await page.click(trash);
+    await page.waitForSelector('dialog[open]');
+    assert.equal(await page.evaluate(() => document.activeElement.innerText.trim()), 'Cancelar');
+    await page.keyboard.press('Tab');
+    await page.keyboard.down('Shift');
+    await page.keyboard.press('Tab');
+    await page.keyboard.up('Shift');
+    assert.equal(await page.evaluate(() => document.activeElement.innerText.trim()), 'Cancelar');
+    await page.click('dialog .dh-close');
+    await page.waitForSelector('dialog[open]', { hidden: true });
+    assert.equal(await page.evaluate((s) => document.activeElement.matches(s), trash), true);
+    await page.emulateMediaFeatures([]);
     await page.click(trash);
     await wait('Excluir atendimento?');
     await page.waitForSelector('dialog[open]');
@@ -797,7 +851,10 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     });
     await click('Finalizar');
     await wait('Copie a tratativa manualmente');
-    assert.equal(await page.$eval(editor, (el) => el.textContent.includes('ticket')), true);
+    assert.equal(
+      await page.$eval('#attendance-form', (el, raw) => el.textContent.includes(raw), ticketText),
+      true,
+    );
     const ticket = await prisma.attendance.findUniqueOrThrow({ where: { id: ticketDraft.draftId } });
     assert.equal(ticket.type, 'ticket');
     assert.equal(ticket.status, 'finalized');
@@ -852,6 +909,14 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
                 .click(),
             label,
           );
+          if (label === 'Atendimentos') {
+            await other.waitForSelector('.dh-collapsed button');
+            await other.click('.dh-collapsed button');
+            await other.type('input[aria-label="Pesquisa histórica"]', 'rejeicao 225');
+            await other.waitForSelector('.dh-results mark');
+            await other.keyboard.press('Escape');
+            await other.waitForSelector('.dh-collapsed');
+          }
           if (label === 'Configuracoes') await other.waitForSelector('button .lucide-target');
           if (label === 'KPI') {
             await other.waitForSelector('input[name=calls]');
