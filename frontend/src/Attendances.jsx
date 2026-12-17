@@ -111,7 +111,8 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   const [attendances, setAttendances] = useState([]);
   const [toast, setToast] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState(null);
+  const [isCurrentlyFinalized,setReadOnly]=useState(false);
+  const [editorType,setEditorType]=useState('phone');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [localTab, setLocalTab] = useState("phone");
 
@@ -266,8 +267,8 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     setLookup(false);
     setSaveError('');
     setForm(draft.form);
-    setLocalTab(draft.attendanceType);
-    setEditingId(draft.attendanceId);
+    setEditorType(draft.attendanceType);
+    setReadOnly(finalized);
     setIsModalOpen(true);
   }
 
@@ -356,7 +357,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       try {
         const row = await active.persist();
         if (session.current !== active) return;
-        setEditingId(row.id);
+
         setAttendances(prev => [row, ...prev.filter(a=>a.id!==row.id)]);
         setSaveError('');
       } catch (err) {
@@ -392,9 +393,9 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       const copied = !finalize || await copyToClipboard(form.tratativa,'Atendimento finalizado e tratativa copiada!');
       if (copied) {
         setIsModalOpen(false);
-        setEditingId(null);
+
       } else {
-        setEditingId(saved.id);
+        setReadOnly(true);
         setAttendances(prev=>[saved,...prev.filter(row=>row.id!==saved.id)]);
         setSaveError('Atendimento finalizado. Copie a tratativa manualmente.');
       }
@@ -457,9 +458,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     return operationalDate(dateVal) === selectedDate;
   });
 
-  const isCurrentlyFinalized = editingId
-    ? attendances.find((a) => a.id === editingId)?.status === "finalized"
-    : false;
+
 
   const handleDropdownToggle = async (type) => {
     close();
@@ -672,7 +671,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
         </div>
       </div>
 
-      <AttendanceHistory categories={Object.keys(CATEGORY_STYLES)} rows={attendances} dayRows={filteredAttendances} tab={localTab} setTab={setLocalTab}
+      <AttendanceHistory categories={Object.keys(CATEGORY_STYLES)} revision={attendances} onDelete={row=>setDeletion({rows:[row]})} dayRows={filteredAttendances} tab={localTab} setTab={setLocalTab}
         date={selectedDate} setDate={setSelectedDate} onNew={handleOpenNew} onOpen={start}
         loadState={loadState} retry={()=>{setLoadState('loading');reloadAttendances()}}
         onDeleteAll={()=>setDeletion({rows:filteredAttendances,bulk:true,date:selectedDate})}>
@@ -778,7 +777,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   </span>
                 ) : (
                   <span className="bg-[#6A2C70]/10 text-[#6A2C70] px-3 py-1.5 rounded-md text-sm font-bold flex items-center gap-2 shrink-0 dark:bg-[#6A2C70]/30 dark:text-[#d8a1de]">
-                    {localTab === "phone" ? (
+                    {editorType === "phone" ? (
                       <PhoneCall size={16} />
                     ) : (
                       <Ticket size={16} />
@@ -1120,7 +1119,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                         </svg>
                       </button>
                       <EditorToolbar label="tratativa" editorRef={tratativaRef} available={history.tratativa}
-                        reset={()=>getDefaultTratativa(localTab)} />
+                        reset={()=>getDefaultTratativa(editorType)} />
                     </div>
                   </div>
                   <AttendanceEditor id="tratativa-textarea" label="Tratativa Final" editorRef={tratativaRef}
