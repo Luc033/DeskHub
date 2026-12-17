@@ -400,6 +400,10 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
         setIsModalOpen(false);
 
       } else {
+        setLookup(false);
+        setAutoCategory(false);
+        setActiveDropdown(null);
+        close();
         setReadOnly(true);
         setAttendances(prev=>[saved,...prev.filter(row=>row.id!==saved.id)]);
         setSaveError('Atendimento finalizado. Copie a tratativa manualmente.');
@@ -819,7 +823,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                     {(form.category || "Outros").charAt(0).toUpperCase()}
                   </button>
 
-                  {isCategoryMenuOpen && (
+                  {!isCurrentlyFinalized && isCategoryMenuOpen && (
                     <>
                       <div
                         className="fixed inset-0 z-40"
@@ -874,14 +878,11 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
 
             <form
               inert={isSubmitting}
+              key={isCurrentlyFinalized ? "finalized" : "editing"}
               id="attendance-form"
               onSubmit={handleFinalize}
               className="flex-1 overflow-y-auto p-6 flex flex-col gap-6"
             >
-              {isCurrentlyFinalized ? <dl className="grid gap-4 text-slate-800 dark:text-slate-100">
-              {Object.entries({descricao:'Descrição',companyName:'Razão social',cnpj:'CNPJ',ticket:'Ticket',category:'Categoria',tratativa:'Tratativa Final',notes:'Anotações Internas'}).map(([key,label])=>
-                form[key] && !(key==='ticket'&&form[key]==='#') && <div key={key}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap break-words">{form[key]}</dd></div>)}
-              </dl> : <>
               <div className="grid grid-cols-1 md:grid-cols-12 gap-5 shrink-0">
                 <div className="md:col-span-6 relative">
                   <label className="block text-sm font-semibold text-slate-700 mb-1 dark:text-slate-300">
@@ -893,6 +894,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   <div className="relative">
                     <input
                       type="text"
+                      readOnly={isCurrentlyFinalized}
                       value={form.descricao}
                       onChange={e=>{
                         if (!manualCategory.current) setAutoCategory(true);
@@ -921,6 +923,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   </label>
                   <input
                     type="text"
+                    readOnly={isCurrentlyFinalized}
                     value={form.ticket}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -940,6 +943,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   </label>
                   <div className="relative">
                     <CnpjInput
+                      readOnly={isCurrentlyFinalized}
                       value={form.cnpj}
                       onChange={value=>{
                         setLookup(true);
@@ -974,6 +978,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
               >
                 <button
                   type="button"
+                  disabled={isCurrentlyFinalized}
                   onClick={() => setIsQuickAddOpen(true)}
                   className="bg-[#175676] hover:bg-[#114058] text-white px-4 py-2 rounded-lg text-sm font-bold transition-colors flex items-center gap-1.5 shadow-sm dark:bg-[#1FA697] dark:hover:bg-[#188075]"
                 >
@@ -1010,6 +1015,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   <div key={menu.id} className="relative">
                     <button
                       type="button"
+                      disabled={isCurrentlyFinalized}
                       onClick={(e) => {
                         e.stopPropagation();
                         handleDropdownToggle(menu.id);
@@ -1100,6 +1106,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
+                        disabled={isCurrentlyFinalized}
                         onClick={handleCallExtension}
                         className="text-xs font-bold text-slate-500 hover:text-[#175676] hover:bg-slate-200 px-2 py-1.5 rounded-lg transition-colors flex items-center gap-1 dark:hover:bg-slate-700 dark:hover:text-slate-200"
                         title="Conectar com Extensão"
@@ -1130,11 +1137,11 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                           </defs>
                         </svg>
                       </button>
-                      <EditorToolbar label="tratativa" editorRef={tratativaRef} preview={preview.tratativa} togglePreview={()=>setPreview(prev=>({...prev,tratativa:!prev.tratativa}))} available={history.tratativa}
+                      <EditorToolbar readOnly={isCurrentlyFinalized} label="tratativa" editorRef={tratativaRef} preview={preview.tratativa} togglePreview={()=>setPreview(prev=>({...prev,tratativa:!prev.tratativa}))} available={history.tratativa}
                         reset={()=>getDefaultTratativa(editorType)} />
                     </div>
                   </div>
-                  <AttendanceEditor id="tratativa-textarea" label="Tratativa Final" editorRef={tratativaRef}
+                  <AttendanceEditor readOnly={isCurrentlyFinalized} id="tratativa-textarea" label="Tratativa Final" editorRef={tratativaRef}
                     preview={preview.tratativa} initialValue={form.tratativa} hint="Descreva o atendimento..."
                     onChange={(value,h)=>updateEditor('tratativa',value,h)}
                     {...editorEvents(tratativaRef)} />
@@ -1149,14 +1156,13 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                       />{" "}
                       Anotações Internas
                     </label>
-                    <EditorToolbar label="anotações" editorRef={notesRef} preview={preview.notes} togglePreview={()=>setPreview(prev=>({...prev,notes:!prev.notes}))} available={history.notes} reset={()=>''} />
+                    <EditorToolbar readOnly={isCurrentlyFinalized} label="anotações" editorRef={notesRef} preview={preview.notes} togglePreview={()=>setPreview(prev=>({...prev,notes:!prev.notes}))} available={history.notes} reset={()=>''} />
                   </div>
-                  <AttendanceEditor id="anotacoes-textarea" label="Anotações Internas" editorRef={notesRef}
+                  <AttendanceEditor readOnly={isCurrentlyFinalized} id="anotacoes-textarea" label="Anotações Internas" editorRef={notesRef}
                     {...editorEvents(notesRef)} preview={preview.notes} initialValue={form.notes} hint="Notas privadas..."
                     onChange={(value,h)=>updateEditor('notes',value,h)} />
                 </div>
               </div>
-            </>}
             </form>
 
             <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-3 shrink-0 dark:bg-slate-800/50 dark:border-slate-800">

@@ -2,7 +2,7 @@ import { Undo, Redo, Eraser, Eye, CodeXml } from 'lucide-react';
 import { undo, redo } from '@codemirror/commands';
 import { replace } from './editorCommands';
 
-export default function EditorToolbar({ label, editorRef, available, reset, preview, togglePreview }) {
+export default function EditorToolbar({ label, readOnly, editorRef, available, reset, preview, togglePreview }) {
   function action(command) {
     const view = editorRef.current;
     view.focus();
@@ -34,7 +34,7 @@ export default function EditorToolbar({ label, editorRef, available, reset, prev
             type="button"
             title={name}
             aria-label={name + ' ' + label}
-            disabled={!enabled}
+            disabled={readOnly || !enabled}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => action(command)}
             className="flex gap-1 items-center p-2 text-xs rounded-lg text-slate-600 dark:text-slate-300 disabled:opacity-40 enabled:hover:bg-slate-200 dark:enabled:hover:bg-slate-700"

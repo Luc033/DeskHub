@@ -528,7 +528,24 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await wait('6 atendimentos encontrados');
     await click('Abrir atendimento');
     await page.waitForSelector('#attendance-form');
-    assert.equal(await page.$('#attendance-form input, #attendance-form [contenteditable=true]'), null);
+    async function checkFinalizedLayout() {
+      await page.waitForSelector('#attendance-form:not([inert])');
+      const state = await page.$eval('#attendance-form', (form) => {
+        const panels = [...form.querySelectorAll('.cm-content')];
+        const [left, right] = panels.map((el) => el.closest('.cm-editor').getBoundingClientRect());
+        return {
+          fields: [...form.querySelectorAll('input')].map((el) => el.readOnly),
+          editors: panels.map((el) => !el.isContentEditable && el.getAttribute('aria-readonly') === 'true'),
+          aligned: left.top === right.top && left.right < right.left && left.height > 0,
+          disabled: [...form.querySelectorAll('button:disabled')].map((b) => b.innerText.trim()).filter(Boolean),
+        };
+      });
+      assert.deepEqual(state.fields, [true, true, true]);
+      assert.deepEqual(state.editors, [true, true]);
+      assert.ok(state.aligned);
+      assert.deepEqual(state.disabled, ['Novo', 'Mensagens', 'Emojis', 'Rotas', 'Links', 'Limpar', 'Limpar']);
+    }
+    await checkFinalizedLayout();
     const openedNumber = await page.$eval('.dh-results h3', (h) =>
       Number(h.textContent.match(/\d+/)[0]),
     );
@@ -714,6 +731,36 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     assert.equal(stored.descricao, 'Última alteração');
     assert.equal(stored.tratativa, pending.form.tratativa);
     assert.equal(stored.notes, 'interno');
+    const writes = [];
+    const trackWrite = (req) => {
+      if (req.url().startsWith(url + '/api/attendances') && req.method() !== 'GET')
+        writes.push(req.method() + ' ' + req.url());
+    };
+    page.on('request', trackWrite);
+    const card = await page.waitForFunction(() =>
+      [...document.querySelectorAll('p')].find((p) => p.textContent === 'Última alteração'),
+    );
+    await card.evaluate((p) => p.click());
+    await checkFinalizedLayout();
+    await page.waitForSelector(editor + ' .dh-editor-heading');
+    await page.focus(notes);
+    await page.keyboard.type('bloqueado');
+    await ctrl('z');
+    // A consulta deve atravessar o intervalo de autosave sem gravar.
+    await new Promise((resolve) => setTimeout(resolve, 1700));
+    assert.equal(await page.$eval(notes, (el) => el.textContent), 'interno');
+    if (process.env.FINAL_SHOTS) {
+      await page.waitForFunction(() => !document.body.innerText.includes('Atendimento finalizado e tratativa copiada'));
+      await page.screenshot({ path: path.join(process.env.FINAL_SHOTS, 'finalizado.png') });
+    }
+    await page.click('[aria-label="Mostrar Markdown bruto — tratativa"]');
+    await page.waitForSelector(editor + ' .dh-editor-heading', { hidden: true });
+    await click('Copiar e fechar');
+    await page.waitForSelector('#attendance-form', { hidden: true });
+    page.off('request', trackWrite);
+    assert.deepEqual(writes, []);
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), stored.tratativa);
+    assert.equal(await draft(), null);
     const result = await fetch(url + '/api/attendances/search', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + token(a), 'Content-Type': 'application/json' },
@@ -869,10 +916,9 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     });
     await click('Finalizar');
     await wait('Copie a tratativa manualmente');
-    assert.equal(
-      await page.$eval('#attendance-form', (el, raw) => el.textContent.includes(raw), ticketText),
-      true,
-    );
+    await checkFinalizedLayout();
+    await page.click('[aria-label="Mostrar Markdown bruto — tratativa"]');
+    assert.equal(await page.$eval(editor + ' .cm-line', (el) => el.textContent), ticketText.split('\n')[0]);
     const ticket = await prisma.attendance.findUniqueOrThrow({ where: { id: ticketDraft.draftId } });
     assert.equal(ticket.type, 'ticket');
     assert.equal(ticket.status, 'finalized');

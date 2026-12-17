@@ -90,7 +90,7 @@ export function formatting(openLink) {
     EditorView.domEventHandlers({
       mousedown(event, view) {
         const link = event.target.closest('[data-link-start]');
-        if (!link || event.button !== 0 || event.shiftKey) return false;
+        if (view.state.readOnly || !link || event.button !== 0 || event.shiftKey) return false;
         const token = view
           .plugin(plugin)
           .tokens.find((t) => t.kind === 'link' && t.from === Number(link.dataset.linkStart));

@@ -26,6 +26,7 @@ export default function CnpjInput({ value, onChange, ...props }) {
   }
 
   useEffect(() => {
+    if (props.readOnly) return;
     const el = input.current;
     function before(event) {
       if (composing.current) return;
@@ -49,6 +50,8 @@ export default function CnpjInput({ value, onChange, ...props }) {
     }
     apply(next);
   }
+
+  if (props.readOnly) return <input {...props} aria-label="CNPJ" type="text" value={value} />;
 
   return (
     <input

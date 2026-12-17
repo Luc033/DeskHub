@@ -1,4 +1,4 @@
-import { Compartment } from '@codemirror/state';
+import { Compartment, EditorState } from '@codemirror/state';
 import { formatting } from './formattingDecorations';
 import LinkEditorPopover from './LinkEditorPopover';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -28,6 +28,7 @@ export default function AttendanceEditor({
   initialValue,
   hint,
   preview,
+  readOnly = false,
   ...callbacks
 }) {
   const [link, setLink] = useState(null);
@@ -45,11 +46,16 @@ export default function AttendanceEditor({
       extensions: [
         theme,
         presentation.of(initialMode.current ? formatting(setLink) : []),
-        wordHistory,
+        EditorState.readOnly.of(readOnly),
+        EditorView.editable.of(!readOnly),
+        readOnly ? EditorState.changeFilter.of(() => false) : wordHistory,
         EditorView.lineWrapping,
         placeholder(hint),
-        EditorView.contentAttributes.of({ id, 'aria-label': label, 'aria-multiline': 'true' }),
-        EditorView.domEventHandlers({
+        EditorView.contentAttributes.of({
+          id, 'aria-label': label, 'aria-multiline': 'true',
+          ...(readOnly ? { 'aria-readonly': 'true', tabindex: '0' } : {}),
+        }),
+        readOnly ? [] : EditorView.domEventHandlers({
           keydown: (e) => !e.isComposing && handlers.current.onKeyDown?.(e),
           focus: () => {
             handlers.current.onFocus?.();
@@ -60,7 +66,7 @@ export default function AttendanceEditor({
           },
         }),
         keymap.of([...historyKeymap, ...defaultKeymap]),
-        EditorView.updateListener.of((update) => {
+        readOnly ? [] : EditorView.updateListener.of((update) => {
           if (!update.docChanged) {
             if (update.selectionSet && !update.state.selection.eq(update.startState.selection))
               handlers.current.onBlur?.();
@@ -86,7 +92,7 @@ export default function AttendanceEditor({
       editorRef.current = null;
       view.destroy();
     };
-  }, [editorRef, id, label, hint]);
+  }, [editorRef, id, label, hint, readOnly]);
   useLayoutEffect(() => {
     const view = editorRef.current;
     const current = presentation.get(view.state);
