@@ -95,6 +95,13 @@ test('histórico autenticado, isolamento, escrita diária e UI', async t => {
     localStorage.setItem('my_missed_calls','99');
     localStorage.setItem('my_pauses','19:00');
   },token(a));
+  await page.setRequestInterception(true);
+  page.on('request',request=>{
+    if(request.url().startsWith('https://brasilapi.com.br/')) {
+      return request.respond({headers:{'Access-Control-Allow-Origin':'*'},contentType:'application/json',body:JSON.stringify({razao_social:'Empresa simulada'})});
+    }
+    return request.continue();
+  });
   await page.goto(url);
   const click = async label => {
     await page.waitForFunction(text=>Array.from(document.querySelectorAll('button')).some(b=>b.innerText.trim()===text),{},label);
@@ -166,6 +173,23 @@ test('histórico autenticado, isolamento, escrita diária e UI', async t => {
     },selector,value);
     await click('Novo');
     await page.waitForSelector('#attendance-form');
+    const cnpj='input[aria-label=CNPJ]';
+    await page.focus(cnpj);
+    await page.keyboard.type('04252011000110');
+    await wait('Empresa simulada');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('1');
+    assert.equal((await draft()).form.companyName,'');
+    await page.$eval(cnpj,el=>el.setSelectionRange(4,5));
+    await page.keyboard.type('a');
+    assert.equal((await draft()).form.cnpj,'04.2A2.011/0001-11');
+    assert.equal(await page.$eval(cnpj,el=>el.selectionStart),5);
+    await page.keyboard.down('Control');
+    await page.keyboard.press('z');
+    assert.equal((await draft()).form.cnpj,'04.252.011/0001-11');
+    await page.keyboard.press('y');
+    await page.keyboard.up('Control');
+    assert.equal((await draft()).form.cnpj,'04.2A2.011/0001-11');
     interrupted=true;
     await fill('#tratativa-textarea','  Olá 🌎  ' + String.fromCharCode(10)+'fim');
     await fill('#anotacoes-textarea','interno');
