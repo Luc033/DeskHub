@@ -1,16 +1,14 @@
 # frontend/Dockerfile
 FROM node:20-alpine
 
-# O Tini gerencia os processos
-RUN apk add --no-cache tini
-
 WORKDIR /app
 
 # Copia os manifestos primeiro
 COPY package.json package-lock.json ./
 
 # Instala as dependências
-RUN npm ci
+COPY docker-dev.sh /usr/local/bin/docker-dev.sh
+RUN sh /usr/local/bin/docker-dev.sh
 
 # Copia o restante do código do frontend
 COPY . .
@@ -18,7 +16,5 @@ COPY . .
 # Expõe a porta padrão do Vite
 EXPOSE 5173
 
-ENTRYPOINT ["/sbin/tini", "--"]
-
-# Comando crítico: o Vite precisa do --host 0.0.0.0 para ser acessível fora do container
+ENTRYPOINT ["sh", "/usr/local/bin/docker-dev.sh"]
 CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
