@@ -1,6 +1,6 @@
-# 🚀 DeskHub 3.0 Pro
+# 🚀 DeskHub Pro
 
-![Version](https://img.shields.io/badge/version-3.1.0-emerald.svg)
+![Version](https://img.shields.io/badge/version-3.2.0-emerald.svg)
 ![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?style=flat&logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat&logo=postgresql&logoColor=white)
@@ -54,3 +54,36 @@ O **DeskHub** é uma plataforma multi-tenant de produtividade e gestão de atend
 Na pasta raiz do projeto e também dentro da pasta `backend`, crie os arquivos `.env` baseados nos arquivos de exemplo:
 ```bash
 cp .env.production.example .env
+
+```
+
+## DeskHub 3.2.0
+
+A versão do produto vem de `frontend/package.json` e aparece no rodapé das páginas autenticadas. Consulte o [changelog](CHANGELOG.md) e o [relatório de validação](RELEASE-3.2.0.md).
+
+### KPIs
+
+Em **Configurações → KPI**, cada pessoa pode ajustar as metas diárias de ligações e tickets, o percentual de atendimento e a pausa máxima. Os padrões são 25 ligações, 3 tickets, 94% e 2h30. As metas atuais também são usadas para comparar períodos anteriores. Os valores realizados permanecem inalterados.
+
+As semanas começam na segunda-feira e incluem apenas dias do mês selecionado. O painel conta ligações e tickets pela abertura em São Paulo, inclusive em andamento. A taxa agregada usa os totais de atendidas e perdidas. As pausas são somadas em minutos. O calendário local inclui feriados nacionais fixos, 20 de novembro a partir de 2024 e Sexta-feira Santa. Feriados municipais e pontos facultativos ficam fora do cálculo.
+
+### Atendimentos
+
+Os rascunhos v2 ficam no navegador por usuário e podem ser recuperados após o login. Escape adia a decisão. Descartar remove a revisão pendente da conta atual. As chaves globais legadas permanecem intactas e sem atribuição automática, pois não identificam o proprietário. O armazenamento local é uma medida de recuperação, não uma forma de criptografia. Limpar os dados do navegador pode remover revisões ainda não sincronizadas.
+
+Nos dois campos, use os menus ou digite `/` ou `|` para mensagens, `:` para emojis, `<` para rotas e `&` para links. Use as setas e Enter ou Tab para inserir. Escape fecha a lista. Ctrl+Z desfaz e Ctrl+Y ou Ctrl+Shift+Z refaz. Limpar restaura o modelo do tipo atual ou esvazia as anotações.
+
+A tratativa mostra negrito, itálico, código, listas e links no próprio editor. Posicione o cursor no trecho para editar os marcadores. Clique em um link para alterá-lo, removê-lo ou testar HTTP e HTTPS. Imagens são representadas por um indicador local. Anotações permanecem em texto puro. Finalizar grava todos os campos e copia apenas a tratativa bruta.
+
+### Atualização e testes
+
+Use PostgreSQL com as migrations versionadas. Em uma instalação já gerenciada pelo Prisma, revise `npx prisma migrate status` no diretório `backend`, faça backup e aplique `npx prisma migrate deploy` antes de executar a API. Bancos inicializados por db push ou com migrations interrompidas precisam de conferência do histórico antes do deploy. Não marque uma migration como aplicada sem verificar seu efeito.
+
+Para reproduzir a suíte, use Node 22 ou superior, Chromium e um banco PostgreSQL local dedicado chamado `deskhub_test`. Aponte `DATABASE_URL` para esse banco em `127.0.0.1` e defina `CHROME_BIN` caso o Chromium esteja fora de `/usr/bin/chromium`. Defina `FIREFOX_BIN` com o caminho do executável para incluir o segundo navegador.
+
+```bash
+(cd frontend && npm ci && npm run lint && npm test && npm run build)
+(cd backend && npm ci && npx prisma generate && npx prisma migrate deploy && npm test)
+```
+
+A suíte usa contas efêmeras, uma API em porta local aleatória e o build do frontend. A BrasilAPI e os itens dos menus são simulados. Não use banco de produção, backups pessoais ou chaves reais.
