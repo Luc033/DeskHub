@@ -10,6 +10,8 @@ datasource db {
 // ================= USUÁRIOS E SEGURANÇA =================
 
 model User {
+  defaultTratativaPhone  String? @db.Text
+  defaultTratativaTicket String? @db.Text
   id          String       @id @default(uuid())
   name        String
   email       String       @unique
