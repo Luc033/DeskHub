@@ -112,3 +112,9 @@ test('catálogo exato e compatibilidade restrita com o ícone sair', () => {
   assert.equal(parseFormatting(odd.slice(0, -1))[0].kind, 'link');
   assert.equal(parseFormatting('[outro](images/sign-out.png))')[0].kind, 'link');
 });
+
+test('fechamentos adjacentes só encerram dois níveis já abertos', () => {
+  assert.deepEqual(contents('**um *dois***', 'bold'), ['um *dois*']);
+  assert.deepEqual(contents('*um **dois***', 'italic'), ['um **dois**']);
+  assert.deepEqual(contents('***ambíguo***', 'bold'), []);
+});

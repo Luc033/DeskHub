@@ -529,8 +529,15 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await click('Abrir atendimento');
     await page.waitForSelector('#attendance-form');
     assert.equal(await page.$('#attendance-form input, #attendance-form [contenteditable=true]'), null);
-    await click('Fechar');
+    const openedNumber = await page.$eval('.dh-results h3', (h) =>
+      Number(h.textContent.match(/\d+/)[0]),
+    );
+    const openedRow = await prisma.attendance.findFirstOrThrow({
+      where: { userId: a, number: openedNumber },
+    });
+    await click('Copiar e fechar');
     await page.waitForSelector('#attendance-form', { hidden: true });
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), openedRow.tratativa);
     await wait('6 atendimentos encontrados');
     await click('Limpar filtros');
     assert.equal(await page.$eval(search, (el) => el.value), 'rejeicao 225');
@@ -632,7 +639,12 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     }
     await page.focus(editor);
     await ctrl('a');
-    await page.keyboard.sendCharacter('  Olá 🌎  ' + String.fromCharCode(10) + 'fim');
+    const markdown =
+      require('node:fs').readFileSync(
+        path.resolve(__dirname, '../../frontend/tests/editor-preview.txt'),
+        'utf8',
+      ) + '  Olá 🌎  \nfim';
+    await page.keyboard.sendCharacter(markdown);
     await page.click('[aria-label="Limpar tratativa"]');
     assert.equal((await draft()).form.tratativa, 'Modelo de ligação');
     await ctrl('z');
@@ -650,7 +662,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await page.click('[aria-label="Limpar anotações"]');
     assert.equal((await draft()).form.notes, '');
     await page.click('[aria-label="Desfazer anotações"]');
-    assert.equal((await draft()).form.tratativa, '  Olá 🌎  ' + String.fromCharCode(10) + 'fim');
+    assert.equal((await draft()).form.tratativa, markdown);
     await fill('input[placeholder="#5412345"]', '123');
     const pending = await draft();
     assert.equal(pending.form.ticket, '#123');
@@ -702,6 +714,12 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     assert.equal(stored.descricao, 'Última alteração');
     assert.equal(stored.tratativa, pending.form.tratativa);
     assert.equal(stored.notes, 'interno');
+    const result = await fetch(url + '/api/attendances/search', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token(a), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'tratativa:"Grupo de Produtos"' }),
+    });
+    assert.ok((await result.json()).items.some((row) => row.id === stored.id));
     assert.equal(await draft(), null);
     const create = { type: 'ticket', draftId: randomUUID(), category: 'Fiscal', companyName: 'Teste' };
     const first = await (await api(a, 'attendances', create)).json();

@@ -123,7 +123,12 @@ function scanLine(text, from, stop, tokens, stack) {
     while (text[i] === '*') i++;
     const width = i - at;
     if (width <= 2) emphasis(tokens, stack, text, at, width, ordered);
-    else if (width === 4 && stack.at(-1)?.kind === 'bold') {
+    else if (width === 3 && stack.length === 2 && !/\s/.test(text[at - 1])) {
+      // Fechar dois níveis já abertos. Uma abertura *** continua literal.
+      const inner = stack.at(-1).kind === 'bold' ? 2 : 1;
+      if (emphasis(tokens, stack, text, at, inner, ordered))
+        emphasis(tokens, stack, text, at + inner, 3 - inner, ordered);
+    } else if (width === 4 && stack.at(-1)?.kind === 'bold') {
       if (emphasis(tokens, stack, text, at, 2, ordered))
         emphasis(tokens, stack, text, at + 2, 2, ordered);
     }
