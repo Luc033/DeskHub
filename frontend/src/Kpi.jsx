@@ -31,7 +31,7 @@ export default function Kpi() {
   const [selectedYear, setSelectedYear] = useState(anoAtual);
   const [selectedMonth, setSelectedMonth] = useState(mesAtual);
   const [week, setSelectedWeek] = useState(semanaAtual);
-  const [records, setRecords] = useState(null);
+  const [data, setData] = useState(null);
   const [error, setError] = useState(false);
   const [attempt, retry] = useState(0);
 
@@ -42,37 +42,45 @@ export default function Kpi() {
       if (!response.ok) throw new Error(path);
       return response.json();
     }
-    Promise.all([load('attendances'), load('kpis')])
-      .then(([att, kpis]) => {
-        if (!controller.signal.aborted) setRecords(indexHistory(att, kpis));
+    Promise.all([load('attendances'), load('kpis'), load('settings/kpi')])
+      .then(([att, kpis, goals]) => {
+        if (!controller.signal.aborted) setData({records:indexHistory(att, kpis), goals});
       })
       .catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
   }, [attempt]);
 
+  if (error) return <div role="alert" className="p-6 text-red-500">Falha ao carregar os KPIs. <button className="underline" onClick={() => { setError(false); retry(n => n+1); }}>Tentar novamente</button></div>;
+  if (!data) return <p role="status" className="p-6 dark:text-white">Carregando KPIs…</p>;
+
+  return <Dashboard {...{anoAtual, mesAtual, semanaAtual, today, selectedYear, selectedMonth, week, viewMode,
+    setSelectedYear, setSelectedMonth, setSelectedWeek, setViewMode, ...data}} />;
+}
+
+function Dashboard({anoAtual, mesAtual, semanaAtual, today, selectedYear, selectedMonth, week, viewMode,
+  setSelectedYear, setSelectedMonth, setSelectedWeek, setViewMode, records, goals}) {
+  const {dailyCallTarget:calls, dailyTicketTarget:tickets, attendanceRateTarget:rate, dailyPauseLimitMins:pause} = goals;
   const anosDisponiveis = useMemo(() => {
     const years = new Set([anoAtual-2, anoAtual-1, anoAtual, anoAtual+1, anoAtual+2]);
     records?.forEach((_, key) => years.add(Number(key.slice(0,4))));
     return [...years].sort((a,b) => a-b);
   }, [anoAtual, records]);
 
-  const monthData = useMemo(() => buildMonthData(selectedYear, selectedMonth, records ?? new Map()),
-    [selectedYear, selectedMonth, records]);
-  const monthlyGroupedData = groupWeeks(monthData);
+  const monthData = useMemo(() => buildMonthData(selectedYear, selectedMonth, records, goals),
+    [selectedYear, selectedMonth, records, goals]);
+  const monthlyGroupedData = groupWeeks(monthData, goals);
   const availableWeeks = monthlyGroupedData.map(row => row.semana);
   const selectedWeek = availableWeeks.includes(week) ? week : 1;
   const weeklyData = monthData.filter(d => d.semana === selectedWeek);
   const monthlyAverages = averages(monthlyGroupedData);
   const weeklyAverages = averages(weeklyData);
   const currentSummaryData = viewMode === 'mensal' ? monthData : weeklyData;
+  const businessDays = currentSummaryData.filter(d => d.isDiaUtil).length;
   const totais = totals(currentSummaryData);
-  const isTaxaBoa = totais.taxaAtendimento >= 94;
+  const isTaxaBoa = totais.taxaAtendimento >= rate;
   const todayRow = currentSummaryData.find(d => d.key === today);
   const isCurrentMonthSelected = selectedYear === anoAtual && selectedMonth === mesAtual;
   const currentWeekLabel = 'Semana ' + semanaAtual;
-
-  if (error) return <div role="alert" className="p-6 text-red-500">Falha ao carregar os KPIs. <button className="underline" onClick={() => { setError(false); retry(n => n+1); }}>Tentar novamente</button></div>;
-  if (!records) return <p role="status" className="p-6 dark:text-white">Carregando KPIs…</p>;
 
   const renderMonthXAxisTick = ({ x, y, payload }) => {
     const isCurrentWeek = isCurrentMonthSelected && payload.value === currentWeekLabel;
@@ -95,8 +103,8 @@ export default function Kpi() {
     );
   };
 
-  const metaDiariaTickets = todayRow?.isDiaUtil ? 3 : 0;
-  const metaDiariaLigacoes = todayRow?.isDiaUtil ? 25 : 0;
+  const metaDiariaTickets = todayRow?.isDiaUtil ? tickets : 0;
+  const metaDiariaLigacoes = todayRow?.isDiaUtil ? calls : 0;
   const saldoAteOntem = todayRow ? todayRow.saldoAcumuladoTickets - (todayRow.ticketsAtendidos - metaDiariaTickets) : 0;
   const metaTicketsHoje = Math.max(0, metaDiariaTickets - saldoAteOntem - (todayRow?.ticketsAtendidos ?? 0));
   const precisaDeTicketsHoje = metaTicketsHoje > 0;
@@ -176,7 +184,7 @@ export default function Kpi() {
                   <span className="px-3 py-1 rounded-full text-xs font-bold bg-white/10 text-white">Exigida: {metaDiariaLigacoes}</span>
                 </div>
                 <p className={`text-sm ${!todayRow.isDiaUtil ? 'text-slate-300' : 'text-emerald-200'} mb-3`}>Progresso: {todayRow.ligacoesAtendidas} atendidas.</p>
-                {todayRow.isDiaUtil && faltamLigacoes > 0 ? <div className="bg-amber-500/10 p-3 rounded-lg border border-amber-500/20 text-sm text-white">Faltam {faltamLigacoes} ligações para a meta de 25.</div> : <div className="bg-teal-500/10 p-3 rounded-lg border border-teal-500/20 text-sm text-white">Meta de ligações batida!</div>}
+                {todayRow.isDiaUtil && faltamLigacoes > 0 ? <div className="bg-amber-500/10 p-3 rounded-lg border border-amber-500/20 text-sm text-white">Faltam {faltamLigacoes} ligações para a meta de {calls}.</div> : <div className="bg-teal-500/10 p-3 rounded-lg border border-teal-500/20 text-sm text-white">Meta de ligações batida!</div>}
               </div>
             </div>
           </div>
@@ -184,7 +192,7 @@ export default function Kpi() {
 
         )}
 
-        {/* Cards Summary */}
+        <p className="text-sm text-slate-500 dark:text-slate-300">Metas do período · {businessDays * calls} ligações · {businessDays * tickets} tickets · {rate}% de atendimento · Pausa máxima {formatHoursMinutes(businessDays * pause)}</p>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <SummaryCard title="Total Ligações" value={totais.ligacoesAtendidas} icon={PhoneCall} color="text-blue-500 dark:text-blue-400" />
           <SummaryCard title="Total Tickets" value={totais.ticketsAtendidos} icon={Ticket} color="text-violet-500 dark:text-violet-400" />
@@ -249,7 +257,7 @@ export default function Kpi() {
                   <Bar yAxisId="right" dataKey="metaPausas" name="Limite Pausas" fill={colors.pausas} fillOpacity={0.2} stroke={colors.pausas} strokeDasharray="3 3" radius={[4, 4, 0, 0]} barSize={25} />
 
                   {/* TAXA DE ATENDIMENTO: Realizado e Meta (Eixo Taxa) */}
-                  <ReferenceLine yAxisId="taxa" y={94} stroke={colors.taxa} strokeDasharray="3 3" label={{ position: 'top', value: 'Meta (94%)', fill: colors.taxa, fontSize: 10 }} />
+                  <ReferenceLine yAxisId="taxa" y={rate} stroke={colors.taxa} strokeDasharray="3 3" label={{ position: 'top', value: `Meta (${rate}%)`, fill: colors.taxa, fontSize: 10 }} />
                   <Line yAxisId="taxa" type="monotone" dataKey="taxaAtendimento" name="% Atendimento" stroke={colors.taxa} strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
                 </BarChart>
               </ResponsiveContainer>
@@ -268,13 +276,13 @@ export default function Kpi() {
                     <XAxis dataKey="xAxisLabel" axisLine={false} tickLine={false} tick={renderWeeklyXAxisTick} />
                     
                     {/* YAxis com domain manual para as linhas de Meta não cortarem */}
-                    <YAxis yAxisId="left" axisLine={false} tickLine={false} tick={{ fill: '#64748b' }} domain={[0, dataMax => Math.max(30, dataMax + 5)]} />
-                    <YAxis yAxisId="right" orientation="right" axisLine={false} tickLine={false} tick={{ fill: '#64748b' }} domain={[0, dataMax => Math.max(5, dataMax + 2)]} />
+                    <YAxis yAxisId="left" axisLine={false} tickLine={false} tick={{ fill: '#64748b' }} domain={[0, dataMax => Math.max(calls+5, dataMax + 5)]} />
+                    <YAxis yAxisId="right" orientation="right" axisLine={false} tickLine={false} tick={{ fill: '#64748b' }} domain={[0, dataMax => Math.max(tickets+2, dataMax + 2)]} />
                     
                     <Tooltip contentStyle={{ borderRadius: '12px', border: 'none', backgroundColor: '#1e293b', color: '#fff' }} />
                     
-                    <ReferenceLine yAxisId="left" y={25} stroke={colors.ligacoes} strokeDasharray="3 3" label={{ position: 'insideTopLeft', value: 'Meta Ligações: 25', fill: colors.ligacoes, fontSize: 10 }} />
-                    <ReferenceLine yAxisId="right" y={3} stroke={colors.tickets} strokeDasharray="3 3" label={{ position: 'insideTopRight', value: 'Meta Tickets: 3', fill: colors.tickets, fontSize: 10 }} />
+                    <ReferenceLine yAxisId="left" y={calls} stroke={colors.ligacoes} strokeDasharray="3 3" label={{ position: 'insideTopLeft', value: `Meta Ligações: ${calls}`, fill: colors.ligacoes, fontSize: 10 }} />
+                    <ReferenceLine yAxisId="right" y={tickets} stroke={colors.tickets} strokeDasharray="3 3" label={{ position: 'insideTopRight', value: `Meta Tickets: ${tickets}`, fill: colors.tickets, fontSize: 10 }} />
                     
                     <Line yAxisId="left" type="monotone" dataKey="ligacoesAtendidas" name="Ligações" stroke={colors.ligacoes} strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
                     <Line yAxisId="right" type="monotone" dataKey="ticketsAtendidos" name="Tickets" stroke={colors.tickets} strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
@@ -292,9 +300,9 @@ export default function Kpi() {
                   <AreaChart data={weeklyData}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#334155" opacity={0.2} />
                     <XAxis dataKey="xAxisLabel" axisLine={false} tickLine={false} tick={renderWeeklyXAxisTick} />
-                    <YAxis axisLine={false} tickLine={false} tickFormatter={formatHoursMinutes} tick={{ fill: '#64748b' }} domain={[0, dataMax => Math.max(180, dataMax + 30)]} />
+                    <YAxis axisLine={false} tickLine={false} tickFormatter={formatHoursMinutes} tick={{ fill: '#64748b' }} domain={[0, dataMax => Math.max(pause+30, dataMax + 30)]} />
                     <Tooltip formatter={(value) => [formatTime(value), 'Pausa']} contentStyle={{ borderRadius: '12px', border: 'none', backgroundColor: '#1e293b', color: '#fff' }} />
-                    <ReferenceLine y={150} stroke={colors.pausas} strokeDasharray="3 3" label={{ position: 'top', value: `Limite (${formatHoursMinutes(150)})`, fill: colors.pausas, fontSize: 10 }} />
+                    <ReferenceLine y={pause} stroke={colors.pausas} strokeDasharray="3 3" label={{ position: 'top', value: `Limite (${formatHoursMinutes(pause)})`, fill: colors.pausas, fontSize: 10 }} />
                     <Area type="monotone" dataKey="pausas" stroke={colors.pausas} fillOpacity={0.15} fill={colors.pausas} strokeWidth={3} />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -312,7 +320,7 @@ export default function Kpi() {
                     <XAxis dataKey="xAxisLabel" axisLine={false} tickLine={false} tick={renderWeeklyXAxisTick} />
                     <YAxis domain={[0, 100]} axisLine={false} tickLine={false} unit="%" tick={{ fill: '#64748b' }} />
                     <Tooltip formatter={(v) => [`${v}%`, 'Taxa']} contentStyle={{ borderRadius: '12px', border: 'none', backgroundColor: '#1e293b', color: '#fff' }} />
-                    <ReferenceLine y={94} stroke={colors.taxa} strokeDasharray="3 3" label={{ position: 'top', value: 'Meta (94%)', fill: colors.taxa, fontSize: 10 }} />
+                    <ReferenceLine y={rate} stroke={colors.taxa} strokeDasharray="3 3" label={{ position: 'top', value: `Meta (${rate}%)`, fill: colors.taxa, fontSize: 10 }} />
                     <Line type="monotone" dataKey="taxaAtendimento" stroke={colors.taxa} strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
                   </LineChart>
                 </ResponsiveContainer>

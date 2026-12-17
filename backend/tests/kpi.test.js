@@ -45,7 +45,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async t => {
   }))});
   const token = id => jwt.sign({id,role:'user'},process.env.JWT_SECRET);
   const api = (id,route,body) => fetch(url+'/api/'+route,{
-    method:body?'POST':'GET', body:JSON.stringify(body),
+    method:body?(route==='settings/kpi'?'PUT':'POST'):'GET', body:JSON.stringify(body),
     headers:{Authorization:'Bearer '+token(id),'Content-Type':'application/json'}
   });
   for(const route of ['attendances','kpis']){
@@ -56,6 +56,16 @@ test('histórico autenticado, isolamento, escrita diária e UI', async t => {
       assert.ok(rows.every(row=>row.userId===id));
     }
   }
+  const settings = 'settings/kpi';
+  const {defaults} = await (await api(a,settings)).json();
+  assert.deepEqual(defaults,{dailyCallTarget:25,dailyTicketTarget:3,dailyPauseLimitMins:150,attendanceRateTarget:94});
+  for (const bad of [{dailyCallTarget:0.2},{dailyTicketTarget:-1},{dailyPauseLimitMins:1441},
+    {attendanceRateTarget:101},{attendanceRateTarget:'4'},{attendanceRateTarget:0.001},{dailyCallTarget:null}]) {
+    assert.equal((await api(a,settings,{...defaults,...bad})).status,400);
+  }
+  assert.equal((await api(a,settings,{})).status,400);
+  assert.equal((await api(b,settings,{...defaults,dailyCallTarget:0,userId:a})).status,200);
+  assert.equal((await (await api(a,settings)).json()).dailyCallTarget,25);
   const before = await prisma.dailyKpi.findMany({where:{userId:a}});
   assert.equal((await api(a,'kpis',{missedCalls:-1})).status,400);
   assert.equal((await api(a,'kpis',{date:'1999-01-01',missedCalls:1})).status,409);
@@ -92,12 +102,34 @@ test('histórico autenticado, isolamento, escrita diária e UI', async t => {
     field.dispatchEvent(new Event('change',{bubbles:true}));
   },i,n);
   try {
+    async function openSettings(){
+      await page.waitForSelector('button .lucide-chevron-down');
+      await page.evaluate(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Operador')).click());
+      await click('Configuracoes');
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).filter(b=>b.innerText.trim()==='KPI').length===2);
+      await page.evaluate(()=>Array.from(document.querySelectorAll('button')).filter(b=>b.innerText.trim()==='KPI').at(-1).click());
+      await page.waitForSelector('input[name=calls]');
+    }
+    await openSettings();
+    assert.equal(await page.$eval('input[name=calls]',el=>el.value),'25');
+    await page.evaluate(()=>{
+      const form=document.querySelector('input[name=calls]').form;
+      Object.entries({calls:55,rate:65.75,hours:1,minutes:7,tickets:9}).forEach(([name,n])=>form.elements[name].value=n);
+    });
+    await click('Salvar configurações');
+    await wait('Configurações salvas');
+    await page.reload();
+    await openSettings();
+    assert.equal(await page.$eval('input[name=calls]',el=>el.value),'55');
+    assert.equal((await (await api(b,settings)).json()).dailyCallTarget,0);
+    assert.equal((await (await api(a,settings)).json()).dailyPauseLimitMins,67);
     fail=true;
     await click('KPI');
     await wait('Falha ao carregar');
     fail=false;
     await click('Tentar novamente');
     await wait('DeskHub KPIs');
+    await wait('65.75% de atendimento');
     await select(0,2025);
     await select(1,11);
     await wait('25%');

@@ -56,7 +56,7 @@ function rate({ligacoesAtendidas, ligacoesPerdidas}) {
   return total ? 100 * ligacoesAtendidas / total : 0;
 }
 
-export function buildMonthData(year, month, records) {
+export function buildMonthData(year, month, records, goals) {
   const calendar = holidays(year);
   let balance = 0;
   return Array.from({length: new Date(Date.UTC(year, month+1, 0)).getUTCDate()}, (_, i) => {
@@ -67,7 +67,7 @@ export function buildMonthData(year, month, records) {
     const isFeriado = calendar.has(key.slice(5));
     const isDiaUtil = weekday > 0 && weekday < 6 && !isFeriado;
     const data = records.get(key) ?? empty();
-    balance += data.ticketsAtendidos - (isDiaUtil ? 3 : 0);
+    balance += data.ticketsAtendidos - (isDiaUtil ? goals.dailyTicketTarget : 0);
     const dataStr = key.slice(8) + '/' + key.slice(5,7);
     return {
       ...data, key, dia, dataStr, isDiaUtil, isFeriado, hasData: records.has(key),
@@ -87,7 +87,7 @@ export function totals(rows) {
   return {...result, taxaAtendimento: Number(rate(result).toFixed(1))};
 }
 
-export function groupWeeks(days) {
+export function groupWeeks(days, goals) {
   const weeks = new Map();
   for (const day of days) {
     if (!weeks.has(day.semana)) weeks.set(day.semana, []);
@@ -96,7 +96,7 @@ export function groupWeeks(days) {
   return Array.from(weeks, ([semana, rows]) => {
     const count = rows.filter(d => d.isDiaUtil).length;
     return {semana, nome: 'Semana ' + semana, ...totals(rows),
-      metaLigacoes: count * 25, metaTickets: count * 3, metaPausas: count * 150};
+      metaLigacoes: count * goals.dailyCallTarget, metaTickets: count * goals.dailyTicketTarget, metaPausas: count * goals.dailyPauseLimitMins};
   });
 }
 

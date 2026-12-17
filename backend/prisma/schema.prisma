@@ -20,6 +20,7 @@ model User {
   // Relações (O que pertence a este usuário)
   attendances Attendance[] 
   kpis        DailyKpi[]   
+  kpiSetting  UserKpiSetting?
   messages    Message[]
   shortcuts   Shortcut[]
   links       Link[]
@@ -195,4 +196,13 @@ model DailyKpi {
   user        User?    @relation(fields: [userId], references: [id])
 
   @@unique([userId, date]) 
+}
+model UserKpiSetting {
+  userId               String @id
+  dailyCallTarget      Int
+  dailyTicketTarget    Int
+  attendanceRateTarget Decimal @db.Decimal(5, 2)
+  dailyPauseLimitMins  Int
+  updatedAt            DateTime @updatedAt
+  user                 User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

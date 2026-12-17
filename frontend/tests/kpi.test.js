@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildMonthData, groupWeeks, indexHistory, totals} from '../src/lib/kpi.js';
+import {buildMonthData as build, groupWeeks as group, indexHistory, totals} from '../src/lib/kpi.js';
 
 test('virada de ano, data civil, abertos e encerrados, taxa ponderada', () => {
   const history = indexHistory([
@@ -38,4 +38,14 @@ test('cada dia ocorre uma vez e toda segunda inicia uma semana', () => {
     });
     assert.deepEqual(totals(groupWeeks(days)),totals(days));
   }
+});
+
+const goals = {dailyCallTarget:50,dailyTicketTarget:2,dailyPauseLimitMins:45};
+function buildMonthData(...args) {return build(...args,goals);}
+function groupWeeks(days) {return group(days,goals);}
+test('metas proporcionais à semana do Natal',()=>{
+  const week = groupWeeks(buildMonthData(2025,11,new Map()))[3];
+  assert.equal(week.metaLigacoes,200);
+  assert.equal(week.metaPausas,180);
+  assert.equal(week.metaTickets,8);
 });

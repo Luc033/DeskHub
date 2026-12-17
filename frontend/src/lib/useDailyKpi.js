@@ -6,6 +6,7 @@ const pad = n => String(n).padStart(2, '0');
 export function useDailyKpi() {
   const [date, setDate] = useState(operationalDate);
   const [values, setValues] = useState(null);
+  const [limit, setLimit] = useState(null);
   const [error, setError] = useState('');
   const queue = useRef(Promise.resolve());
   const session = useRef(localStorage.getItem('deskhub_token'));
@@ -28,6 +29,10 @@ export function useDailyKpi() {
         if (!controller.signal.aborted) setError('Falha ao consultar os indicadores de hoje. Recarregue a página.');
       }
     }
+    fetch('/api/settings/kpi', {signal: controller.signal})
+      .then(res => res.ok ? res.json() : null)
+      .then(data => setLimit(data?.dailyPauseLimitMins))
+      .catch(() => setLimit(null));
     load();
     return () => { clearInterval(timer); controller.abort(); };
   }, [date]);
@@ -51,7 +56,7 @@ export function useDailyKpi() {
     }).catch(() => setError('Falha ao salvar indicadores. Confira os valores e recarregue a página.'));
   }
 
-  return {disabled: values?.date !== date, error, missedCalls: values?.missedCalls ?? '',
+  return {limit, disabled: values?.date !== date, error, missedCalls: values?.missedCalls ?? '',
     pauses: values?.pauses ?? '', setMissedCalls: value => change('missedCalls', value),
     setPauses: value => change('pauses', value)};
 }

@@ -1,3 +1,5 @@
+import KpiSettings from "./KpiSettings";
+import { Target } from "lucide-react";
 import { useState, useEffect, useContext, useRef } from "react";
 import {
   User,
@@ -402,6 +404,13 @@ export default function Settings() {
           <MessageSquareText size={18} /> Atendimentos
         </button>
 
+        <button
+          onClick={() => setActiveTab("kpi")}
+          className={`flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition-all ${activeTab === "kpi" ? "bg-white text-[#175676] shadow-sm border border-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:text-[#1FA697]" : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-200"}`}
+        >
+          <Target size={18} /> KPI
+        </button>
+
         {isAdmin && (
           <button
             onClick={() => setActiveTab("system")}
@@ -641,6 +650,8 @@ export default function Settings() {
             </form>
           </div>
         )}
+
+        {activeTab === "kpi" && <KpiSettings />}
 
         {/* === ABA: SISTEMA (ADMIN) === */}
         {activeTab === "system" && isAdmin && (

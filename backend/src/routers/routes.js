@@ -285,6 +285,9 @@ routes.delete(
 
 // ==========================================================
 // KPIs
+const kpiSettings = require('../controllers/KpiSettingController');
+routes.get('/settings/kpi', kpiSettings.get);
+routes.put('/settings/kpi', kpiSettings.save);
 // ==========================================================
 
 routes.post(

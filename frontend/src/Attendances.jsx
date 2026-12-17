@@ -118,7 +118,7 @@ export default function Attendances() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [localTab, setLocalTab] = useState("phone");
 
-  const { missedCalls, pauses, setMissedCalls, setPauses, disabled, error: kpiError } = useDailyKpi();
+  const { missedCalls, pauses, setMissedCalls, setPauses, limit, disabled, error: kpiError } = useDailyKpi();
 
   const [form, setForm] = useState({
     ticket: "#",
@@ -1045,7 +1045,7 @@ export default function Attendances() {
               Pausas
             </span>
             <span className="text-[10px] bg-slate-100 px-1.5 py-0.5 rounded text-slate-500 dark:bg-slate-700 dark:text-slate-300">
-              Máx 2h30
+              {limit != null && `Máx ${Math.floor(limit/60)}h${String(limit%60).padStart(2,"0")}`}
             </span>
           </div>
           <div className="flex items-center mt-auto bg-white border border-slate-300 rounded-xl overflow-hidden focus-within:border-[#F2C94C] focus-within:ring-2 focus-within:ring-[#F2C94C]/20 transition-all dark:bg-slate-900/50 dark:border-slate-700 dark:focus-within:border-[#F2C94C]">
