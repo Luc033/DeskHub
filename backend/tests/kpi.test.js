@@ -300,6 +300,13 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     const historical = await prisma.attendance.create({data:{userId:a,type:'phone',status:'finalized',category:'Fiscal',
       openedAt:new Date('2025-12-03T17:27Z'),descricao:'Consulta de emissão de NF-e',tratativa:'Para corrigir a rejeição 225, verifique o XML.'}});
     await prisma.attendance.create({data:{userId:b,type:'phone',tratativa:'Rejeição 225 alheia'}});
+    await prisma.attendance.createMany({data:[
+      ['2025-11-21','Análise da rejeição na emissão de NF-e','A rejeição 225 ocorre quando há inconsistências na identificação do destinatário.'],
+      ['2025-11-12','Validação do cadastro do destinatário','Revise a rejeição 225 antes de transmitir a nota fiscal.'],
+      ['2025-11-05','Rejeição 225 em devolução','A rejeição 225 pode ocorrer em uma devolução de mercadoria.'],
+      ['2025-10-30','Ajuste no XML','Para tratar a rejeição 225, confira o cadastro do cliente e o endereço.'],
+      ['2025-10-17','NF-e de saída','Foi possível corrigir a rejeição 225 após atualizar o CNPJ.'],
+    ].map(([day,descricao,tratativa])=>({userId:a,type:'phone',status:'finalized',category:'Fiscal',openedAt:new Date(day+'T13:30Z'),descricao,tratativa}))});
     const disposable = await prisma.attendance.create({data:{userId:a,type:'phone',descricao:'Teste de exclusão'}});
     const otherUser = await prisma.attendance.create({data:{userId:b,type:'phone'}});
     const date = disposable.openedAt.toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
@@ -314,11 +321,56 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     const search='[aria-label="Pesquisar nas tratativas"]';
     await page.waitForSelector(search);
     await page.type(search,'rejeicao 225');
-    await wait('1 atendimento encontrado');
+    await wait('6 atendimentos encontrados');
     assert.equal(await page.$eval('.dh-results mark',el=>el.innerText),'rejeição 225');
     assert.equal(await page.$eval('.dh-results h3',el=>el.textContent.includes('Nº ')),true);
     assert.ok(await page.$eval('.dh-results h3',(el,n)=>el.textContent.includes(String(n)),historical.number));
     assert.equal(await page.evaluate(()=>document.body.innerText.includes('Excluir todos')),false);
+    const filters='button[aria-label="Filtros avançados"]';
+    await page.click(filters);
+    await page.waitForSelector('dialog[open] summary');
+    await page.click('dialog summary');
+    await page.evaluate(()=>Array.from(document.querySelectorAll('dialog details label')).find(l=>l.textContent==='Fiscal').click());
+    await page.click('dialog summary');
+    await page.click('dialog button[aria-pressed=false]');
+    await page.type('dialog input[aria-label="Palavras obrigatórias"]','225');
+    await page.keyboard.press('Enter');
+    async function capture(name) {
+      if(!process.env.UI_SHOTS)return;
+      await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))));
+      await page.screenshot({path:path.join(process.env.UI_SHOTS,name+'.png')});
+    }
+    await capture('filters');
+    await page.setViewport({width:390,height:844});
+    await page.evaluate(()=>document.documentElement.classList.add('dark'));
+    await capture('filters-small');
+    assert.ok(await page.$eval('dialog',el=>el.scrollWidth<=el.clientWidth+1));
+    await page.evaluate(()=>document.documentElement.classList.remove('dark'));
+    await page.setViewport({width:1440,height:950});
+    await click('Aplicar filtros');
+    await wait('6 atendimentos encontrados');
+    await wait('Categoria: Fiscal');
+    await capture('results');
+    await page.click(filters);
+    await page.waitForSelector('dialog[open]');
+    await page.select('dialog select[aria-label="Status"]','in_progress');
+    await page.click('dialog button[type=submit]');
+    await wait('Nenhum atendimento encontrado');
+    await page.click(filters);
+    await page.waitForSelector('dialog[open]');
+    await page.select('dialog select[aria-label="Status"]','finalized');
+    await click('Cancelar');
+    await page.waitForSelector('dialog[open]',{hidden:true});
+    await wait('Nenhum atendimento encontrado');
+    await page.click(filters);
+    await page.select('dialog select[aria-label="Status"]','finalized');
+    await click('Aplicar filtros');
+    await wait('6 atendimentos encontrados');
+    await click('Abrir atendimento');
+    await page.waitForSelector('#attendance-form');
+    await click('Fechar');
+    await page.waitForSelector('#attendance-form',{hidden:true});
+    await wait('6 atendimentos encontrados');
     await click('Limpar filtros');
     const trash='[aria-label="Excluir atendimento '+disposable.number+'"]';
     await page.waitForSelector(trash);

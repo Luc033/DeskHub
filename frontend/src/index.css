@@ -83,3 +83,19 @@
 .dh-results{padding-top:10px;animation:dh-enter .2s ease-out}
 .dh option{background:var(--surface);color:var(--ink)}
 @media(max-width:760px){.dh-search{order:5;flex-basis:100%;max-width:none}.dh .dh-btn{padding-inline:12px}}
+.dh-wide .dh-heading{flex-direction:row;text-align:left;padding-right:35px}
+.dh-wide .dh-symbol{height:54px;width:54px;border-radius:14px;background:var(--soft)}
+.dh-wide .dh-heading h2{font-size:25px}
+.dh-wide .dh-heading p{margin-top:2px;font-size:14px}
+.dh-brand{display:none}
+@media(min-width:1024px){.dh-wide .dh-heading{padding-left:196px}.dh-brand{display:flex;position:absolute;left:32px;top:36px;height:54px;align-items:center;letter-spacing:-1px;font-size:25px;font-weight:750;padding-right:24px;border-right:1px solid var(--edge)}.dh-brand img{margin-right:10px}}
+.dh-input,.dh-segment{width:100%;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:9px 12px;font-size:14px;min-height:44px}
+.dh-input:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px #14b8a622}
+.dh-input .dh-chip,.dh-wide fieldset .dh-chip{border-radius:8px;padding:3px 8px;font-size:13px}
+.dh-segment{display:flex;flex-wrap:wrap;background:var(--background);padding:3px}
+.dh-segment button,.dh-options label{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px;cursor:pointer;border-radius:9px;font-size:14px;flex:auto}
+.dh-segment [aria-pressed=true]{background:var(--primary);color:white;font-weight:700}
+.dh-options{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-height:44px}
+.dh-options label:has(:checked){background:var(--soft);font-weight:600}
+.dh-wide :is([type=checkbox],[type=radio]){accent-color:var(--accent-hover);height:18px;width:18px}
+@media(max-width:550px){.dh-wide .dh-heading h2{font-size:20px}.dh-wide .dh-heading p{font-size:13px}.dh-wide .dh-symbol{display:none}}

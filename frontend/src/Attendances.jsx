@@ -657,7 +657,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
         </div>
       </div>
 
-      <AttendanceHistory rows={attendances} dayRows={filteredAttendances} tab={localTab} setTab={setLocalTab}
+      <AttendanceHistory categories={Object.keys(CATEGORY_STYLES)} rows={attendances} dayRows={filteredAttendances} tab={localTab} setTab={setLocalTab}
         date={selectedDate} setDate={setSelectedDate} onNew={handleOpenNew} onOpen={start}
         loadState={loadState} retry={()=>{setLoadState('loading');reloadAttendances()}}
         onDeleteAll={()=>setDeletion({rows:filteredAttendances,bulk:true,date:selectedDate})}>
