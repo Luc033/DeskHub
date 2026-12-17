@@ -232,6 +232,10 @@ routes.put(
 // ATENDIMENTOS
 // ==========================================================
 
+const history = require("../controllers/AttendanceSearchController");
+routes.post("/attendances/search",history.search);
+routes.get("/attendances/categories",history.categories);
+routes.get("/attendances/:id",history.detail);
 routes.post(
   '/attendances',
   AttendanceController.create
