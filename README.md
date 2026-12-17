@@ -79,6 +79,16 @@ A tratativa mostra negrito, itálico, código, listas e links no próprio editor
 
 Use PostgreSQL com as migrations versionadas. Em uma instalação já gerenciada pelo Prisma, revise `npx prisma migrate status` no diretório `backend`, faça backup e aplique `npx prisma migrate deploy` antes de executar a API. Bancos inicializados por db push ou com migrations interrompidas precisam de conferência do histórico antes do deploy. Não marque uma migration como aplicada sem verificar seu efeito.
 
+No Docker, atualizar somente o frontend não cria a tabela de metas. Na raiz do projeto, confira o histórico com `docker compose exec backend npx prisma migrate status`. Se houver apenas migrations pendentes conhecidas e o backup estiver pronto, execute os comandos abaixo. Se o Prisma indicar histórico divergente ou falha anterior, investigue antes de prosseguir.
+
+```sh
+docker compose exec backend npx prisma migrate deploy
+docker compose exec backend npx prisma generate
+docker compose restart backend
+```
+
+O servidor de desenvolvimento regenera o cliente Prisma ao iniciar para atualizar volumes antigos. A aplicação das migrations continua explícita. Em Configurações → KPI, clique em **Tentar novamente** após a API reiniciar.
+
 Para reproduzir a suíte, use Node 22 ou superior, Chromium e um banco PostgreSQL local dedicado chamado `deskhub_test`. Aponte `DATABASE_URL` para esse banco em `127.0.0.1` e defina `CHROME_BIN` caso o Chromium esteja fora de `/usr/bin/chromium`. Defina `FIREFOX_BIN` com o caminho do executável para incluir o segundo navegador.
 
 ```bash

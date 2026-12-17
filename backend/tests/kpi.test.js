@@ -19,6 +19,10 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
   app.use(express.json(), express.static(path.resolve(__dirname, '../../frontend/dist')));
   let fail = false;
   app.use('/api/kpis', (req, res, next) => (fail ? res.sendStatus(503) : next()));
+  let pendingMigration = false;
+  app.use('/api/settings/kpi', (req, res, next) =>
+    pendingMigration ? res.status(503).json({ code: 'KPI_SCHEMA_OUTDATED' }) : next(),
+  );
   let interrupted = false;
   app.use('/api/attendances', (req, res, next) => {
     if (interrupted && req.method !== 'GET') return res.sendStatus(401);
@@ -229,8 +233,15 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
           .at(-1)
           .click(),
       );
+      if (pendingMigration) {
+        await wait('O banco de dados das metas precisa de atualização');
+        assert.equal(await page.$('input[name=calls]'), null);
+        pendingMigration = false;
+        await click('Tentar novamente');
+      }
       await page.waitForSelector('input[name=calls]');
     }
+    pendingMigration = true;
     await openSettings();
     assert.equal(await page.$eval('input[name=calls]', (el) => el.value), '25');
     await page.evaluate(() => {

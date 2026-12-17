@@ -19,12 +19,28 @@ function present(row) {
   };
 }
 
-exports.get = async (req, res) => {
+function withKpiStorage(handler) {
+  return async (req, res) => {
+    if (!prisma.userKpiSetting) {
+      return res.status(503).json({ code: 'KPI_CLIENT_OUTDATED' });
+    }
+    try {
+      return await handler(req, res);
+    } catch (error) {
+      if (error.code === 'P2021' || error.code === 'P2022') {
+        return res.status(503).json({ code: 'KPI_SCHEMA_OUTDATED' });
+      }
+      throw error;
+    }
+  };
+}
+
+exports.get = withKpiStorage(async (req, res) => {
   const row = await prisma.userKpiSetting.findUnique({ where: { userId: req.userId } });
   res.json({ ...present(row), defaults });
-};
+});
 
-exports.save = async (req, res) => {
+exports.save = withKpiStorage(async (req, res) => {
   const {
     dailyCallTarget,
     dailyTicketTarget,
@@ -50,4 +66,4 @@ exports.save = async (req, res) => {
     update: data,
   });
   res.json(present(row));
-};
+});

@@ -1,36 +1,72 @@
 import { useState, useEffect } from 'react';
 
+async function requestSettings(options) {
+  const response = await fetch('/api/settings/kpi', options);
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw Object.assign(new Error(), { code: error?.code });
+  }
+  return response.json();
+}
+
+function failureMessage(error, fallback) {
+  if (error.code === 'KPI_SCHEMA_OUTDATED')
+    return 'O banco de dados das metas precisa de atualização. Solicite ao administrador a aplicação das migrations do DeskHub.';
+  if (error.code === 'KPI_CLIENT_OUTDATED')
+    return 'O servidor precisa atualizar o cliente Prisma. Solicite ao administrador que reinicie o backend atualizado.';
+  return fallback;
+}
+
 export default function KpiSettings() {
   const [data, setData] = useState(null);
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    fetch('/api/settings/kpi')
-      .then((response) => {
-        if (!response.ok) throw new Error();
-        return response.json();
-      })
+    const controller = new AbortController();
+    requestSettings({ signal: controller.signal })
       .then(setData)
-      .catch(() => setMessage('Erro ao carregar as metas.'));
-  }, []);
-  if (!data) return <p role="status">{message || 'Carregando metas…'}</p>;
+      .catch((error) => {
+        if (!controller.signal.aborted)
+          setMessage(failureMessage(error, 'Erro ao carregar as metas. Verifique a conexão com o servidor.'));
+      });
+    return () => controller.abort();
+  }, [attempt]);
+
+  if (!data) return (
+    <div className="space-y-4 dark:text-slate-100">
+      <h2 className="text-xl font-bold">Metas de KPI</h2>
+      <p role="status">{message || 'Carregando metas…'}</p>
+      {message && (
+        <button
+          type="button"
+          className="rounded-xl bg-[#175676] px-4 py-3 font-semibold text-white"
+          onClick={() => {
+            setMessage('');
+            setAttempt((n) => n + 1);
+          }}
+        >
+          Tentar novamente
+        </button>
+      )}
+    </div>
+  );
 
   async function save(values) {
     setSaving(true);
     setMessage('');
     try {
-      const response = await fetch('/api/settings/kpi', {
+      const saved = await requestSettings({
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(values),
       });
-      if (!response.ok) throw new Error();
-      setData({ ...data, ...(await response.json()) });
+      setData({ ...data, ...saved });
       setRevision((n) => n + 1);
       setMessage('Configurações salvas.');
-    } catch {
-      setMessage('Não foi possível salvar. Confira os valores e tente novamente.');
+    } catch (error) {
+      setMessage(failureMessage(error, 'Não foi possível salvar. Confira os valores e tente novamente.'));
     } finally {
       setSaving(false);
     }
