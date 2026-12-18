@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.4] — Em homologação
+
+- Comandos Markdown, teclado, listas, links e catálogo de ícones nos dois editores. Finalizados mantêm o formulário somente leitura.
+- Cópia formatada, identidade cadastral e consulta de snapshots históricos em seis abas.
+- Integração autenticada com BrasilAPI, cache por proprietário e proteção compartilhada pelo PostgreSQL.
+- Uma migration aditiva após as 21 anteriores. Consulte o [guia](docs/ATUALIZAR-3.3.4.md) e a [auditoria](RELEASE-3.3.4.md).
+
 ## [3.3.3] — 2026-12-17
 
 - Restaurado o formulário completo nos atendimentos finalizados, com os dois editores em modo somente leitura e cópia do Markdown original.

@@ -1,6 +1,6 @@
 # 🚀 DeskHub Pro
 
-![Version](https://img.shields.io/badge/version-3.3.3-emerald.svg)
+![Version](https://img.shields.io/badge/version-3.3.4-emerald.svg)
 ![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?style=flat&logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat&logo=postgresql&logoColor=white)
@@ -57,11 +57,19 @@ cp .env.production.example .env
 
 ```
 
-## DeskHub 3.3.3
+## DeskHub 3.3.4 — candidato para homologação
 
-A versão do produto vem de `frontend/package.json` e aparece no rodapé das páginas autenticadas. Consulte o [changelog](CHANGELOG.md) e o [relatório de validação](RELEASE-3.3.3.md).
+A versão do produto vem de `frontend/package.json` e aparece no rodapé das páginas autenticadas. Consulte o [changelog](CHANGELOG.md) e o [relatório de validação](RELEASE-3.3.4.md).
 
 Ao abrir um atendimento finalizado pela lista diária ou pela busca, você vê os mesmos campos e painéis em modo somente leitura. É possível alternar entre prévia e Markdown bruto. **Copiar e fechar** copia a tratativa original.
+
+### Formatação e cadastro
+
+Use Ctrl+B, Ctrl+I, Ctrl+K e Ctrl+Shift+3/8/7 para negrito, itálico, link, título, lista simples e lista numerada. Os dois editores também oferecem código e 20 ícones. Enter continua a lista, Shift+Enter quebra a linha e Enter num item vazio encerra a lista. O Markdown continua sendo o texto salvo e copiado.
+
+O botão dentro do campo copia o CNPJ formatado. Ao alterar para um CNPJ válido, o DeskHub consulta o cache pessoal pelo backend após 800 ms. Use o botão de informações para abrir os dados armazenados. Uma consulta complementar de um finalizado é identificada separadamente. Confira data e fonte antes de usar as informações.
+
+Leia o [guia para atualizar da 3.3.3](docs/ATUALIZAR-3.3.4.md). A 3.3.4 precisa do backend e de uma migration adicional. O [relatório](RELEASE-3.3.4.md) detalha limites, retenção e verificações externas pendentes.
 
 ### DeskHub Deep Search
 
@@ -94,7 +102,7 @@ Nos dois campos, use os menus ou digite `/` ou `|` para mensagens, `:` para emoj
 
 A Tratativa Final abre em prévia formatada. Anotações Internas abre em Markdown bruto. Use o botão de olho ou código em cada barra para alternar sem alterar o documento. A prévia reconhece títulos `### ` no início da linha, negrito e itálico em linhas consecutivas, código, listas, links e ícones sólidos Lucide. Uma linha vazia encerra a ênfase. O cursor ou a seleção revela os marcadores para edição. Clique no link para editar, remover ou testar um endereço HTTP ou HTTPS.
 
-O catálogo usa os caminhos como chaves locais. Imagens desconhecidas aparecem com o símbolo Image. A cópia e a finalização preservam o Markdown bruto. Consulte [exemplos, validações e atualização da 3.3.2](RELEASE-3.3.2.md). A partir da 3.3.1, basta atualizar o frontend. Nenhuma migration adicional é necessária.
+O catálogo usa os caminhos como chaves locais. Imagens desconhecidas aparecem com o símbolo Image. A cópia e a finalização preservam o Markdown bruto. Consulte [exemplos, validações e atualização da 3.3.2](RELEASE-3.3.2.md). A atualização apenas do frontend valia para o salto de 3.3.1 até 3.3.3.
 
 A taxa aceita ponto ou vírgula e até duas casas decimais. Com 24 horas, os minutos ficam zerados. A página protege alterações pendentes e oferece uma confirmação com os padrões da API.
 
