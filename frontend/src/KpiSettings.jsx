@@ -58,7 +58,8 @@ function parse(name, value) {
   return n <= limits[name] ? n : NaN;
 }
 
-export default function KpiSettings({ onGuard }) {
+import KpiHistory from './KpiHistory';
+export default function KpiSettings({ onGuard, showToast }) {
   const [data, setData] = useState(null);
   const [fields, setFields] = useState({});
   const [attempt, setAttempt] = useState(0);
@@ -327,6 +328,7 @@ export default function KpiSettings({ onGuard }) {
           )}
         </PanelDialog>
       )}
+      <KpiHistory showToast={showToast}/>
     </section>
   );
 }

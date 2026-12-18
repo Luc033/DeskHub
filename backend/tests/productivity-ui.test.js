@@ -109,11 +109,11 @@ for (const firefox of [false, true])
         await button.evaluate((el) => el.click());
       }
       async function shots(name, selector) {
-        if (!process.env.SHOTS350 || firefox) return;
+        if (!process.env.SHOTS351 || firefox) return;
         for (const dark of [false, true]) {
           await p.evaluate((v) => document.documentElement.classList.toggle('dark', v), dark);
           await wait(350);
-          const path = process.env.SHOTS350 + '/' + name + (dark ? '-escuro' : '-claro') + '.png';
+          const path = process.env.SHOTS351 + '/' + name + (dark ? '-escuro' : '-claro') + '.png';
           if (selector) await (await p.$(selector)).screenshot({ path });
           else await p.screenshot({ path });
         }
@@ -138,9 +138,23 @@ for (const firefox of [false, true])
       await p.waitForSelector('dialog[open] input[type=checkbox]');
       await p.click('dialog input[type=checkbox]');
       await click('Salvar atalho');
-      await p.waitForSelector('.ds-settings [aria-pressed=false]');
-      await p.click('.ds-settings [aria-pressed=false]');
-      await p.waitForSelector('.ds-settings [aria-pressed=true]:enabled');
+      await p.waitForSelector('.ds-settings [aria-checked=false]');
+      await shots('alternancia', '.ds-settings');
+      await p.evaluate(() => {
+        const request = window.fetch;
+        window.fetch = async (...args) => {
+          if (args[1]?.method === 'PUT') {
+            window.fetch = request;
+            return new Response('{}', { status: 503 });
+          }
+          return request(...args);
+        };
+      });
+      await p.click('.ds-settings [aria-checked=false]');
+      await p.waitForSelector('.ds-settings [role=alert]');
+      assert.equal((await p.$$('.ds-settings [aria-checked=false]')).length, 1);
+      await p.click('.ds-settings [aria-checked=false]');
+      await p.waitForSelector('.ds-settings [aria-checked=true]:enabled');
       await shots('configuracoes', '.ds-settings');
       await db.descriptionShortcut.createMany({
         data: [
@@ -176,12 +190,36 @@ for (const firefox of [false, true])
           .click(),
       );
       await p.waitForSelector('[title="Categoria: Fiscal"]');
+      await p.click('[aria-label="Atalhos de teclado"]');
+      await p.waitForSelector('.ds-help');
+      await shots('ajuda');
+      await p.keyboard.down('Control');
+      await p.keyboard.down('Shift');
+      await p.keyboard.press('Enter');
+      await p.keyboard.up('Shift');
+      await p.keyboard.up('Control');
+      assert.equal(finalized, 0);
+      assert.equal((await p.$$('.ds-help')).length, 1);
+      await p.keyboard.press('Escape');
+      await p.waitForSelector('.ds-help', { hidden: true });
+      for (const selector of ['dialog .dh-close', 'dialog .dh-primary']) {
+        await p.click('[aria-label="Atalhos de teclado"]');
+        await p.waitForSelector('.ds-help');
+        await p.click(selector);
+        await p.waitForSelector('.ds-help', { hidden: true });
+        assert.equal(
+          await p.evaluate(() => document.activeElement.getAttribute('aria-label')),
+          'Atalhos de teclado',
+        );
+      }
       await p.click(trigger);
       await p.waitForSelector('#ds-menu [role=option]');
       const layout = () =>
         p.$$eval('#ds-menu [role=group]', (columns) =>
           columns.map((c) => ({
-            digits: [...c.querySelectorAll('kbd')].map((k) => k.textContent).join(''),
+            digits: [...c.querySelectorAll('kbd')]
+              .map((k) => k.textContent.replace(/^Num /, ''))
+              .join(''),
             enabled: c.querySelectorAll('[role=option]:enabled').length,
             x: c.offsetLeft,
             y: c.offsetTop,

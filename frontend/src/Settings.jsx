@@ -649,11 +649,11 @@ export default function Settings({navigate,onGuard}) {
                 <Save size={16} /> Salvar Preferências
               </button>
             </form>
-            <DescriptionShortcutSettings />
+            <DescriptionShortcutSettings showToast={showToast} />
           </div>
         )}
 
-        {activeTab === "kpi" && <KpiSettings onGuard={onGuard} />}
+        {activeTab === "kpi" && <KpiSettings onGuard={onGuard} showToast={showToast} />}
 
         {/* === ABA: SISTEMA (ADMIN) === */}
         {activeTab === "system" && isAdmin && (

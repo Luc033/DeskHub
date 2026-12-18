@@ -1,3 +1,6 @@
+import { useSelection } from '../useSelection';
+import { CardAction } from '../Selection';
+import '../new.css';
 import AdvancedFilters from './AdvancedFilters';
 import { useState, useEffect, useRef } from 'react';
 import {
@@ -16,7 +19,7 @@ import {
 import { defaults, fields, sorts, statuses, types, periods, chips, restrictive } from './search';
 import { useAttendanceSearch } from './useAttendanceSearch';
 import { apiCall } from '../../../lib/api';
-function Results({ search, filters, onSort, onOpen }) {
+function Results({ search, filters, onSort, onOpen, selection }) {
   const { items, loading, total: count, error, retry, more, nextCursor } = search;
   return (
     <>
@@ -69,83 +72,87 @@ function Results({ search, filters, onSort, onOpen }) {
         {items.map((row) => {
           const Icon = row.type === 'phone' ? PhoneCall : Ticket;
           return (
-            <article className="dh-card min-w-0 p-5 flex flex-col gap-3" key={row.id}>
+            <article
+              data-picked={selection.active ? selection.selected(row.id) : undefined}
+              onClick={selection.active ? () => selection.toggle(row.id) : undefined}
+              className={
+                'dh-card min-w-0 p-5 flex flex-col gap-3 ' +
+                (row.status === 'in_progress' ? 'progress' : '')
+              }
+              key={row.id}
+            >
               <div className="flex justify-between items-start gap-2">
                 <div>
-                  <h3 className="flex items-center gap-2 font-bold text-lg">
+                  <h3 className="flex flex-wrap items-center gap-2 font-bold text-lg">
                     <Icon size={20} className="text-[var(--teal)]" />
                     Nº {row.dailyNumber}
-                    <span className="text-xs font-normal text-[var(--muted)]">ID interno {row.number}</span>
+                    <span className="text-xs font-normal text-[var(--muted)]">
+                      ID interno {row.number}
+                    </span>
                   </h3>
-                  <p className="mt-1 text-sm text-[var(--muted)] flex gap-2 items-center">
-                    <CalendarDays size={16} />
-                    Criado em {new Date(row.openedAt).toLocaleString('pt-BR', {
-                      timeZone: 'America/Sao_Paulo',
-                      dateStyle: 'short',
-                      timeStyle: 'short',
-                    })}
-                  </p>
-                  {row.closedAt && (
-                    <small className="text-[var(--muted)]">
-                      Finalizado em{' '}
-                      {new Date(row.closedAt).toLocaleString('pt-BR', {
-                        timeZone: 'America/Sao_Paulo',
-                        dateStyle: 'short',
-                        timeStyle: 'short',
-                      })}
-                    </small>
-                  )}
                 </div>
-                <div className="text-xs grid justify-items-end gap-1.5">
-                  <span
-                    className={
-                      'px-2 py-1 rounded-lg font-bold uppercase ' +
-                      (row.status === 'finalized'
-                        ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100'
-                        : 'bg-purple-500/10 text-[var(--purple)]')
-                    }
-                  >
-                    {statuses[row.status]}
-                  </span>
-                  <span className="bg-sky-500/10 rounded-md px-2 py-1 break-all">{row.category}</span>
-                </div>
+                <CardAction selection={selection} row={row} remove={() => onOpen(row, true)} />
               </div>
-              <h4 className="font-bold break-words line-clamp-2">
-                {row.descricao || row.companyName || 'Sem descrição'}
-              </h4>
+              <div className="text-xs flex flex-wrap items-center gap-2">
+                <span
+                  className={
+                    'px-2 py-1 rounded-lg font-bold uppercase ' +
+                    (row.status === 'finalized'
+                      ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100'
+                      : 'bg-purple-500/10 text-[var(--purple)]')
+                  }
+                >
+                  {statuses[row.status]}
+                </span>
+                <span className="bg-sky-500/10 rounded-md px-2 py-1 break-all">{row.category}</span>
+              </div>
+              <h4 className="font-bold break-words line-clamp-2">{row.descricao || 'Sem descrição'}</h4>
               <small className="break-words empty:hidden">
                 {[row.companyName, row.cnpj, row.ticket && row.ticket !== '#' && `Ticket ${row.ticket}`]
                   .filter(Boolean)
                   .join(' · ')}
               </small>
-              <p className="text-sm break-words text-[var(--muted)] leading-relaxed line-clamp-3">
-                {row.match && <strong>{fields[row.match.field]} · </strong>}
-                {row.approximate && 'Aproximado · '}
-                {row.synonym && 'Sinônimo · '}
-                {row.match?.parts.map((p, i) =>
-                  p.highlight ? (
-                    <mark className="rounded bg-yellow-300 text-slate-950 font-bold" key={i}>
-                      {p.text}
-                    </mark>
-                  ) : (
-                    p.text
-                  ),
+              {row.match && (
+                <p className="rounded-xl p-3 bg-[var(--soft)] text-sm break-words text-[var(--muted)] leading-relaxed line-clamp-3">
+                  {row.match && <strong>{fields[row.match.field]} · </strong>}
+                  {row.approximate && 'Aproximado · '}
+                  {row.synonym && 'Sinônimo · '}
+                  {row.match?.parts.map((p, i) =>
+                    p.highlight ? (
+                      <mark className="rounded bg-yellow-300 text-slate-950 font-bold" key={i}>
+                        {p.text}
+                      </mark>
+                    ) : (
+                      p.text
+                    ),
+                  )}
+                </p>
+              )}
+              <footer className="mt-auto border-t border-[var(--line)] pt-3 text-xs text-[var(--muted)] space-y-1">
+                {[
+                  [row.openedAt, 'Criado'],
+                  [row.closedAt, 'Finalizado'],
+                ].map(
+                  ([date, label]) =>
+                    date && (
+                      <p className="flex items-center gap-2" key={label}>
+                        <CalendarDays size={15} />
+                        {label} em{' '}
+                        {new Date(date).toLocaleString('pt-BR', {
+                          timeZone: 'America/Sao_Paulo',
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                        })}
+                      </p>
+                    ),
                 )}
-              </p>
-              <button
-                className="dh-btn mt-auto text-[var(--teal)] !min-h-9 !py-2"
-                onClick={() => onOpen(row)}
-              >
-                <ExternalLink size={17} />
-                Abrir atendimento
-              </button>
-              <button
-                className="text-xs text-[var(--danger)] self-end"
-                aria-label={'Excluir atendimento de ID interno ' + row.number}
-                onClick={() => onOpen(row, true)}
-              >
-                Excluir
-              </button>
+              </footer>
+              {!selection.active && (
+                <button className="dh-btn text-[var(--teal)] !min-h-9 !py-2" onClick={() => onOpen(row)}>
+                  <ExternalLink size={17} />
+                  Abrir atendimento
+                </button>
+              )}
             </article>
           );
         })}
@@ -169,7 +176,7 @@ export default function AttendanceHistory({
   setDate,
   onNew,
   onOpen,
-  onDeleteAll,
+  onBatch,
   children,
   loadState,
   retry,
@@ -186,6 +193,15 @@ export default function AttendanceHistory({
   const active = !!query.trim() || restrictive(filters);
   const labels = chips(filters);
   const search = useAttendanceSearch(request, active, revision);
+  const selection = useSelection(
+    active ? search.items || [] : dayRows,
+    request,
+    revision,
+    date,
+    tab,
+    active ? !!(search.loading || search.error) : loadState !== 'ready',
+    onBatch,
+  );
   function apply(filters) {
     setRequest({ filters, query });
   }
@@ -321,17 +337,28 @@ export default function AttendanceHistory({
             if (e.target.value) setDate(e.target.value);
           }}
         />
-        {!active && dayRows.length > 0 && (
-          <button className="dh-btn dh-soft-delete" onClick={onDeleteAll}>
-            <Trash2 size={17} />
-            Excluir todos
-          </button>
-        )}
-        <button className="dh-btn dh-primary" onClick={onNew}>
+        {selection.button}
+        <button
+          className="dh-btn dh-primary dh-new"
+          onAnimationEnd={(e) => {
+            if (e.target === e.currentTarget) e.currentTarget.classList.remove('pulse');
+          }}
+          onClick={(e) => {
+            if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+              e.currentTarget.classList.add('pulse');
+            onNew();
+          }}
+        >
           <PlusCircle size={18} />
           Novo
+          <span aria-hidden="true">
+            {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
+              <i key={n} style={{ '--angle': n * 45 + 'deg' }} />
+            ))}
+          </span>
         </button>
       </div>
+      {selection.bar}
       {!active && loadState === 'failed' ? (
         <div role="alert">
           Não foi possível carregar os atendimentos.{' '}
@@ -371,13 +398,14 @@ export default function AttendanceHistory({
           </button>
           <Results
             search={search}
+            selection={selection}
             onOpen={detail}
             filters={filters}
             onSort={(sort) => apply({ ...filters, sort })}
           />
         </div>
       ) : (
-        children
+        children(selection)
       )}
       {advanced && (
         <AdvancedFilters

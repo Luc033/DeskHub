@@ -164,7 +164,7 @@ function build(user, { f, groups, negatives, query, pageSize }, offset) {
     SELECT a.id,a."openedAt",a.number,n."dailyNumber",${score} AS score
     FROM "Attendance" a JOIN numbered n ON n.id=a.id JOIN dh_search s ON s.id=a.id WHERE ${and(where)}),
  page AS (SELECT *, row_number() OVER (ORDER BY ${order}) AS pos FROM ranked ORDER BY ${order} LIMIT ${pageSize} OFFSET ${offset})
- SELECT (SELECT count(*)::int FROM ranked) AS total,p.score,p."dailyNumber",a.id,a.type,a.status,a."openedAt",a."closedAt",a.number,a.category,a.descricao,a."companyName",a.cnpj,a.ticket,a.tratativa,${has('notes') || positives.some((t) => t.field === 'notes') ? sql`a.notes` : sql`NULL::text`} AS notes
+ SELECT (SELECT count(*)::int FROM ranked) AS total,p.score,p."dailyNumber",a.xmin::text AS revision,a.id,a.type,a.status,a."openedAt",a."closedAt",a.number,a.category,a.descricao,a."companyName",a.cnpj,a.ticket,a.tratativa,${has('notes') || positives.some((t) => t.field === 'notes') ? sql`a.notes` : sql`NULL::text`} AS notes
  FROM (SELECT 1) seed LEFT JOIN page p ON TRUE LEFT JOIN "Attendance" a ON p.id=a.id ORDER BY p.pos`;
 }
 module.exports = build;

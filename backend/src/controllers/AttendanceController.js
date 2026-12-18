@@ -1,3 +1,4 @@
+const { Prisma } = require('@prisma/client');
 const prisma = require('../lib/prisma');
 const dailyNumber = require('../lib/dailyNumber');
 
@@ -106,13 +107,13 @@ module.exports = {
           return res.sendStatus(400);
         const rows = await prisma.$queryRaw`WITH days AS (
           SELECT ${day}::date AS date UNION SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date
-        ) SELECT a.*, ${dailyNumber} FROM days d JOIN "Attendance" a ON
+        ) SELECT a.*, a.xmin::text AS revision, ${dailyNumber} FROM days d JOIN "Attendance" a ON
         a."openedAt">=(d.date::timestamp AT TIME ZONE 'America/Sao_Paulo' AT TIME ZONE 'UTC')
         AND a."openedAt"<((d.date+1)::timestamp AT TIME ZONE 'America/Sao_Paulo' AT TIME ZONE 'UTC')
         WHERE a."userId"=${req.userId} ORDER BY a."openedAt" DESC,a.number DESC,a.id DESC`;
         return res.json(rows);
       }
-      const attendances = await prisma.$queryRaw`SELECT a.*, ${dailyNumber} FROM "Attendance" a
+      const attendances = await prisma.$queryRaw`SELECT a.*, a.xmin::text AS revision, ${dailyNumber} FROM "Attendance" a
         WHERE a."userId"=${req.userId} ORDER BY a."openedAt" DESC,a.number DESC,a.id DESC`;
       return res.json(attendances);
     } catch (error) {
@@ -122,38 +123,27 @@ module.exports = {
   },
 
   async deleteBatch(req, res) {
-    const { ids, type, date } = req.body ?? {};
-    if (
-      !Array.isArray(ids) ||
-      !ids.length ||
-      ids.length > 5000 ||
-      ids.some(
-        (id) => typeof id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id),
-      ) ||
-      new Set(ids).size !== ids.length ||
-      !['phone', 'ticket'].includes(type) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(date)
-    )
-      return res.sendStatus(400);
-    if (!Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)
-      return res.sendStatus(400);
-    const where = { userId: req.userId, type, id: { in: ids } };
-    const ok = await prisma.$transaction(
-      async (tx) => {
-        const rows = await tx.$queryRaw`SELECT id FROM "Attendance"
-          WHERE "userId" = ${req.userId} AND type = ${type}
-          AND "openedAt" >= (${date}::date::timestamp AT TIME ZONE 'America/Sao_Paulo' AT TIME ZONE 'UTC')
-          AND "openedAt" < ((${date}::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo' AT TIME ZONE 'UTC')
-          FOR UPDATE`;
-        const confirmed = new Set(ids);
-        if (rows.length !== ids.length || rows.some((row) => !confirmed.has(row.id))) return false;
-        const result = await tx.attendance.deleteMany({ where });
-        if (result.count !== ids.length) throw new Error('Conflito na exclusão');
+    const { ids, revisions } = req.body ?? {};
+    if (!Array.isArray(ids) || !ids.length || ids.length > 200 ||
+      !Array.isArray(revisions) || revisions.length !== ids.length ||
+      Object.keys(req.body).some(k => !['ids','revisions'].includes(k)) ||
+      ids.some(id => typeof id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) ||
+      revisions.some(v => typeof v !== 'string' || !/^\d{1,10}$/.test(v)) ||
+      new Set(ids).size !== ids.length) return res.sendStatus(400);
+    const expected = new Map(ids.map((id,i) => [id,revisions[i]]));
+    try {
+      const ok = await prisma.$transaction(async tx => {
+        const rows = await tx.$queryRaw`SELECT id, xmin::text AS revision FROM "Attendance"
+          WHERE "userId" = ${req.userId} AND id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
+        if(rows.length !== ids.length || rows.some(r => expected.get(r.id) !== r.revision)) return false;
+        const {count} = await tx.attendance.deleteMany({where:{userId:req.userId,id:{in:ids}}});
+        if(count !== ids.length) throw new Error('Conflito na exclusão');
         return true;
-      },
-      { isolationLevel: 'Serializable' },
-    );
-    return res.sendStatus(ok ? 204 : 409);
+      });
+      return res.sendStatus(ok ? 204 : 409);
+    } catch {
+      return res.sendStatus(409);
+    }
   },
 
   async delete(req, res) {

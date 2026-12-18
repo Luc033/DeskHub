@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Zap, ChevronDown, Keyboard } from 'lucide-react';
+import { Zap, ChevronDown, X, Keyboard } from 'lucide-react';
 import { maskCNPJ } from '../../../lib/cnpj';
 import { groups, digits, available, ordered, keyLabel } from './descriptionShortcuts';
 import { ticketText } from './keyboard';
@@ -7,8 +7,7 @@ import useAttendanceKeyboardShortcuts from './useAttendanceKeyboardShortcuts';
 import useDescriptionShortcuts from './useDescriptionShortcuts';
 import './description.css';
 
-const help =
-  'Alt esquerdo + D: focar descrição. Mantenha Alt e use Num 0–9, com Shift ou Ctrl + Shift para os outros grupos. Ctrl + Alt esquerdo + C: tratativa, V: anotações, F: CNPJ, G: ticket. Ctrl + Shift + Enter: finalizar.';
+import { Keys, Help, Navigation } from './Keys';
 
 export default function DescriptionShortcutPicker({
   input,
@@ -22,6 +21,7 @@ export default function DescriptionShortcutPicker({
   notify,
 }) {
   const { rows, error, loading, reload } = useDescriptionShortcuts(!readOnly);
+  const [help, showHelp] = useState(false);
   const [group, setGroup] = useState('none');
   const [index, select] = useState(0);
   const [open, toggle] = useState(false);
@@ -108,7 +108,7 @@ export default function DescriptionShortcutPicker({
       const below = window.innerHeight - rect.bottom - 12;
       const above = rect.top - 12;
       const flip = below < 570 && above > below;
-      node.style.maxHeight = Math.min(600, Math.max(140, flip ? above : below)) + 'px';
+      node.style.maxHeight = Math.min(686, innerHeight - 16, Math.max(320, flip ? above : below)) + 'px';
       node.style.left =
         Math.max(8, Math.min(innerWidth - 8 - node.offsetWidth, rect.right - node.offsetWidth / 2)) +
         'px';
@@ -157,11 +157,16 @@ export default function DescriptionShortcutPicker({
       <button
         type="button"
         aria-label="Atalhos de teclado"
-        title={help}
-        onClick={() => notify(help, 'info')}
+        title="Consultar atalhos de teclado"
+        aria-haspopup="dialog"
+        onClick={() => {
+          close();
+          showHelp(true);
+        }}
       >
         <Keyboard size={16} />
       </button>
+      {help && <Help dismiss={() => showHelp(false)} />}
       {!readOnly && (
         <>
           <button
@@ -190,6 +195,21 @@ export default function DescriptionShortcutPicker({
             data-group={group}
             onToggle={(e) => toggle(e.newState === 'open')}
           >
+            <header className="flex flex-wrap items-center gap-2">
+              <Zap size={20} />
+              <b className="text-base">Atalhos de descrição</b>
+              <span>
+                {rows.length}/30 cadastrados · {items.length} disponíveis
+              </span>
+              <button
+                type="button"
+                className="ml-auto p-1"
+                aria-label="Fechar seletor"
+                onClick={() => run({ action: 'close' })}
+              >
+                <X size={18} />
+              </button>
+            </header>
             {error ? (
               <button type="button" onClick={reload}>
                 {error} Atualizar
@@ -217,7 +237,7 @@ export default function DescriptionShortcutPicker({
                         onClick={() => switchGroup(id)}
                       >
                         {title}
-                        <span>{options.length}/10</span>
+                        <span title="Posições cadastradas">{ordered(rows, id).length}/10</span>
                       </button>
                       {digits.map((n) => {
                         const row = rows.find((r) => r.modifier === id && r.digit === n);
@@ -248,14 +268,17 @@ export default function DescriptionShortcutPicker({
                             }}
                             onClick={() => insert(item)}
                           >
-                            <kbd>{n}</kbd>
+                            <Keys keys={'Num ' + n} />
                             {item ? (
                               <span>
                                 <strong>{item.name}</strong>
                                 <span>{item.description}</span>
                               </span>
                             ) : (
-                              <span>{hint}</span>
+                              <span>
+                                {row && <strong>{row.name}</strong>}
+                                {hint}
+                              </span>
                             )}
                           </button>
                         );
@@ -265,7 +288,7 @@ export default function DescriptionShortcutPicker({
                 })}
               </div>
             )}
-            <small>← → Grupo · ↑ ↓ Navegar · Enter selecionar · Esc sair</small>
+            <Navigation />
           </div>
         </>
       )}

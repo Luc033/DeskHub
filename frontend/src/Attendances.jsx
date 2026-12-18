@@ -1,9 +1,11 @@
+import {CardAction} from './features/attendances/Selection';
 import {useCatalog} from './features/emojis/catalog'
 import EmojiPicker from './features/emojis/EmojiPicker'
 import EmojiForm from './features/emojis/EmojiForm'
 import {run as formatCommand} from './features/attendances/editor/formatCommands'
 import CompanyIdentity from './features/attendances/company/CompanyIdentity';
 import AttendanceHistory from './features/attendances/search/AttendanceHistory';
+import { tips } from './features/attendances/description/commands';
 import DeleteAttendance from './features/attendances/DeleteAttendance';
 import DescriptionShortcutPicker from './features/attendances/description/DescriptionShortcutPicker';
 import AttendanceEditor from './features/attendances/editor/AttendanceEditor';
@@ -21,7 +23,6 @@ import {
   Ticket,
   PlusCircle,
   CheckCircle2,
-  Trash2,
   Clock,
   CheckCircle,
   X,
@@ -274,9 +275,9 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       .catch((err) => console.error("Erro ao sincronizar tratativas:", err));
   }, []);
 
-  function openForm(draft, finalized = false) {
+  function openForm(draft, finalized = false, creating=false) {
     setEmojiTarget(null);setIsQuickAddOpen(false);
-    setContext({id:draft.attendanceId,draftId:draft.draftId,attached:draft.attached,complement:draft.complement});
+    setContext({creating,id:draft.attendanceId,draftId:draft.draftId,attached:draft.attached,complement:draft.complement});
     session.current = finalized ? null : attendanceSession(draft);
     manualCategory.current=draft.form.category !== 'Outros';
     setIsCategoryMenuOpen(false);
@@ -388,7 +389,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     const base = att ? Object.fromEntries(Object.keys(form).map(k=>[k,att[k]])) : null;
     openForm({schemaVersion:2,userId:user.id,draftId:newDraftId(),revision:0,
       attached:att?.cnpjSnapshotAttachedAt,complement:att?.cnpjComplement,
-      attendanceId:att?.id ?? null,attendanceType:type,form,base},att?.status==='finalized');
+      attendanceId:att?.id ?? null,attendanceType:type,form,base},att?.status==='finalized',!att);
   }
 
   async function finish(finalize) {
@@ -420,41 +421,54 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     } catch (err) { setSaveError(err.message + ' Confira o rascunho antes de sair.'); }
     finally { submitting.current=false; setIsSubmitting(false); }
   }
-  const handleOpenNew = () => start(null);
+  const handleOpenNew = () => { if (!isModalOpen) start(null); };
   const handleCloseModal = () => finish(false);
   const handleFinalize = () => {
     if (isQuickAddOpen || emojiTarget || document.querySelector('dialog[open]')) return;
     if (document.getElementById('attendance-form')?.reportValidity()) finish(true);
   };
 
+  useEffect(()=>{
+    if(!isModalOpen||isCurrentlyFinalized||!context.draftId)return;
+    const key='dh:editing:'+user.id+':'+(context.id??context.draftId)+':'+newDraftId();
+    const renew=()=>localStorage.setItem(key,String(Date.now()+120000));
+    renew();
+    const timer=setInterval(renew,30000);
+    return ()=>{clearInterval(timer);localStorage.removeItem(key)};
+  },[isModalOpen,isCurrentlyFinalized,context.id,context.draftId,user.id]);
   const [deletion,setDeletion]=useState(null);
   async function confirmDelete(){
     const ids=deletion.rows.map(row=>row.id);
     const draft=readDraft(user.id);
+    if(Object.keys(localStorage).some(k=>ids.some(id=>k.startsWith('dh:editing:'+user.id+':'+id+':'))&&Number(localStorage.getItem(k))>Date.now()))
+      throw new Error('Feche a edição ativa antes de excluir.');
     if (draft && ids.includes(draft.attendanceId ?? draft.draftId))
       throw new Error('Recupere ou descarte o rascunho deste atendimento antes de excluir.');
     let res;
     try {
       res=await apiCall('/api/attendances/'+(deletion.bulk?'batch':encodeURIComponent(ids[0])),{
       method:'DELETE',
-      ...(deletion.bulk?{headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,type:deletion.rows[0].type,date:deletion.date})}:{})
+      ...(deletion.bulk?{headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,revisions:deletion.rows.map(row=>row.revision)})}:{})
     });
     } catch {
       setAttendances([]);
       await reloadAttendances(selectedDate);
       setDeletion(null);
-      return showToast('Resposta perdida. Verifique a lista atualizada antes de repetir.');
+      return showToast('Resposta perdida. Verifique a lista atualizada antes de repetir.', 'warning');
     }
-    if([404,409].includes(res.status)){
+    if([404,409].includes(res.status)||res.status>=500){
       setAttendances([]);
       await reloadAttendances(selectedDate);
       setDeletion(null);
-      return showToast('A lista mudou. Confira os registros e confirme novamente.');
+      return showToast('Confira os registros atualizados antes de repetir a exclusão.', 'warning');
     }
     if(!res.ok)throw new Error('Não foi possível excluir. Confira os registros e tente novamente.');
+    setAttendances([]);
+    setLoadState('loading');
     await reloadAttendances(selectedDate);
     setDeletion(null);
-    showToast(deletion.bulk?'Atendimentos excluídos.':'Atendimento excluído.');
+    localStorage.setItem('dh:deleted',String(Date.now()));
+    showToast(deletion.bulk?ids.length+(ids.length===1?' atendimento excluído.':' atendimentos excluídos.'):'Atendimento excluído.');
   }
 
   const currentLocalDateString = operationalDate();
@@ -695,8 +709,8 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       <AttendanceHistory categories={[...Object.keys(CATEGORY_STYLES),...dynamicCategories.map(c=>c.name)]} revision={attendances} onDelete={row=>setDeletion({rows:[row]})} dayRows={filteredAttendances} tab={localTab} setTab={setLocalTab}
         date={selectedDate} setDate={d=>{if(d!==selectedDate){setLoadState('loading');setSelectedDate(d)}}} onNew={handleOpenNew} onOpen={start}
         loadState={loadState} retry={()=>{setLoadState('loading');reloadAttendances(selectedDate)}}
-        onDeleteAll={()=>setDeletion({rows:filteredAttendances,bulk:true,date:selectedDate})}>
-      {/* LISTAGEM DE ATENDIMENTOS NA TELA PRINCIPAL */}
+        onBatch={rows=>setDeletion({rows,bulk:true})}>
+      {selection=>(
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {filteredAttendances.map((att) => {
           const isInProgress = att.status === "in_progress";
@@ -704,7 +718,8 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
           return (
             <div
               key={att.id}
-              onClick={() => start(att)}
+              data-picked={selection.active?selection.selected(att.id):undefined}
+              onClick={() => selection.active?selection.toggle(att.id):start(att)}
               className={`p-5 rounded-2xl border shadow-sm transition-all duration-300 cursor-pointer flex flex-col relative overflow-hidden group ${isInProgress ? "bg-white border-[#6A2C70]/40 hover:border-[#6A2C70] hover:shadow-lg hover:shadow-[#6A2C70]/10 dark:bg-slate-800 dark:border-[#6A2C70]/60 dark:hover:border-[#d8a1de] dark:hover:shadow-none" : "bg-slate-50 border-slate-200 opacity-80 hover:opacity-100 hover:shadow-md dark:bg-slate-900/50 dark:border-slate-800 dark:hover:border-slate-700"}`}
             >
               {isInProgress ? (
@@ -731,12 +746,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                     ID interno {att.number}
                   </span>
                 </h4>
-                <button
-                  aria-label={"Excluir atendimento de ID interno "+att.number} onClick={e=>{e.stopPropagation();setDeletion({rows:[att]})}}
-                  className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors shrink-0 dark:hover:bg-red-950/30 dark:hover:text-red-400"
-                >
-                  <Trash2 size={16} />
-                </button>
+                <CardAction selection={selection} row={att} remove={()=>setDeletion({rows:[att]})}/>
               </div>
 
               <div className="pl-2 mb-4">
@@ -784,9 +794,10 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
           );
         })}
       </div>
-      </AttendanceHistory>
+      )}</AttendanceHistory>
       {isModalOpen && (
         <div
+          data-creating={!!context.creating}
           onMouseDown={handleModalBackgroundClick}
           className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4 animate-in fade-in"
         >
@@ -919,7 +930,9 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   <div className="relative">
                     <input
                       id="attendance-description"
+                      title={isCurrentlyFinalized ? undefined : tips.description}
                       ref={descriptionInput}
+                      autoFocus={context.creating}
                       type="text"
                       readOnly={isCurrentlyFinalized}
                       value={form.descricao}
@@ -948,6 +961,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                     type="text"
                     readOnly={isCurrentlyFinalized}
                     value={form.ticket}
+                    title={tips.ticket}
                     onChange={(e) => {
                       const val = e.target.value;
                       setForm((prev) => ({
@@ -982,7 +996,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                             : "border-[#1FA697] focus:ring-[#1FA697]/20 bg-[#1FA697]/10 text-[#175676] dark:bg-[#1FA697]/20 dark:border-[#1FA697]/50 dark:text-[#1FA697]"
                       }`}
                     />
-                    <button type="button" disabled={!form.cnpj} title="Copiar CNPJ formatado" aria-label="Copiar CNPJ formatado"
+                    <button type="button" disabled={!form.cnpj} title={tips.cnpj} aria-label="Copiar CNPJ formatado"
                       className="absolute right-9 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-500 dark:text-slate-300 disabled:opacity-30 enabled:hover:text-teal-700 enabled:hover:bg-teal-100 focus-visible:ring-2 motion-safe:transition-colors"
                       onMouseDown={e=>e.preventDefault()} onClick={()=>copyToClipboard(maskCNPJ(form.cnpj),'CNPJ copiado com sucesso!')}><Copy size={16}/></button>
                     {form.cnpj && isValidCNPJ(form.cnpj) && (
@@ -1223,7 +1237,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
               ) : (
                 <button
                   type="button"
-                  title="Finalizar atendimento — Ctrl + Shift + Enter"
+                  title={tips.finish}
                   onClick={handleFinalize}
                   disabled={isSubmitting}
                   className="px-6 py-2.5 rounded-xl font-bold text-white bg-[#175676] hover:bg-[#12435c] flex items-center gap-2 shadow-sm transition-colors text-sm dark:bg-[#1FA697] dark:hover:bg-[#188075] disabled:opacity-60 disabled:cursor-not-allowed"

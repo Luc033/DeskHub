@@ -1,0 +1,92 @@
+.dh-check {
+  display: grid;
+  position: relative;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  cursor: pointer;
+}
+.dh .dh-history:hover,
+.dh .dh-results [data-picked]:hover {
+  transform: none;
+}
+.dh-check input {
+  appearance: none;
+  width: 23px;
+  height: 23px;
+  border: 2px solid #8498ae;
+  border-radius: 7px;
+  cursor: pointer;
+  transition:
+    background 0.17s,
+    border-color 0.17s,
+    transform 0.17s;
+}
+.dh-check input:hover {
+  border-color: #0d9488;
+  transform: scale(1.07);
+}
+.dh-check input:focus-visible {
+  outline: 3px solid #14b8a6;
+  outline-offset: 3px;
+}
+.dh-check input:checked {
+  background: #0d9488;
+  border-color: #0d9488;
+}
+.dh-check svg {
+  position: absolute;
+  color: white;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity 0.17s,
+    transform 0.17s;
+}
+.dh-check input:checked + svg {
+  opacity: 1;
+  transform: scale(1);
+}
+.dh [data-picked] {
+  cursor: pointer;
+  transition:
+    background-color 0.18s,
+    border-color 0.18s,
+    box-shadow 0.18s;
+}
+.dh .dh-results article[data-picked='true'],
+.dh [data-picked='true'] {
+  background-color: color-mix(in srgb, #14b8a6 11%, var(--surface));
+  border-color: #0d9488;
+  box-shadow:
+    0 3px 14px #0d948824,
+    inset 0 0 0 1px #0d9488;
+  opacity: 1;
+}
+.dh-results article {
+  border-left: 4px solid #94a3b8;
+  overflow-wrap: anywhere;
+}
+.dh-results article.progress {
+  border-left-color: var(--purple);
+}
+.dh-history input {
+  accent-color: #0d9488;
+}
+.dh-history .dh-value {
+  width: 100%;
+  max-width: 230px;
+}
+.dh-history .dh-value input {
+  width: 100%;
+  min-width: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dh-check *,
+  .dh [data-picked] {
+    transition: none !important;
+    transform: none !important;
+  }
+}
