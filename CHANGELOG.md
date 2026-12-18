@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.4.0] — Em homologação
+
+- Hub de Emojis com 20 padrões, 47 símbolos, atalhos, prévia e personalização por conta.
+- Seletor único da Tratativa Final e autocomplete nos dois editores.
+- Histórico visual por destino, arquivamento e reativação. A migration aditiva 20261218000200_emoji_catalog preserva as 22 anteriores.
+
 ## [3.3.4] — 2026-12-18
 
 - Comandos Markdown, teclado, listas, links e catálogo de ícones nos dois editores. Finalizados mantêm o formulário somente leitura.

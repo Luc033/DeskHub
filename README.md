@@ -1,6 +1,6 @@
 # 🚀 DeskHub Pro
 
-![Version](https://img.shields.io/badge/version-3.3.4-emerald.svg)
+![Version](https://img.shields.io/badge/version-3.4.0-emerald.svg)
 ![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?style=flat&logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat&logo=postgresql&logoColor=white)
@@ -56,6 +56,12 @@ Na pasta raiz do projeto e também dentro da pasta `backend`, crie os arquivos `
 cp .env.production.example .env
 
 ```
+
+## DeskHub 3.4.0 • em homologação
+
+O Hub reúne os emojis pessoais e 20 padrões com 47 símbolos locais. Use Emojis para inserir na Tratativa Final ou digite dois-pontos em qualquer dos editores. O Markdown original continua disponível para cópia.
+
+[Catálogo e API](docs/EMOJIS-3.4.0.md) · [Auditoria](RELEASE-3.4.0.md) · [Atualização após aprovação](docs/ATUALIZAR-3.4.0.md)
 
 ## DeskHub 3.3.4
 
