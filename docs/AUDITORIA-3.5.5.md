@@ -1,4 +1,4 @@
-# Verificação de segurança da candidata 3.5.5
+# Verificação de segurança da versão 3.5.5
 
 Referência original 03e6f76, base efetiva 53821b4 em main. A candidata preserva a animação reversa, os atalhos de cópia B e D e as dimensões estáveis do cadastro. Não houve teste no PostgreSQL de uso diário, tentativa de autenticação com material encontrado ou envio de dados a provedores de IA.
 
@@ -72,4 +72,4 @@ Os testes no Windows usaram um PostgreSQL 16 separado em loopback e Chrome em pe
 3. Confirmar o usuário de destino das tratativas antigas, guardar a chave de criptografia separadamente e revisar a política de envio a provedores externos.
 4. Antes da implantação, validar a cópia privada do banco, o volume certo e o acesso HTTPS. A homologação local não altera o ambiente operacional.
 
-A [relação de arquivos](ARQUIVOS-3.5.5.md) contém a mudança por caminho. A candidata permanece local.
+A [relação de arquivos](ARQUIVOS-3.5.5.md) contém a mudança por caminho.

@@ -1,6 +1,15 @@
 # DeskHub 3.5.5 — Segurança e recuperação
 
-Candidata local baseada na 3.5.4, sem publicação. A versão 3.5.2 já foi distribuída e suas notas originais permanecem intactas.
+A versão 3.5.5 reforça a segurança das sessões e dos backups e melhora a leitura dos atendimentos.
+
+## Atendimentos
+
+- Ligações e Tickets mantêm a mesma largura ao alternar as abas, inclusive quando a lista está vazia.
+- Os cards diários e da Deep Search exibem a numeração diária. O ID interno pode ser copiado no rodapé do modal, em atendimentos em andamento ou finalizados. Os filtros por ID continuam disponíveis.
+
+## Acesso privado
+
+O [guia de HTTPS local](docs/HTTPS-LOCAL.md) explica o uso de Caddy com uma autoridade certificadora privada e a porta 5173 no servidor e na rede local. Instale somente a raiz pública nos dispositivos autorizados. A configuração do Windows e as chaves ficam fora do repositório. O Compose básico continua restrito ao loopback.
 
 ## O que muda no uso diário
 
@@ -9,6 +18,12 @@ Candidata local baseada na 3.5.4, sem publicação. A versão 3.5.2 já foi dist
 - A criação pública de contas fica desativada. O administrador pode criar contas no painel. A tela de IA permite substituir ou remover chaves sem exibir os valores armazenados.
 - A categorização externa precisa de autorização explícita. Sem ela o serviço não envia descrições. Links novos exigem endereços HTTP ou HTTPS válidos.
 - O acesso padrão passa a ser local pelo frontend. Configure proxy HTTPS e firewall antes de liberar acesso privado a outros dispositivos.
+
+## Segurança e operação
+
+- O backend usa Node.js 24. Os serviços internos ficam sem portas publicadas por padrão. O frontend de produção usa Nginx.
+- Os scripts de backup verificam o catálogo e o SHA-256. A restauração de teste usa uma instância isolada.
+- A autenticação continua usando tokens Bearer revogáveis. A migração para cookies HttpOnly permanece pendente de validação.
 
 ## Antes de atualizar
 

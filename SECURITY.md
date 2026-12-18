@@ -2,7 +2,7 @@
 
 Relate incidentes em canal privado ao mantenedor. Não abra uma issue com logs, tokens, XML, dumps ou dados de clientes. Indique versão, componente e reprodução com dados fictícios.
 
-A candidata 3.5.5 exige rotação de credenciais expostas, backup privado validado e atualização explícita. Não presuma que tags, forks, imagens, clones ou arquivos de versões anteriores foram saneados.
+A versão 3.5.5 exige rotação de credenciais expostas, backup privado validado e atualização explícita. Não presuma que tags, forks, imagens, clones ou arquivos de versões anteriores foram saneados.
 
 - [Operação segura, atualização e recuperação](docs/OPERACAO-3.5.5.md)
 - [Histórico de exposição](docs/HISTORICO-3.5.5.md)

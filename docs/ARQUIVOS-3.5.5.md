@@ -1,6 +1,6 @@
-# Arquivos da candidata 3.5.5
+# Arquivos da versão 3.5.5
 
-Comparação com 53821b4. A única migration adicionada cria as sessões. A remoção do JSON nesta árvore não apaga as cópias históricas.
+Comparação com a v3.5.4. A única migration adicionada cria as sessões.
 
 | Mudança | Caminho |
 |---|---|
@@ -62,9 +62,11 @@ Comparação com 53821b4. A única migration adicionada cria as sessões. A remo
 | Novo | `docker-compose.db-local.yml` |
 | Alterado | `docker-compose.prod.yml` |
 | Alterado | `docker-compose.yml` |
+| Novo | `docs/ARQUIVOS-3.5.5.md` |
 | Novo | `docs/AUDITORIA-3.5.5.md` |
 | Novo | `docs/AUTOMACOES-3.5.5.md` |
 | Novo | `docs/HISTORICO-3.5.5.md` |
+| Novo | `docs/HTTPS-LOCAL.md` |
 | Novo | `docs/OPERACAO-3.5.5.md` |
 | Alterado | `frontend/.dockerignore` |
 | Alterado | `frontend/Dockerfile` |
@@ -72,12 +74,14 @@ Comparação com 53821b4. A única migration adicionada cria as sessões. A remo
 | Alterado | `frontend/nginx.conf` |
 | Alterado | `frontend/package-lock.json` |
 | Alterado | `frontend/package.json` |
+| Alterado | `frontend/src/App.jsx` |
 | Alterado | `frontend/src/Attendances.jsx` |
 | Alterado | `frontend/src/Links.jsx` |
 | Alterado | `frontend/src/Notes.jsx` |
 | Alterado | `frontend/src/QuickLinks.jsx` |
 | Alterado | `frontend/src/Settings.jsx` |
 | Alterado | `frontend/src/contexts/AuthContext.jsx` |
+| Alterado | `frontend/src/features/attendances/search/AttendanceHistory.jsx` |
 | Novo | `frontend/src/lib/safeUrl.js` |
 | Alterado | `frontend/src/main.jsx` |
 | Alterado | `frontend/vite.config.js` |
@@ -92,4 +96,3 @@ Comparação com 53821b4. A única migration adicionada cria as sessões. A remo
 | Alterado | `scripts/backup-db.ps1` |
 | Alterado | `scripts/emoji-manifest.cjs` |
 | Alterado | `scripts/restore-db.ps1` |
-| Novo | `docs/ARQUIVOS-3.5.5.md` |

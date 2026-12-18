@@ -76,4 +76,4 @@ O build gera Prisma Client. A imagem final executa Node diretamente e não inclu
 
 ## Acesso privado
 
-O padrão publica só 127.0.0.1:5173. Não exponha Vite. Para rede privada use o frontend estático de produção atrás de proxy HTTPS no Windows com certificado confiável para o nome interno. Vincule o proxy apenas ao IP privado e encaminhe a 127.0.0.1:5173. Limite o firewall a TCP 443 no perfil Privado e à sub-rede autorizada. Sem encaminhamento no roteador. Configure a origem HTTPS exata em CORS_ORIGINS e valide o certificado no outro dispositivo. O Nginx substitui X-Forwarded-For pelo endereço do par, assim um proxy adicional pode agregar os limites de login. Não confie em cabeçalhos externos. O arquivo docker-compose.db-local.yml é opcional para manutenção no loopback, retire-o ao terminar. Não publique diretamente backend ou analisador.
+Os comandos anteriores descrevem o Compose básico. Na instalação com Caddy, preserve o COMPOSE_FILE do .env com o terceiro arquivo lan.yml e use https://localhost:5173/api/health. Não inicie o Vite na porta do proxy. Consulte o [guia HTTPS local](HTTPS-LOCAL.md) para certificados, firewall e acesso privado.

@@ -466,16 +466,9 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       'rejeição 225',
     );
     assert.equal(await page.$eval('.dh-results h3', (el) => el.textContent.includes('Nº ')), true);
-    assert.ok(
-      await page.$eval(
-        '.dh-results h3',
-        (el, n) =>
-          Array.from(document.querySelectorAll('.dh-results h3')).some((h) =>
-            h.textContent.includes(String(n)),
-          ),
-        historical.number,
-      ),
-    );
+    assert.ok(await page.$(`.dh-results [aria-label="Excluir atendimento de ID interno ${historical.number}"]`));
+    assert.ok(await page.$$eval('.dh-results h3', headings =>
+      headings.every(h => /^Nº \d+$/.test(h.textContent.trim()))));
     assert.equal(await page.evaluate(() => document.body.innerText.includes('Excluir todos')), false);
     const filters = 'button[aria-label="Filtros avançados"]';
     await page.click(filters);
@@ -563,12 +556,14 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       ]);
     }
     await checkFinalizedLayout();
-    const openedNumber = await page.$eval('.dh-results h3', (h) =>
-      Number(h.textContent.match(/ID interno (\d+)/)[1]),
+    const openedNumber = await page.$eval('[title="Copiar ID interno"]', (button) =>
+      Number(button.textContent.match(/ID interno: (\d+)/)[1]),
     );
     const openedRow = await prisma.attendance.findFirstOrThrow({
       where: { userId: a, number: openedNumber },
     });
+    await page.click('[title="Copiar ID interno"]');
+    await page.waitForFunction(async number => await navigator.clipboard.readText() === String(number), {}, openedNumber);
     await click('Copiar e fechar');
     await page.waitForSelector('#attendance-form', { hidden: true });
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), openedRow.tratativa);

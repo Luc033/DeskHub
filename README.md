@@ -51,11 +51,11 @@ O **DeskHub** é uma plataforma multi-tenant de produtividade e gestão de atend
 * Git para clonar o repositório.
 
 ### 2. Configuração de Variáveis de Ambiente
-Na raiz da instalação use os nomes de variáveis do exemplo sanitizado. Nunca publique ou envie os valores. Para iniciar a 3.5.5, siga o [guia de atualização, instalação e recuperação](docs/OPERACAO-3.5.5.md). A configuração padrão restringe o acesso a http://127.0.0.1:5173.
+Na raiz da instalação use os nomes de variáveis do exemplo sanitizado. Nunca publique ou envie os valores. Para iniciar a 3.5.5, siga o [guia de atualização, instalação e recuperação](docs/OPERACAO-3.5.5.md). O Compose básico atende apenas no loopback. Para o perfil privado com Caddy, use [HTTPS na porta 5173 e instalação da raiz](docs/HTTPS-LOCAL.md).
 
 ## DeskHub 3.5.5 • Segurança e recuperação
 
-Consulte [a política de segurança](SECURITY.md), [as notas da candidata](RELEASE-3.5.5.md) e [a auditoria](docs/AUDITORIA-3.5.5.md). A primeira atualização exige backup e uma migration de sessões. A rotação das credenciais expostas é obrigatória. O código de versões anteriores continua disponível no histórico. Use o guia atual para a implantação, inclusive quando vier de uma versão mais antiga.
+Consulte [a política de segurança](SECURITY.md), [as notas da versão](RELEASE-3.5.5.md) e [a auditoria](docs/AUDITORIA-3.5.5.md). A primeira atualização exige backup e uma migration de sessões. A rotação das credenciais expostas é obrigatória. O código de versões anteriores continua disponível no histórico. Use o guia atual para a implantação, inclusive quando vier de uma versão mais antiga.
 
 ## DeskHub 3.5.0 • Produtividade e edição
 

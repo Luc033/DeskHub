@@ -394,13 +394,24 @@ async function verifyDailyCards(page, userId, click) {
   const expectCards = async (selector, expected) => {
     await page.waitForFunction((css, labels) => {
       const cards = [...document.querySelectorAll(css)];
-      return cards.length === labels.length && cards.every((card, i) => card.textContent.includes(labels[i]));
-    }, {}, selector, expected.map(([index, n]) => `Nº ${n}ID interno ${rows[index].number}`));
+      return cards.length === labels.length && cards.every((card, i) =>
+        card.textContent.trim() === labels[i].title &&
+        card.closest('article, [class~="group"]').querySelector(`[aria-label="Excluir atendimento de ID interno ${labels[i].number}"]`));
+    }, {}, selector, expected.map(([index, n]) => ({title: `Nº ${n}`, number: rows[index].number})));
   };
   await setDay('2024-12-31');
   await expectCards('.dh h4', [[2, 2], [0, 1]]);
+  const measure = () => page.$eval('.dh', history => {
+    const bounds = el => {
+      const { x, width } = el.getBoundingClientRect();
+      return [x, width];
+    };
+    return { page: bounds(history.parentElement), card: bounds(history.querySelector('h4').closest('.group')) };
+  });
+  const phoneLayout = await measure();
   await click('Tickets');
   await expectCards('.dh h4', [[1, 1]]);
+  assert.deepEqual(await measure(), phoneLayout);
   await click('Ligações');
   await expectCards('.dh h4', [[2, 2], [0, 1]]);
   await page.click('[aria-label="Pesquisar atendimentos"]');
@@ -412,5 +423,9 @@ async function verifyDailyCards(page, userId, click) {
   await click('Encerrar pesquisa');
   await setDay(today);
   await page.waitForSelector('.dh h4', { hidden: true });
+  assert.deepEqual(await page.$eval('.dh', history => {
+    const { x, width } = history.parentElement.getBoundingClientRect();
+    return [x, width];
+  }), phoneLayout.page);
   await db.attendance.deleteMany({ where: { userId, id: { in: rows.map(r => r.id) } } });
 }
