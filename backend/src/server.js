@@ -40,7 +40,7 @@ app.use(limiterGlobal);
 
 app.use(cors(securityConfig.getCorsConfig()));
 
-app.use(express.json({ limit: '4mb' }));
+app.use(express.json({ limit: '4mb', verify: require('./controllers/KpiHistory').verifyNumbers }));
 app.use(express.urlencoded({ limit: '4mb', extended: true }));
 
 app.use(routes);

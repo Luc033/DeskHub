@@ -189,7 +189,7 @@ test('Deep Search • contrato HTTP, autorização, filtros, ranking e ciclo de 
   const batch = await fetch(url + '/batch', {
     method: 'DELETE',
     headers: headers(user),
-    body: JSON.stringify({ ids: [a.id, b.id], date: '2024-12-31', type: 'phone' }),
+    body: JSON.stringify({ ids: [a.id, b.id], revisions: [daily.find(r=>r.id===a.id).revision,'0'] }),
   });
   assert.equal(batch.status, 409);
   assert.equal(
@@ -197,7 +197,7 @@ test('Deep Search • contrato HTTP, autorização, filtros, ranking e ciclo de 
       await fetch(url + '/batch', {
         method: 'DELETE',
         headers: headers(user),
-        body: JSON.stringify({ ids: [a.id], date: '2024-12-31', type: 'phone' }),
+        body: JSON.stringify({ ids: [a.id], revisions: [daily.find(r=>r.id===a.id).revision] }),
       })
     ).status,
     204,

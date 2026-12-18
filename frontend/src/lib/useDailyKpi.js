@@ -9,10 +9,19 @@ export function useDailyKpi() {
   const [limit, setLimit] = useState(null);
   const [error, setError] = useState('');
   const queue = useRef(Promise.resolve());
+  const version = useRef();
+  const [revision, refresh] = useState(0);
   const session = useRef(localStorage.getItem('deskhub_token'));
 
   useEffect(() => {
     const controller = new AbortController();
+    const sync = (e) => {
+      if (e.key === 'dh:kpis') {
+        version.current = null;
+        refresh((n) => n + 1);
+      }
+    };
+    window.addEventListener('storage', sync);
     const timer = setInterval(() => setDate(operationalDate()), 30000);
     async function load() {
       try {
@@ -21,6 +30,7 @@ export function useDailyKpi() {
         const row = (await response.json()).find((item) => item.date.slice(0, 10) === date);
         const minutes = row?.pausesMins ?? 0;
         if (!controller.signal.aborted) {
+          version.current = { date, base: row ?? null };
           setValues({
             date,
             missedCalls: String(row?.missedCalls ?? 0),
@@ -40,13 +50,16 @@ export function useDailyKpi() {
     load();
     return () => {
       clearInterval(timer);
+      window.removeEventListener('storage', sync);
       controller.abort();
     };
-  }, [date]);
+  }, [date, revision]);
 
   function change(field, value) {
     const today = operationalDate();
     if (values?.date !== today) return setDate(today);
+    const snapshot = version.current;
+    if (snapshot?.date !== today) return;
     setValues({ ...values, [field]: value });
     const [hours, minutes] = value.split(':').map(Number);
     const patch =
@@ -60,9 +73,11 @@ export function useDailyKpi() {
         const response = await fetch('/api/kpis', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ date, ...patch }),
+          body: JSON.stringify({ date, base: snapshot.base, ...patch }),
         });
+        if (response.status === 409) refresh((n) => n + 1);
         if (!response.ok) throw new Error();
+        snapshot.base = await response.json();
       })
       .catch(() => setError('Falha ao salvar indicadores. Confira os valores e recarregue a página.'));
   }

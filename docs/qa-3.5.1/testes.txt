@@ -1,0 +1,54 @@
+DeskHub 3.5.1 · Saída filtrada das execuções isoladas
+
+Suíte completa
+# tests 34
+# pass 34
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 2174.29441
+> frontend@3.5.1 lint
+> eslint .
+✓ built in 9.46s
+The schema at prisma/schema.prisma is valid 🚀
+24 migrations found in prisma/migrations
+Database schema is up to date!
+ok 1 - identificador, privacidade e limites de resposta
+ok 2 - janelas, lease, breaker e Retry-After
+ok 3 - HTTP autenticado, cache compartilhado e snapshots históricos
+ok 4 - Atalhos pessoais, concorrência, limite, autorização e constraints
+ok 5 - Hub real e sincronização de emojis
+ok 6 - paridade, sintaxe literal e caminhos distintos
+ok 7 - HTTP PostgreSQL • conciliação, conflito, isolamento, aliases e arquivo
+ok 8 - Histórico, revisão concorrente e exclusão seletiva entre dias e tipos
+ok 9 - editores e consulta cadastral no formulário real
+# Firefox ESR validado
+ok 10 - histórico autenticado, isolamento, escrita diária e UI
+ok 11 - instalações novas e upgrades sem colunas podem aplicar o SQL original
+ok 12 - bloqueia reaplicação, histórico irregular e divergência de checksum
+ok 13 - SQL histórico permanece em LF e conserva os 137 bytes originais
+ok 14 - Produtividade · Chromium
+ok 15 - Produtividade · Firefox
+ok 16 - Deep Search • contrato HTTP, autorização, filtros, ranking e ciclo de vida
+ok 17 - Histórico e seleção · Chromium
+ok 18 - Histórico e seleção · Firefox
+# tests 18
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 436787.104141
+
+Repetição ampliada de ui351.test.js após o ajuste no hover
+✓ built in 4.30s
+The schema at prisma/schema.prisma is valid 🚀
+24 migrations found in prisma/migrations
+Database schema is up to date!
+ok 1 - Histórico e seleção · Chromium
+ok 2 - Histórico e seleção · Firefox
+# tests 2
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# duration_ms 90595.436907

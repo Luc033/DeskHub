@@ -47,7 +47,9 @@ export default function Kpi() {
         if (!controller.signal.aborted) setData({records:indexHistory(att, kpis), goals});
       })
       .catch(() => { if (!controller.signal.aborted) setError(true); });
-    return () => controller.abort();
+    const sync = e => { if (['dh:kpis','dh:deleted'].includes(e.key)) retry(n => n+1); };
+    window.addEventListener('storage', sync);
+    return () => { controller.abort(); window.removeEventListener('storage', sync); };
   }, [attempt]);
 
   if (error) return <div role="alert" className="p-6 text-red-500">Falha ao carregar os KPIs. <button className="underline" onClick={() => { setError(false); retry(n => n+1); }}>Tentar novamente</button></div>;

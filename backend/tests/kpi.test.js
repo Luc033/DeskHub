@@ -398,12 +398,11 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       data: { userId: a, type: 'phone', descricao: 'Teste de exclusão' },
     });
     const otherUser = await prisma.attendance.create({ data: { userId: b, type: 'phone' } });
-    const date = disposable.openedAt.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
     const removeBatch = (ids) =>
       fetch(url + '/api/attendances/batch', {
         method: 'DELETE',
         headers: { Authorization: 'Bearer ' + token(a), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date, ids, type: 'phone' }),
+        body: JSON.stringify({ ids, revisions: ids.map(()=>'0') }),
       });
     assert.equal((await removeBatch([disposable.id, otherUser.id])).status, 409);
     assert.equal(
@@ -577,13 +576,16 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     const trash = '[aria-label="Excluir atendimento de ID interno ' + disposable.number + '"]';
     await page.waitForSelector(trash);
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-    await click('Excluir todos');
+    await click('Selecionar atendimentos');
+    await page.click('[aria-label="Selecionar atendimento de ID interno '+disposable.number+'"]');
+    await click('Excluir selecionados (1)');
     await page.waitForSelector('dialog[open]');
     assert.ok(await page.$eval('dialog .dh-delete', (b) => b.disabled));
     await page.type('dialog input', 'EXCLUIR');
     assert.equal(await page.$eval('dialog .dh-delete', (b) => b.disabled), false);
     await page.keyboard.press('Escape');
     await page.waitForSelector('dialog[open]', { hidden: true });
+    await click('Cancelar');
     await page.click(trash);
     await page.waitForSelector('dialog[open]');
     assert.equal(await page.evaluate(() => document.activeElement.innerText.trim()), 'Cancelar');

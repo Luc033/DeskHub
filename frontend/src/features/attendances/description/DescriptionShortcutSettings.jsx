@@ -1,5 +1,6 @@
+import { Keys } from './Keys';
 import { useRef, useState } from 'react';
-import { Zap, Pencil, Trash2, Plus } from 'lucide-react';
+import { Zap, Keyboard, Pencil, Trash2, Plus } from 'lucide-react';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import PanelDialog from '../../../shared/components/PanelDialog';
 import useDescriptionShortcuts from './useDescriptionShortcuts';
@@ -115,7 +116,7 @@ function ShortcutForm({ initial, rows, save, dismiss }) {
   );
 }
 
-export default function DescriptionShortcutSettings() {
+export default function DescriptionShortcutSettings({ showToast }) {
   const { rows, loading, error, reload, save } = useDescriptionShortcuts();
   const [edit, setEdit] = useState(null);
   const [remove, setRemove] = useState(null);
@@ -129,6 +130,7 @@ export default function DescriptionShortcutSettings() {
       await save({ ...row, active: !row.active });
     } catch (e) {
       report(e.message);
+      showToast(e.message);
     } finally {
       lock(false);
     }
@@ -170,31 +172,75 @@ export default function DescriptionShortcutSettings() {
           </button>
         </p>
       )}
-      <div className="grid xl:grid-cols-3 gap-4 mt-5">
+      <div className="ds-groups grid gap-4 mt-5">
         {Object.entries(groups).map(([key, label]) => (
           <section key={key} data-group={key} className="ds-group">
-            <h4 className="font-bold mb-2">
-              {label} · {ordered(rows, key).length}/10
+            <h4 className="flex items-center gap-2 font-bold text-sm">
+              <Keyboard size={19} />
+              {label}
+              {key !== 'none' && ' + Numérico'}
+              <span className="ml-auto">{ordered(rows, key).length}/10</span>
             </h4>
+            <progress
+              aria-label={'Cadastrados em ' + label}
+              value={ordered(rows, key).length}
+              max="10"
+            />
+            {!ordered(rows, key).length && !loading && !error && (
+              <div className="text-center py-8 space-y-3 text-sm">
+                <Keyboard className="mx-auto" size={32} /> <p>Nenhum atalho cadastrado.</p>
+                <p>10 posições livres</p>
+                <button
+                  className="dh-btn"
+                  disabled={busy}
+                  onClick={() =>
+                    setEdit({
+                      name: '',
+                      description: '',
+                      type: 'both',
+                      digit: 1,
+                      modifier: key,
+                      active: true,
+                    })
+                  }
+                >
+                  Adicionar atalho
+                </button>
+              </div>
+            )}
             {ordered(rows, key).map((r) => (
               <article
                 key={r.id}
                 className="py-3 space-y-2 border-t border-slate-200 dark:border-slate-700"
               >
-                <kbd>{keyLabel(key, r.digit)}</kbd>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Keys keys={keyLabel(key, r.digit)} />
+                  <small className="ml-auto px-2 py-1 rounded-lg bg-[var(--soft)]">
+                    {types[r.type]}
+                  </small>
+                </div>
                 <div className="break-words">
-                  <strong>{r.name}</strong>
-                  <p className="text-sm text-slate-600 dark:text-slate-300">{r.description}</p>
+                  <strong className="line-clamp-1" title={r.name}>
+                    {r.name}
+                  </strong>
+                  <p
+                    title={r.description}
+                    className="line-clamp-2 text-sm text-slate-600 dark:text-slate-300"
+                  >
+                    {r.description}
+                  </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  {types[r.type]}
                   <button
-                    className="ml-auto underline"
+                    className="ds-toggle mr-auto"
+                    role="switch"
+                    aria-label={r.name}
                     disabled={busy}
-                    aria-pressed={r.active}
-                    title={r.active ? 'Desativar' : 'Ativar'}
+                    aria-checked={r.active}
+                    title={r.active ? 'Desativar atalho' : 'Ativar atalho'}
                     onClick={() => toggle(r)}
                   >
+                    <span aria-hidden="true" />
                     {r.active ? 'Ativo' : 'Inativo'}
                   </button>
                   <button disabled={busy} aria-label={'Editar ' + r.name} onClick={() => setEdit(r)}>
