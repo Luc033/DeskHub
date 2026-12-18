@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.0] — Em homologação
+
+- Até 30 atalhos pessoais para a descrição. O seletor apresenta os três grupos e identifica posições livres, inativas ou incompatíveis.
+- Atalhos para preenchimento e cópia de campos. Finalização explícita pelo botão ou Ctrl + Shift + Enter, com proteção contra acionamentos simultâneos.
+- Edição de hiperlinks em um painel ancorado, com validação da URL, contraste nos dois temas e retorno da seleção ao cancelar.
+- Uma migração aditiva cria a tabela de atalhos. Consulte o [guia PowerShell](docs/ATUALIZAR-3.5.0.md).
+
 ## [3.4.1] — 2026-12-18
 
 - Os cards mostram a numeração diária por usuário e tipo de atendimento, no horário de São Paulo. A Deep Search mantém essa numeração ao filtrar, ordenar e paginar.

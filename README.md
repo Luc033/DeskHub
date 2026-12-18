@@ -1,6 +1,6 @@
 # 🚀 DeskHub Pro
 
-![Version](https://img.shields.io/badge/version-3.4.1-emerald.svg)
+![Version](https://img.shields.io/badge/3.5.0-homologa%C3%A7%C3%A3o-175676.svg)
 ![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?style=flat&logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat&logo=postgresql&logoColor=white)
@@ -56,6 +56,14 @@ Na pasta raiz do projeto e também dentro da pasta `backend`, crie os arquivos `
 cp .env.production.example .env
 
 ```
+
+## DeskHub 3.5.0 • Em homologação
+
+Em **Configurações → Atendimentos**, cadastre até 30 atalhos pessoais de descrição. No atendimento, abra **Atalhos** para ver as três colunas ou use Alt esquerdo + D e o teclado numérico. O Enter simples nos campos de texto mantém o atendimento aberto. Para finalizar, use **Finalizar** ou Ctrl + Shift + Enter.
+
+O editor de hiperlinks é compartilhado entre Tratativa Final e Anotações Internas. Abra com Ctrl + K ou pela barra de formatação.
+
+[Mapa de teclas](docs/ATALHOS-3.5.0.md) · [Guia de atualização](docs/ATUALIZAR-3.5.0.md) · [Matriz e evidências](RELEASE-3.5.0.md)
 
 ## DeskHub 3.4.0 • Hub de Emojis Inteligente
 
