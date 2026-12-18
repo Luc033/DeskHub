@@ -52,10 +52,12 @@ test('AltGr, IME, diálogos, somente leitura, cópia e Enter', () => {
   ])
     assert.equal(key('KeyD', flags), undefined);
   assert.equal(key('KeyD', {}, { readOnly: true }), undefined);
-  for (const code of ['KeyC', 'KeyV', 'KeyF', 'KeyG']) {
+  for (const code of ['KeyC', 'KeyV', 'KeyF', 'KeyG', 'KeyD', 'KeyB']) {
     assert.equal(key(code, { ctrlKey: true }, { readOnly: true }).action, code);
     assert.equal(key(code, { ctrlKey: true }, { blocked: true }), undefined);
     assert.equal(key(code, { ctrlKey: true, altKey: false }), undefined);
+    assert.equal(key(code, { ctrlKey: true, getModifierState: () => true }), undefined);
+    assert.equal(key(code, { ctrlKey: true }, { open: true }), undefined);
   }
   const enter = { key: 'Enter', altKey: false, ctrlKey: true, shiftKey: true };
   for (const state of [{ blocked: true }, { open: true }, { readOnly: true }])
@@ -64,4 +66,23 @@ test('AltGr, IME, diálogos, somente leitura, cópia e Enter', () => {
   assert.equal(key('Enter', { key: 'Enter', altKey: false }), undefined);
   assert.equal(ticketText('###00123'), '#00123');
   assert.equal(ticketText('#'), '');
+});
+
+test('Ctrl + Alt esquerdo + D copia sem armar ou consumir um preset', () => {
+  const k = keyboard();
+  const key = (code, extra = {}, state = {}) => k.key({ code, altKey: true, ctrlKey: true, ...extra }, state);
+  assert.equal(key('KeyD'), undefined);
+  key('AltRight');
+  assert.equal(key('KeyD'), undefined);
+  k.reset();
+  key('AltLeft');
+  assert.equal(key('KeyD', { getModifierState: (name) => name === 'AltGraph' }), undefined);
+  assert.equal(key('KeyD', { isComposing: true }), undefined);
+  assert.equal(key('KeyD', { shiftKey: true }), undefined);
+  assert.equal(key('KeyD', {}, { open: true }), undefined);
+  assert.equal(key('KeyD', { ctrlKey: false }).action, 'focus');
+  assert.equal(key('KeyD').action, 'KeyD');
+  assert.equal(key('Numpad1', { ctrlKey: false }), undefined);
+  assert.equal(key('KeyD', { ctrlKey: false }).action, 'focus');
+  assert.equal(key('Numpad1', { ctrlKey: false }).action, 'pick');
 });

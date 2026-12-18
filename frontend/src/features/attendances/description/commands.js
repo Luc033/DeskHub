@@ -16,6 +16,7 @@ export const commands = {
     ['Ctrl + Alt esquerdo + V', 'Copiar as anotações internas'],
     ['Ctrl + Alt esquerdo + F', 'Copiar o CNPJ formatado'],
     ['Ctrl + Alt esquerdo + G', 'Copiar o ticket com hashtag'],
+    ['Ctrl + Alt + B / Ctrl + Alt + D', 'Copiar descrição formatada com ticket.'],
   ],
   'Finalização e navegação': [
     ['Ctrl + Shift + Enter', 'Finalizar e copiar a tratativa'],

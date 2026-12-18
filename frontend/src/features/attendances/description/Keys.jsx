@@ -42,7 +42,7 @@ export function Help({ dismiss }) {
       wide
       icon={Keyboard}
       title="Atalhos de teclado"
-      description="Use Alt esquerdo. Após Alt + D, solte D e mantenha Alt para escolher o número. AltGr e atalhos do sistema podem interferir."
+      description="Use Alt esquerdo. No Ubuntu, prefira Ctrl + Alt + B para copiar a descrição. Para escolher um modelo, pressione Alt + D, solte D e mantenha Alt ao digitar o número."
       onDismiss={dismiss}
     >
       {(close) => (

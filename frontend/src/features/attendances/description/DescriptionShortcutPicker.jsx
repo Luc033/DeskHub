@@ -18,6 +18,7 @@ export default function DescriptionShortcutPicker({
   blocked,
   finish,
   copy,
+  copyDescription,
   notify,
 }) {
   const { rows, error, loading, reload } = useDescriptionShortcuts(!readOnly);
@@ -84,6 +85,7 @@ export default function DescriptionShortcutPicker({
       return;
     }
     if (action === 'finish') return finish();
+    if (action === 'KeyD' || action === 'KeyB') return copyDescription();
     const [text, message, label] = {
       KeyC: [form.tratativa, 'Tratativa final copiada!', 'Tratativa final'],
       KeyV: [form.notes, 'Anotações internas copiadas!', 'Anotações internas'],

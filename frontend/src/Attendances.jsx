@@ -200,6 +200,10 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     toastTimer.current=setTimeout(() => setToast(null), 3000);
   };
 
+  function copyDescription() {
+    return copyToClipboard(descriptionText(form.descricao, form.ticket));
+  }
+
   async function copyToClipboard(text, success = 'Copiado com sucesso!') {
     const copied = await writeText(text);
     showToast(copied ? success : 'Não foi possível copiar. Selecione o texto e copie manualmente.',copied?'success':'error');
@@ -956,7 +960,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   <DescriptionShortcutPicker key={context.draftId} input={descriptionInput} type={editorType}
                     form={form} readOnly={isCurrentlyFinalized} change={changeDescription}
                     blocked={!!(closing || isSubmitting || popup || isCategoryMenuOpen || activeDropdown || emojiTarget || isQuickAddOpen)}
-                    finish={handleFinalize} copy={copyToClipboard} notify={showToast}/>
+                    finish={handleFinalize} copy={copyToClipboard} copyDescription={copyDescription} notify={showToast}/>
                   </div>
                   <div className="relative">
                     <input
@@ -973,9 +977,8 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                     />
                     <button
                       type="button"
-                      onClick={() =>
-                        copyToClipboard(descriptionText(form.descricao,form.ticket))
-                      }
+                      onClick={copyDescription}
+                      aria-keyshortcuts="Control+Alt+B Control+Alt+D"
                       className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:bg-[#175676]/10 hover:text-[#175676] rounded-lg transition-colors dark:hover:bg-slate-700 dark:hover:text-[#1FA697]"
                       title="Copiar Descrição Completa"
                     >

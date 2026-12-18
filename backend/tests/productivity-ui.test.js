@@ -178,11 +178,23 @@ for (const firefox of [false, true])
       });
       await click('Atendimentos');
       await p.waitForSelector('.dh-collapsed');
+      const copyDescription = (code = 'KeyB') => keys(
+        ['AltLeft', { altKey: true, ctrlKey: true }],
+        [code, { altKey: true, ctrlKey: true }],
+        [code, { altKey: true, ctrlKey: true, repeat: true }],
+        [code, { altKey: true, ctrlKey: true }, 'keyup'],
+        ['AltLeft', {}, 'keyup'],
+      );
+      await copyDescription();
+      assert.equal(await p.evaluate(() => window.copied.length), 0);
       await click('Novo');
       const field = '#attendance-description';
       const trigger = '[title="Atalhos de descrição"]';
       const value = () => p.$eval(field, (el) => el.value);
       await p.waitForSelector(field);
+      await p.waitForFunction(() =>
+        !document.getAnimations().some(animation => animation.animationName === 'attendance-expand'),
+      );
       await p.click('button[title^="Categoria:"]');
       await p.evaluate(() =>
         [...document.querySelectorAll('button')]
@@ -192,6 +204,12 @@ for (const firefox of [false, true])
       await p.waitForSelector('[title="Categoria: Fiscal"]');
       await p.click('[aria-label="Atalhos de teclado"]');
       await p.waitForSelector('.ds-help');
+      const helpCard = '.ds-help section:nth-child(2) article:last-child';
+      assert.deepEqual(await p.$$eval(helpCard + ' kbd', keys => keys.map(k => k.textContent)),
+        ['Ctrl', 'Alt', 'B', 'Ctrl', 'Alt', 'D']);
+      assert.equal(await p.$eval(helpCard + ' p', el => el.textContent), 'Copiar descrição formatada com ticket.');
+      await copyDescription();
+      assert.equal(await p.evaluate(() => window.copied.length), 0);
       await shots('ajuda');
       await p.keyboard.down('Control');
       await p.keyboard.down('Shift');
@@ -299,6 +317,28 @@ for (const firefox of [false, true])
       assert.equal(await value(), 'configuração de IBS e CBS');
       await keys(alt, ['KeyG', { ctrlKey: true, altKey: true }], release);
       assert.equal(await p.evaluate(() => window.copied.length), 0);
+      async function checkDescriptionCopy(expected, focused = field) {
+        const before = await p.evaluate(() => window.copied.length);
+        await p.click('[title="Copiar Descrição Completa"]');
+        await p.$eval(focused, el => {
+          el.focus();
+          el.setSelectionRange(1, 4, 'backward');
+        });
+        const snapshot = () => p.evaluate(() => {
+          const el = document.activeElement;
+          return [el.id, el.placeholder, el.selectionStart, el.selectionEnd, el.selectionDirection,
+            document.querySelector('#attendance-description').value,
+            document.querySelector('input[placeholder="#5412345"]').value];
+        });
+        const original = await snapshot();
+        for (const code of ['KeyB', 'KeyD']) {
+          await copyDescription(code);
+          assert.deepEqual(await snapshot(), original);
+        }
+        assert.deepEqual(await p.evaluate(n => window.copied.slice(n), before), [expected, expected, expected]);
+        await p.waitForFunction(() => document.body.innerText.includes('Copiado com sucesso!'));
+      }
+      await checkDescriptionCopy('Auxílio referente configuração de IBS e CBS');
       for (const [shiftKey, ctrlKey, expected] of [
         [false, false, 'emissão de NF-e'],
         [true, false, 'importação de notas de entrada'],
@@ -325,12 +365,21 @@ for (const firefox of [false, true])
         false,
       );
       await p.type('input[placeholder="#5412345"]', '00123');
-      await p.click('[title="Copiar Descrição Completa"]');
-      await p.waitForFunction(() => window.copied.length === 1);
-      assert.equal(
-        await p.evaluate(() => window.copied[0]),
-        'Auxílio referente renovação do certificado digital A | referente ticket #00123',
-      );
+      const formatted = 'Auxílio referente renovação do certificado digital A | referente ticket #00123';
+      await checkDescriptionCopy(formatted, 'input[placeholder="#5412345"]');
+      // Aguarde o autosave da edição anterior antes de observar o atalho isolado.
+      await p.waitForFunction(user => !localStorage.getItem('deskhub:attendance-draft:v2:' + user), {}, id);
+      const writes = [];
+      const track = req => {
+        if (req.url().includes('/api/attendances') && ['PUT', 'POST', 'PATCH'].includes(req.method()))
+          writes.push(req.method());
+      };
+      p.on('request', track);
+      await copyDescription();
+      await wait(1700);
+      p.off('request', track);
+      assert.deepEqual(writes, []);
+      assert.equal(finalized, 0);
       await p.focus('#anotacoes-textarea');
       await p.keyboard.type('Manual');
       async function ctrl(key) {
@@ -406,6 +455,7 @@ for (const firefox of [false, true])
       await p.waitForSelector(card);
       await p.$eval(card, (b) => b.parentElement.parentElement.click());
       await p.waitForSelector('#attendance-description[readonly]');
+      await checkDescriptionCopy(formatted);
       await copy('KeyV');
       await keys(finish);
       assert.equal(await p.evaluate(() => window.copied.at(-1)), rows[0].notes);

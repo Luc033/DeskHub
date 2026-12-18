@@ -58,7 +58,7 @@ export function keyboard() {
       return { action: 'focus' };
     }
     if (!/^(Shift|Control)/.test(code)) armed = false;
-    if (left && altKey && ctrlKey && !shiftKey && /^Key[CVFG]$/.test(code)) return { action: code };
+    if (left && altKey && ctrlKey && !shiftKey && /^Key[CVFGDB]$/.test(code)) return { action: code };
     if (ctrlKey && shiftKey && !altKey && e.key === 'Enter' && !state.readOnly)
       return { action: 'finish' };
   }
