@@ -92,18 +92,12 @@
     opacity: 1;
   }
 }
-@keyframes expand-new {
+@keyframes attendance-expand {
   from {
-    transform: scale(0.9);
-    opacity: 0;
-  }
-  48% {
-    transform: scale(0.97);
-    opacity: 0.85;
+    transform: scale(0.65);
   }
   to {
     transform: scale(1);
-    opacity: 1;
   }
 }
 .dh .dh-btn.dh-new:hover:enabled {
@@ -119,7 +113,7 @@
     animation: shine 0.44s;
   }
   .dh-new:hover i {
-    animation: dust 0.42s ease-out;
+    animation: dust 0.72s ease-out var(--phase) infinite;
   }
   .dh-new.pulse {
     animation: impulse 0.28s;
@@ -127,18 +121,18 @@
   .dh-new.pulse i {
     animation: burst 0.35s ease-out;
   }
-  [data-creating='true'] {
-    animation: dim 0.2s;
+  [data-attendance-open]:not([data-attendance-open='recovery']) {
+    animation: dim 0.2s ease-out;
   }
-  [data-creating='true'] > div:first-child {
-    animation: expand-new 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  [data-attendance-open]:not([data-attendance-open='recovery']) > div:first-child {
+    animation: attendance-expand 0.62s cubic-bezier(0.25, 0.65, 0.25, 1);
     transform-origin: center;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .dh .dh-new,
-  [data-creating='true'],
-  [data-creating='true'] > div:first-child {
+  [data-attendance-open],
+  [data-attendance-open] > div:first-child {
     animation: none !important;
     transition: none !important;
     transform: none !important;

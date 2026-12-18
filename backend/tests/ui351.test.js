@@ -174,6 +174,22 @@ for (const firefox of [false, true])
         document.body.style.zoom = '';
       });
       await shots('resultados');
+      async function checkEntrance(origin, readOnly) {
+        const panel = '[data-attendance-open="' + origin + '"] > div:first-child';
+        await p.waitForSelector(panel);
+        assert.equal(await p.$eval('#attendance-description', el => el.readOnly), readOnly);
+        assert.deepEqual(await p.$eval(panel, el => {
+          const style = getComputedStyle(el);
+          return [style.animationName, style.animationDuration];
+        }), ['attendance-expand', '0.62s']);
+      }
+      for (const finalized of [true, false]) {
+        await p.click(finalized ? '.dh-results article:not(.progress) h4' : '.dh-results article.progress h4');
+        await checkEntrance('card', finalized);
+        await click('Fechar');
+        await p.waitForSelector('#attendance-form', {hidden:true});
+        await p.waitForSelector('.dh-results mark');
+      }
       await resize(390, 844);
       assert.ok(await p.$eval('.dh-results', (el) => el.scrollWidth <= el.clientWidth + 1));
       await resize(1440, 960);
@@ -272,6 +288,13 @@ for (const firefox of [false, true])
       await p.hover('.dh-new');
       if (!firefox) {
         assert.match(await p.$eval('.dh-new', (el) => getComputedStyle(el).backgroundImage), /linear-gradient/);
+        await wait(900);
+        assert.equal(await p.$$eval('.dh-new i', items => items.filter(el =>
+          el.getAnimations().some(a => a.playState === 'running' && a.effect.getComputedTiming().currentIteration >= 1)
+        ).length), 8);
+        await p.mouse.move(0, 0);
+        await p.waitForFunction(() => !document.querySelector('.dh-new i').getAnimations().length);
+        await p.hover('.dh-new');
         assert.equal(await p.$$eval('.dh-new i', (items) =>
           items.filter((el) => getComputedStyle(el).animationName === 'dust').length), 8);
         await p.evaluate(() =>
@@ -296,15 +319,15 @@ for (const firefox of [false, true])
         el.click();
         el.click();
       });
-      await p.waitForSelector('[data-creating=true]');
+      await checkEntrance('new', false);
       assert.equal((await p.$$('#attendance-form')).length, 1);
       if (!firefox) {
-        for (const time of [60, 140, 320]) {
+        for (const time of [60, 240, 620]) {
           await p.evaluate(
             (time) =>
               document
                 .getAnimations()
-                .filter((a) => ['expand-new', 'dim', 'impulse', 'burst'].includes(a.animationName))
+                .filter((a) => ['attendance-expand', 'dim', 'impulse', 'burst'].includes(a.animationName))
                 .forEach((a) => {
                   a.pause();
                   a.currentTime = time;

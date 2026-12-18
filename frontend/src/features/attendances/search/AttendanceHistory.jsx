@@ -74,9 +74,9 @@ function Results({ search, filters, onSort, onOpen, selection }) {
           return (
             <article
               data-picked={selection.active ? selection.selected(row.id) : undefined}
-              onClick={selection.active ? () => selection.toggle(row.id) : undefined}
+              onClick={() => selection.active ? selection.toggle(row.id) : onOpen(row)}
               className={
-                'dh-card min-w-0 p-5 flex flex-col gap-3 ' +
+                'dh-card cursor-pointer min-w-0 p-5 flex flex-col gap-3 ' +
                 (row.status === 'in_progress' ? 'progress' : '')
               }
               key={row.id}
@@ -148,7 +148,7 @@ function Results({ search, filters, onSort, onOpen, selection }) {
                 )}
               </footer>
               {!selection.active && (
-                <button className="dh-btn text-[var(--teal)] !min-h-9 !py-2" onClick={() => onOpen(row)}>
+                <button type="button" className="dh-btn text-[var(--teal)] !min-h-9 !py-2">
                   <ExternalLink size={17} />
                   Abrir atendimento
                 </button>
@@ -353,7 +353,7 @@ export default function AttendanceHistory({
           Novo
           <span aria-hidden="true">
             {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
-              <i key={n} style={{ '--angle': n * 45 + 'deg' }} />
+              <i key={n} style={{ '--angle': n * 45 + 'deg', '--phase': -((n * 3) % 8) * 90 + 'ms' }} />
             ))}
           </span>
         </button>

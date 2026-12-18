@@ -1,13 +1,13 @@
 # DeskHub 3.5.1
 
-Candidata local para homologação a partir de `v3.5.0`. Branch `codex/deskhub-3.5.1`. A publicação depende de autorização.
+Versão `v3.5.1`, homologada localmente a partir da `v3.5.0`.
 
 ## O que mudou
 
 - **Indicadores históricos**. Abra Configurações → KPI → Ajuste de indicadores históricos. Escolha um dia ou até 366 dias corridos, incluindo os extremos. Informe perdidas, pausas ou ambos. A opção de pular fins de semana não exclui feriados. Confira os totais antes de confirmar.
 - **Deep Search**. O topo de cada resultado mostra o número diário, o ID interno e a lixeira. O trecho encontrado fica destacado. As datas e a ação de abrir ficam no rodapé.
 - **Seleção de atendimentos**. A lista diária e a pesquisa permitem marcar até 200 registros por exclusão. Confira datas, tipos e estados antes de digitar `EXCLUIR`. Uma alteração concorrente cancela o lote inteiro. A exclusão individual continua disponível fora do modo de seleção.
-- **Novo atendimento**. O botão e a janela respondem no mesmo clique. O sistema respeita a preferência por movimento reduzido e mantém a abertura anterior nas consultas e recuperações.
+- **Abertura de atendimentos**. As partículas continuam enquanto o ponteiro permanece sobre Novo. A janela cresce de 65% a 100% em 620 ms ao criar um atendimento ou abrir um card em andamento ou finalizado. A recuperação de rascunhos mantém a entrada anterior. A preferência por movimento reduzido continua disponível.
 - **Atalhos**. As configurações mostram três grupos com ocupação e interruptores. A ajuda fica aberta até ser fechada. O seletor mantém 30 posições, inclusive as indisponíveis, com navegação por setas e indicações de tecla.
 
 ## Antes de usar
@@ -30,9 +30,9 @@ Consulte a [matriz de requisitos, testes, arquivos e limitações](docs/HOMOLOGA
 | Seleção e checkboxes | [Abrir](docs/qa-3.5.1/selecao-claro.png) | [Abrir](docs/qa-3.5.1/selecao-escuro.png) |
 | Resumo para exclusão | [Abrir](docs/qa-3.5.1/excluir-claro.png) | [Abrir](docs/qa-3.5.1/excluir-escuro.png) |
 | Botão Novo | [Abrir](docs/qa-3.5.1/novo-claro.png) | [Abrir](docs/qa-3.5.1/novo-escuro.png) |
-| Abertura aos 60 ms | [Abrir](docs/qa-3.5.1/abertura-60-claro.png) | [Abrir](docs/qa-3.5.1/abertura-60-escuro.png) |
-| Abertura aos 140 ms | [Abrir](docs/qa-3.5.1/abertura-140-claro.png) | [Abrir](docs/qa-3.5.1/abertura-140-escuro.png) |
-| Abertura aos 320 ms | [Abrir](docs/qa-3.5.1/abertura-320-claro.png) | [Abrir](docs/qa-3.5.1/abertura-320-escuro.png) |
+| Versão inicial da animação aos 60 ms | [Abrir](docs/qa-3.5.1/abertura-60-claro.png) | [Abrir](docs/qa-3.5.1/abertura-60-escuro.png) |
+| Versão inicial da animação aos 140 ms | [Abrir](docs/qa-3.5.1/abertura-140-claro.png) | [Abrir](docs/qa-3.5.1/abertura-140-escuro.png) |
+| Versão inicial da animação aos 320 ms | [Abrir](docs/qa-3.5.1/abertura-320-claro.png) | [Abrir](docs/qa-3.5.1/abertura-320-escuro.png) |
 | Ativo e inativo | [Abrir](docs/qa-3.5.1/alternancia-claro.png) | [Abrir](docs/qa-3.5.1/alternancia-escuro.png) |
 | Grupos vazios | [Abrir](docs/qa-3.5.1/grupos-vazios-claro.png) | [Abrir](docs/qa-3.5.1/grupos-vazios-escuro.png) |
 | Três grupos de atalhos | [Abrir](docs/qa-3.5.1/configuracoes-claro.png) | [Abrir](docs/qa-3.5.1/configuracoes-escuro.png) |
@@ -42,4 +42,4 @@ Consulte a [matriz de requisitos, testes, arquivos e limitações](docs/HOMOLOGA
 | Seletor em tela pequena | [Abrir](docs/qa-3.5.1/seletor-movel-claro.png) | [Abrir](docs/qa-3.5.1/seletor-movel-escuro.png) |
 | Regressão de hiperlinks | [Abrir](docs/qa-3.5.1/hiperlink-claro.png) | [Abrir](docs/qa-3.5.1/hiperlink-escuro.png) |
 
-A sequência em câmera lenta combina quatro capturas reais do hover e da abertura em [tema claro](docs/qa-3.5.1/novo-claro.gif) e [tema escuro](docs/qa-3.5.1/novo-escuro.gif). Os intervalos do GIF foram alongados para inspeção. A janela da aplicação expande em 320 ms.
+A sequência em câmera lenta combina quatro capturas reais do hover e da abertura em [tema claro](docs/qa-3.5.1/novo-claro.gif) e [tema escuro](docs/qa-3.5.1/novo-escuro.gif). Os intervalos do GIF foram alongados para inspeção. A animação atual leva 620 ms. Os quadros estáticos da tabela registram a versão inicial de 320 ms.

@@ -275,9 +275,9 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       .catch((err) => console.error("Erro ao sincronizar tratativas:", err));
   }, []);
 
-  function openForm(draft, finalized = false, creating=false) {
+  function openForm(draft, finalized = false, origin = 'recovery') {
     setEmojiTarget(null);setIsQuickAddOpen(false);
-    setContext({creating,id:draft.attendanceId,draftId:draft.draftId,attached:draft.attached,complement:draft.complement});
+    setContext({origin,id:draft.attendanceId,draftId:draft.draftId,attached:draft.attached,complement:draft.complement});
     session.current = finalized ? null : attendanceSession(draft);
     manualCategory.current=draft.form.category !== 'Outros';
     setIsCategoryMenuOpen(false);
@@ -389,7 +389,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     const base = att ? Object.fromEntries(Object.keys(form).map(k=>[k,att[k]])) : null;
     openForm({schemaVersion:2,userId:user.id,draftId:newDraftId(),revision:0,
       attached:att?.cnpjSnapshotAttachedAt,complement:att?.cnpjComplement,
-      attendanceId:att?.id ?? null,attendanceType:type,form,base},att?.status==='finalized',!att);
+      attendanceId:att?.id ?? null,attendanceType:type,form,base},att?.status==='finalized',att ? 'card' : 'new');
   }
 
   async function finish(finalize) {
@@ -797,7 +797,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       )}</AttendanceHistory>
       {isModalOpen && (
         <div
-          data-creating={!!context.creating}
+          data-attendance-open={context.origin}
           onMouseDown={handleModalBackgroundClick}
           className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4 animate-in fade-in"
         >
@@ -932,7 +932,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                       id="attendance-description"
                       title={isCurrentlyFinalized ? undefined : tips.description}
                       ref={descriptionInput}
-                      autoFocus={context.creating}
+                      autoFocus={context.origin === 'new'}
                       type="text"
                       readOnly={isCurrentlyFinalized}
                       value={form.descricao}

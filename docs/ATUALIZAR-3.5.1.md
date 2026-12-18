@@ -17,7 +17,8 @@ docker compose ps
 if (git status --porcelain) { throw 'Preserve as alterações locais antes de continuar.' }
 $base = git rev-parse 'v3.5.0^{commit}'
 if ($base -ne '227cb80877340d1877ffe4c9429bdc6f50018108') { throw 'Base inesperada.' }
-$destino = git rev-parse codex/deskhub-3.5.1
+git fetch origin tag v3.5.1
+$destino = git rev-parse 'v3.5.1^{commit}'
 git merge-base --is-ancestor $base $destino
 git diff --exit-code $base $destino -- backend/prisma
 $pg = docker compose ps -q postgres
@@ -71,12 +72,12 @@ Write-Host "Backup verificado em $file"
 ```
 
 
-## Instalação da candidata local
+## Instalação da versão 3.5.1
 
 A 3.5.1 mantém as 24 migrations da 3.5.0. Não há alteração de schema, nova migration, pacote adicional ou motivo para reconstruir o PostgreSQL e o analisador de NF-e. Se a máquina já usa os volumes de desenvolvimento e as imagens da 3.5.0, os fontes montados podem ser recarregados automaticamente. Reinicie os dois serviços para validar a mesma versão em conjunto. O roteiro abaixo é para uma janela de manutenção e pressupõe que o banco e o analisador estão disponíveis.
 
 ```powershell
-git switch codex/deskhub-3.5.1
+git switch --detach v3.5.1
 if ((git rev-parse HEAD) -ne $destino) { throw 'Confira a revisão local.' }
 docker compose config -q
 Test-DeskHubHistory 24

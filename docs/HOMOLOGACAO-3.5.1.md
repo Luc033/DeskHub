@@ -2,7 +2,7 @@
 
 ## Escopo e rastreabilidade
 
-A auditoria inicial encontrou uma árvore limpa. `main`, `origin/main` e `v3.5.0` apontavam para `227cb80877340d1877ffe4c9429bdc6f50018108`. O desenvolvimento ficou em `codex/deskhub-3.5.1`. A referência da entrega é a versão do pacote frontend. Nenhuma tag, release ou branch remota foi alterada.
+A auditoria inicial encontrou uma árvore limpa. `main`, `origin/main` e `v3.5.0` apontavam para `227cb80877340d1877ffe4c9429bdc6f50018108`. O desenvolvimento ocorreu em `codex/deskhub-3.5.1`. A versão foi aprovada após os testes locais e os ajustes finais de animação.
 
 O diagnóstico da 3.5.0 foi feito por leitura dos fluxos e contratos. Havia uma única escrita diária de indicadores, exclusão do conjunto completo por data e tipo, ação textual no rodapé dos resultados, animação de entrada compartilhada e documentação em toast. A evidência visual registra a candidata. Não há gravação comparativa da base.
 
@@ -28,14 +28,14 @@ As referências a testes sem caminho indicam arquivos de `backend/tests`. As ima
 | 23–24 · Resumo e confirmação | Seleção congelada no diálogo e palavra exata | Cancelar preserva seleção, ação desabilitada antes de digitar, dados da empresa ausentes | Aprovado | [Resumo](qa-3.5.1/excluir-claro.png), `ui351.test.js` | Sem clique duplo físico em rede lenta |
 | 25 · Lote seletivo | Até 200 IDs e versões, validação de propriedade e bloqueio ordenado | Lista vazia, duplicata, formato, excesso, ID alheio, ausente, alterado e lote misto | Sem remoção parcial e sem alterar KPIs manuais | `history351.test.js` | A versão é transitória e específica do PostgreSQL |
 | 25.1–25.2 · Rascunhos e recarga | Verificação local, sinal de edição e nova consulta | Rascunho impede remoção, simulação da perda da resposta após sucesso no Firefox | Lista recarregada, filtros mantidos | `ui351.test.js`, `frontend/tests/draft.test.js` | Sem visibilidade de rascunhos locais de outro dispositivo |
-| 26–29 · Novo | Oito partículas finitas, brilho, impulso de 280 ms | Hover, movimento reduzido e dois cliques seguidos | Um formulário aberto | `ui351.test.js`, [botão](qa-3.5.1/novo-claro.png) | Falta medição de fluidez em equipamento modesto |
-| 30–31 · Abertura | Expansão de 320 ms e fundo de 200 ms só na criação | Inspeção de quadros e regressão dos editores | Aprovado nos navegadores testados | [Sequência](qa-3.5.1/novo-escuro.gif), `kpi.test.js` | Sem dispositivo físico de toque |
+| 26–29 · Novo | Oito partículas em ciclos durante o hover, brilho, impulso de 280 ms | Hover, movimento reduzido e dois cliques seguidos | Um formulário aberto | `ui351.test.js`, [botão](qa-3.5.1/novo-claro.png) | Falta medição de fluidez em equipamento modesto |
+| 30–31 · Abertura | Expansão de 65% a 100% em 620 ms e fundo de 200 ms na criação e abertura de cards | Inspeção de quadros, abertura de cards em andamento e finalizados e regressão dos editores | Aprovado nos navegadores testados | [Sequência](qa-3.5.1/novo-escuro.gif), `ui351.test.js` | Sem dispositivo físico de toque |
 | 32–33 · Configuração | Três grupos com teclas, progresso, cartões e estado vazio | Cadastro, edição e disposição das colunas | Aprovado com ocupação parcial | [Configuração](qa-3.5.1/configuracoes-claro.png), `description.test.js` | Teste adicional com 0 e 30 posições, inclusive tela de 390 px, aprovado |
 | 34 · Ativação | Switch com persistência e retorno de erro | Desativação, falha simulada e nova tentativa | Estado preservado e nova tentativa aprovada | [Interruptores](qa-3.5.1/alternancia-escuro.png), `productivity-ui.test.js` | Sincronização ao reabrir o seletor em outro atendimento |
 | 35 · Ajuda | Painel central e comandos compartilhados com tooltips | Abrir, suspender finalização, Escape, X, Entendido e foco | Aprovado em Chromium e Firefox | [Ajuda](qa-3.5.1/ajuda-claro.png) | Sistema operacional pode interceptar atalhos |
 | 36 · Seletor | 3 grupos, 30 posições e setas Lucide | Ordem 1 a 9 e 0, indisponíveis, modificadores, teclado, mouse e 390 px | Aprovado | [Seletor](qa-3.5.1/seletor-escuro.png), `frontend/tests/productivity.test.js` | Em telas estreitas há rolagem vertical |
 | 37–39 · Arquitetura e regressão | Componentes, hook de seleção e controller separados | Autosave, recuperação, Markdown, hiperlinks, Hub, BrasilAPI simulada, snapshots, cópia, finalizados e Enter | Aprovado | `editor.js`, `intelligence.test.js`, `emoji-ui.test.js`, `cnpj.test.js`, `kpi.test.js` | Sem tráfego externo |
-| 40–41 · Preparação | Guia, notas, matriz e evidências | Conferência de links, árvore e histórico | Documentada | [PowerShell](ATUALIZAR-3.5.1.md) | Instalação na base do usuário e publicação não executadas |
+| 40–41 · Preparação | Guia, notas, matriz e evidências | Conferência de links, árvore e histórico | Homologada localmente | [PowerShell](ATUALIZAR-3.5.1.md) | A instalação local usou os contêineres de desenvolvimento existentes |
 
 ## Contratos e recuperação
 
@@ -53,7 +53,8 @@ Foram aprovados 34 testes de frontend e 18 de backend e integração, sem testes
 - Na pasta frontend, rode `npm test`, `npm run lint` e `npm run build`. O Vite registrou avisos sobre o tamanho dos pacotes e a idade dos dados do Browserslist. O projeto não oferece lint próprio do backend. Foram feitas verificações de sintaxe com `node --check`.
 - No backend, use um PostgreSQL exclusivo de teste em `127.0.0.1`, banco `deskhub_test`, `DATABASE_URL` correspondente e segredos aleatórios. Execute `npx prisma validate`, `npx prisma generate`, `npx prisma migrate deploy` e `npx prisma migrate status` apenas nessa base descartável. As 24 migrations existentes foram aplicadas no ensaio. Não há migration a aplicar na instalação 3.5.0 atualizada.
 - No ambiente Linux de teste com dependências locais, defina `CHROME_BIN`, `FIREFOX_BIN`, `DESKHUB_UI_TIMEOUT=30000` e `SHOTS351` apontando para uma pasta de saída vazia. Execute `node --test --test-concurrency=1 tests/*.test.js`. Para repetir a inspeção de layout, execute `node --test tests/ui351.test.js`. Os PNGs vêm do Chromium. Os campos nativos de data obedecem à localidade do navegador. A prévia usa dia/mês/ano.
-- Na raiz, `docker compose config -q` e `git diff --check` validam a configuração e os diffs. Os cinco blocos do guia foram analisados pelo parser do PowerShell. O procedimento de instalação e restauração do guia não foi executado na máquina do usuário.
+- Na raiz, `docker compose config -q` e `git diff --check` validam a configuração e os diffs. Os cinco blocos do guia foram analisados pelo parser do PowerShell. Antes da atualização local, o backup foi restaurado em PostgreSQL isolado e as contagens foram conferidas. A instalação preservou o volume original.
+- Após o ajuste de animação, `ui351.test.js` passou no Chromium e no Firefox. O teste abriu cards em andamento e finalizados, conferiu o modo de leitura e validou a duração de 620 ms. No Chromium, verificou também a repetição das partículas e a interrupção ao retirar o ponteiro.
 - Durante o desenvolvimento foram corrigidos o agrupamento de exports detectado pelo lint, uma colisão no roteador e o envio da tecla de espaço no Firefox. O teste de hover detectou a perda do gradiente em Chromium sem indicação de dispositivo com hover. A correção preserva o gradiente e verifica as oito partículas por estilo computado.
 
 ## Histórico e arquivos
