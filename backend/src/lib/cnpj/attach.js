@@ -12,7 +12,7 @@ async function attach(tx, userId, data, row) {
         cnpjSnapshotId: null,
         cnpjSnapshotAttachedAt: null,
         cnpjComplement: null,
-        companyName: null,
+        companyName: data.companyName === '' ? '' : null,
       });
     return true;
   }

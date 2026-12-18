@@ -35,8 +35,9 @@ test('identificador, privacidade e limites de resposta', async () => {
     'x'.repeat(524289),
     JSON.stringify({ cnpj }),
   ]) {
-    const res = await request(cnpj, async () =>
-      Response.json ? new Response(body, { headers: { 'content-type': 'application/json' } }) : null,
+    const res = await request(
+      cnpj,
+      async () => new Response(body, { headers: { 'content-type': 'application/json' } }),
     );
     assert.equal(res.status, 503);
   }
@@ -173,6 +174,14 @@ test('HTTP autenticado, cache compartilhado e snapshots históricos', async (t) 
   await samples('lista HTTP', async () => (await api(a, '/attendances')).json());
   const [indexed] = await db.$queryRaw`SELECT company FROM dh_search WHERE id=${row.id}`;
   assert.match(indexed.company, /nome sintetico/i);
+  const stale = { ...row, cnpjSnapshotId: null, notes: 'ok' };
+  const invalid = await api(
+    a,
+    '/attendances/' + row.id,
+    { ...stale, base: stale, notes: 'conflito' },
+    'PUT',
+  );
+  assert.equal(invalid.status, 409);
   const legacy = await db.attendance.create({
     data: {
       type: 'phone',

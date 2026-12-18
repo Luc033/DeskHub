@@ -8,6 +8,7 @@ import { EditorView, keymap, placeholder } from '@codemirror/view';
 import {
   defaultKeymap,
   historyKeymap,
+  redo,
   undoDepth,
   redoDepth,
   isolateHistory,
@@ -83,7 +84,7 @@ export default function AttendanceEditor({
                 handlers.current.onBlur?.();
               },
             }),
-        keymap.of([...historyKeymap, ...defaultKeymap]),
+        keymap.of([{ key: 'Mod-Shift-z', run: redo }, ...historyKeymap, ...defaultKeymap]),
         readOnly
           ? []
           : EditorView.updateListener.of((update) => {

@@ -98,6 +98,9 @@ function style(view, kind, warn) {
   if (s.empty) {
     const t = tokens.find((t) => t.kind === kind && t.start <= a && a <= t.end);
     if (t && a === t.end) return dispatch(view, [], t.to);
+    const combined =
+      t && tokens.find((other) => other.from === t.start && other.to === t.end && other.end === a);
+    if (combined) return dispatch(view, [], t.to);
     if (t) {
       // Dividir apenas quando o parser reconhece os dois lados.
       const split = mark + mark;

@@ -1,5 +1,6 @@
 const prisma = require('../lib/prisma');
 
+const { normalizeCNPJ } = require('../lib/cnpj/validate');
 const attach = require('../lib/cnpj/attach');
 const fields = [
   'ticket',
@@ -35,10 +36,19 @@ function change(finalize) {
           await tx.$queryRaw`SELECT * FROM "Attendance" WHERE id=${where.id} AND "userId"=${req.userId} AND status='in_progress' FOR UPDATE`;
         if (!row || (type && type !== row.type)) return null;
         if (base) {
+          // Uma repetição só é idempotente quando o formulário completo já coincide.
+          // Clientes v2 antigos omitem a referência. Não podem apagar um vínculo novo.
           const matches = (values) =>
-            fields.every((k) =>
-              values[k] === undefined ? k === 'cnpjSnapshotId' || values === data : row[k] === values[k],
-            );
+            fields.every((k) => {
+              if (k === 'cnpjSnapshotId' && values[k] === undefined)
+                return (
+                  !row.cnpjSnapshotId ||
+                  (data.cnpjSnapshotId === undefined &&
+                    normalizeCNPJ(data.cnpj ?? row.cnpj) === normalizeCNPJ(row.cnpj) &&
+                    data.cnpj !== null)
+                );
+              return row[k] === values[k];
+            });
           if (!matches(base) && !matches(data)) return null;
         }
         if (!(await attach(tx, req.userId, data, row))) return false;
