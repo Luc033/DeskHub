@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const express = require('express');
 const path = require('node:path');
-const jwt = require('jsonwebtoken');
 const dbUrl = new URL(process.env.DATABASE_URL);
 assert.equal(dbUrl.hostname, '127.0.0.1');
 assert.equal(dbUrl.pathname, '/deskhub_test');
@@ -131,7 +130,7 @@ test('editores e consulta cadastral no formulário real', async (t) => {
   const text = '#tratativa-textarea',
     notes = '#anotacoes-textarea';
   const action = (name, label = 'tratativa') => p.click('[aria-label="' + name + ' — ' + label + '"]');
-  const token = jwt.sign({ id, role: 'user' }, process.env.JWT_SECRET);
+  const token = await require('../src/lib/sessions').issue(id);
   await p.evaluateOnNewDocument((token) => localStorage.setItem('deskhub_token', token), token);
   await p.goto(url);
   await set(1366, 768);
@@ -395,13 +394,24 @@ async function verifyDailyCards(page, userId, click) {
   const expectCards = async (selector, expected) => {
     await page.waitForFunction((css, labels) => {
       const cards = [...document.querySelectorAll(css)];
-      return cards.length === labels.length && cards.every((card, i) => card.textContent.includes(labels[i]));
-    }, {}, selector, expected.map(([index, n]) => `Nº ${n}ID interno ${rows[index].number}`));
+      return cards.length === labels.length && cards.every((card, i) =>
+        card.textContent.trim() === labels[i].title &&
+        card.closest('article, [class~="group"]').querySelector(`[aria-label="Excluir atendimento de ID interno ${labels[i].number}"]`));
+    }, {}, selector, expected.map(([index, n]) => ({title: `Nº ${n}`, number: rows[index].number})));
   };
   await setDay('2024-12-31');
   await expectCards('.dh h4', [[2, 2], [0, 1]]);
+  const measure = () => page.$eval('.dh', history => {
+    const bounds = el => {
+      const { x, width } = el.getBoundingClientRect();
+      return [x, width];
+    };
+    return { page: bounds(history.parentElement), card: bounds(history.querySelector('h4').closest('.group')) };
+  });
+  const phoneLayout = await measure();
   await click('Tickets');
   await expectCards('.dh h4', [[1, 1]]);
+  assert.deepEqual(await measure(), phoneLayout);
   await click('Ligações');
   await expectCards('.dh h4', [[2, 2], [0, 1]]);
   await page.click('[aria-label="Pesquisar atendimentos"]');
@@ -413,5 +423,9 @@ async function verifyDailyCards(page, userId, click) {
   await click('Encerrar pesquisa');
   await setDay(today);
   await page.waitForSelector('.dh h4', { hidden: true });
+  assert.deepEqual(await page.$eval('.dh', history => {
+    const { x, width } = history.parentElement.getBoundingClientRect();
+    return [x, width];
+  }), phoneLayout.page);
   await db.attendance.deleteMany({ where: { userId, id: { in: rows.map(r => r.id) } } });
 }

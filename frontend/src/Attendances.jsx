@@ -102,10 +102,11 @@ const CATEGORY_STYLES = {
 };
 
 export default function Attendances({recovery,onConsumed,onDefer}) {
+  const {user} = useContext(AuthContext);
   // Helper function para obter a tratativa correta baseada no tipo
   const getDefaultTratativa = (type = "phone") => {
-    const phoneDefault = localStorage.getItem("my_default_tratativa_phone");
-    const ticketDefault = localStorage.getItem("my_default_tratativa_ticket");
+    const phoneDefault = localStorage.getItem("my_default_tratativa_phone:" + user.id);
+    const ticketDefault = localStorage.getItem("my_default_tratativa_ticket:" + user.id);
     const fallback = "Olá, tudo bem?\n\nMe chamo Lucas e conforme conversamos...";
 
     if (type === "phone") return phoneDefault || fallback;
@@ -178,7 +179,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
 
   const [selectedDate, setSelectedDate] = useState(operationalDate);
 
-  const {user} = useContext(AuthContext);
+
   const session = useRef(null);
   const timerRef = useRef(null);
   const manualCategory = useRef(false);
@@ -270,20 +271,20 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       .then((res) => res.json())
       .then((data) => {
         if (data) {
-          if (data.defaultTratativaPhone) {
-            localStorage.setItem("my_default_tratativa_phone", data.defaultTratativaPhone);
+          if (typeof data.defaultTratativaPhone === 'string') {
+            localStorage.setItem("my_default_tratativa_phone:" + user.id, data.defaultTratativaPhone);
           }
-          if (data.defaultTratativaTicket) {
-            localStorage.setItem("my_default_tratativa_ticket", data.defaultTratativaTicket);
+          if (typeof data.defaultTratativaTicket === 'string') {
+            localStorage.setItem("my_default_tratativa_ticket:" + user.id, data.defaultTratativaTicket);
           }
         }
       })
       .catch((err) => console.error("Erro ao sincronizar tratativas:", err));
-  }, []);
+  }, [user.id]);
 
-  function openForm(draft, finalized = false, origin = 'recovery') {
+  function openForm(draft, finalized = false, origin = 'recovery', number) {
     setEmojiTarget(null);setIsQuickAddOpen(false);
-    setContext({origin,id:draft.attendanceId,draftId:draft.draftId,attached:draft.attached,complement:draft.complement});
+    setContext({origin,number,id:draft.attendanceId,draftId:draft.draftId,attached:draft.attached,complement:draft.complement});
     session.current = finalized ? null : attendanceSession(draft);
     manualCategory.current=draft.form.category !== 'Outros';
     setIsCategoryMenuOpen(false);
@@ -356,6 +357,8 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   }
 
   const reflectAutosave = useEffectEvent(row => {
+    if (row.number != null && context.number !== row.number)
+      setContext(prev => ({...prev, number: row.number}));
     if (!attendances.some(a => a.id === row.id)) return reloadAttendances(selectedDate);
     setAttendances(prev => prev.map(a => a.id === row.id ? { ...a, ...row } : a));
   });
@@ -395,7 +398,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     const base = att ? Object.fromEntries(Object.keys(form).map(k=>[k,att[k]])) : null;
     openForm({schemaVersion:2,userId:user.id,draftId:newDraftId(),revision:0,
       attached:att?.cnpjSnapshotAttachedAt,complement:att?.cnpjComplement,
-      attendanceId:att?.id ?? null,attendanceType:type,form,base},att?.status==='finalized',att ? 'card' : 'new');
+      attendanceId:att?.id ?? null,attendanceType:type,form,base},att?.status==='finalized',att ? 'card' : 'new',att?.number);
   }
 
   function closeAttendance(defer = false) {
@@ -646,7 +649,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   };
 
   return (
-    <div className="animate-in fade-in duration-500 max-w-[1650px] mx-auto pb-12 mt-4">
+    <div className="animate-in fade-in duration-500 w-full min-w-0 max-w-[1650px] mx-auto pb-12 mt-4">
       {toast && (
         <div className="fixed bottom-8 right-8 bg-slate-800 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 z-[100] dark:bg-slate-800 dark:border dark:border-slate-700">
           {toast.tone==="success"?<CheckCircle2 className="h-5 w-5 text-teal-400"/>:<AlertTriangle className={toast.tone==="error"?"text-red-400":"text-amber-300"}/>}
@@ -773,9 +776,6 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                     />
                   )}
                   Nº {att.dailyNumber}
-                  <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
-                    ID interno {att.number}
-                  </span>
                 </h4>
                 <CardAction selection={selection} row={att} remove={()=>setDeletion({rows:[att]})}/>
               </div>
@@ -1242,7 +1242,15 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
               </div>
             </form>
 
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-3 shrink-0 dark:bg-slate-800/50 dark:border-slate-800">
+            <div className="px-4 sm:px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-3 shrink-0 dark:bg-slate-800/50 dark:border-slate-800">
+              {context.number != null && (
+                <button type="button" title="Copiar ID interno" aria-label={`Copiar ID interno ${context.number}`}
+                  className="mr-auto flex items-center gap-1.5 whitespace-nowrap py-2 text-xs tabular-nums text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-300"
+                  onMouseDown={e=>e.preventDefault()}
+                  onClick={()=>copyToClipboard(String(context.number),'ID interno copiado!')}>
+                  ID interno: {context.number} <Copy size={14} aria-hidden="true" />
+                </button>
+              )}
               {saveError && <p role="alert" className="text-red-500 text-sm mr-auto">{saveError}</p>}
               {saveError && !isCurrentlyFinalized && (
                 <button type="button" disabled={isSubmitting} className="text-sm underline dark:text-white"

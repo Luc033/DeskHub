@@ -1,0 +1,131 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { randomUUID, randomBytes } = require('node:crypto');
+const url = new URL(process.env.DATABASE_URL);
+assert.equal(url.hostname,'127.0.0.1');
+assert.equal(url.pathname,'/deskhub_test');
+process.env.JWT_SECRET=randomUUID();
+process.env.ENCRYPTION_KEY=randomBytes(32).toString('hex');
+process.env.ALLOW_SELF_REGISTRATION='false';
+const db=require('../src/lib/prisma');
+const passwords=require('../src/lib/password');
+const keys=require('../src/lib/aiKeys');
+const express=require('express');
+
+test('Configuração, credenciais e campos privados',()=>{
+  const validate=require('../src/config/security').validateSecurityConfig;
+  const original=process.env.DATABASE_URL;
+  process.env.DATABASE_URL='postgresql://qa:'+randomUUID()+'@127.0.0.1/deskhub_test';
+  try {
+    validate();
+    for (const name of ['JWT_SECRET','DATABASE_URL','ENCRYPTION_KEY']) {
+      const saved=process.env[name];
+      delete process.env[name];
+      assert.throws(validate);
+      process.env[name]='example';
+      assert.throws(validate);
+      process.env[name]=saved;
+    }
+  } finally {process.env.DATABASE_URL=original;}
+  assert.equal(passwords.valid('á'.repeat(37)),false);
+  const value=randomUUID();
+  const row=keys.convert({apiKey:value,openaiKey:value,groqKey:value});
+  assert.deepEqual(keys.convert(row),{});
+  assert.notEqual(row.apiKey,row.groqKey);
+  assert.throws(()=>keys.seal('apiKey',row.apiKey));
+  assert.throws(()=>keys.open('groqKey',row.apiKey));
+  assert.equal(keys.open('apiKey',row.apiKey),value);
+  const key=process.env.ENCRYPTION_KEY;
+  process.env.ENCRYPTION_KEY=randomBytes(32).toString('hex');
+  assert.throws(()=>keys.convert(row));
+  process.env.ENCRYPTION_KEY=key;
+  assert.deepEqual(require('../src/utils/logger').sanitize({password:value,cause:{token:value,status:401}}),
+    {cause:{status:401}});
+});
+
+test('Sessões persistentes, privilégios atuais e isolamento',async t=>{
+  const app=express().use(express.json()).use(require('../src/routers/routes'));
+  const server=app.listen(0,'127.0.0.1');
+  await require('events').once(server,'listening');
+  const [a,b]=[randomUUID(),randomUUID()];
+  const password=randomUUID();
+  const digest=await passwords.hash(password);
+  const where={userId:{in:[a,b]}};
+  t.after(async()=>{
+    server.close();
+    for(const model of ['link','quickLink','note','shortcut','message','alert']) await db[model].deleteMany({where});
+    await db.user.deleteMany({where:{id:where.userId}});
+    await db.$disconnect();
+  });
+  await db.user.createMany({data:[a,b].map(id=>({id,email:id+'@example.invalid',name:id,password:digest,role:id===a?'admin':'user'}))});
+  async function api(route,token,method='GET',body,status=200) {
+    const r=await fetch('http://127.0.0.1:'+server.address().port+'/'+route,{
+      method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)
+    });
+    assert.equal(r.status,status,method+' '+route+' '+r.status);
+    if(r.headers.get('content-type')?.includes('application/json')) return r.json();
+  }
+  const login=async id=>(await api('login','','POST',{email:id+'@example.invalid',password})).token;
+  await api('register','','POST',{},403);
+  await api('login','','POST',{email:b+'@example.invalid',password:randomUUID()},401);
+  const admin=await login(a), user=await login(b);
+  await api('me','invalid','GET',undefined,401);
+  const jwt = require('jsonwebtoken');
+  const claims = jwt.decode(user);
+  for (const invalid of [
+    {...claims,kind:'refresh'}, {...claims,iss:'other'}, {...claims,aud:'other'}, {...claims,exp:1}
+  ]) {
+    const invalidToken = jwt.sign(invalid,process.env.JWT_SECRET);
+    await api('me',invalidToken,'GET',undefined,401);
+  }
+  await api('me',jwt.sign(claims,process.env.JWT_SECRET,{algorithm:'HS384'}),'GET',undefined,401);
+  await api('settings/global',user,'PUT',{sortAlpha:true},403);
+  await api('settings/ai',user,'GET',undefined,403);
+  await api('users',user,'GET',undefined,403);
+  await api('settings/system',user,'PUT',{role:'admin'},400);
+  await api('settings/system',user,'PUT',{defaultTratativaPhone:'Teste'});
+  assert.equal((await api('settings/system',admin)).defaultTratativaPhone,null);
+  const common={title:'Teste',userId:a};
+  for(const [route,body,status] of [
+    ['messages',{topic:'Teste',content:'Teste'},201],['shortcuts',{content:'Teste'},201],
+    ['notes',{content:'Teste'},200],['alerts',{description:'Teste',type:'info'},200],
+    ['links',{url:'https://example.invalid'},201],['quicklinks',{url:'https://example.invalid'},201]
+  ]) {
+    const result=await api(route,user,'POST',{...common,...body},status);
+    assert.equal(result.userId,b);
+    assert.equal((await api(route,admin)).some(item=>item.id===result.id),false);
+  }
+  for(const route of ['links','quicklinks']) await api(route,user,'POST',{title:'Teste',url:'data:text/plain,example'},400);
+  await db.user.update({where:{id:a},data:{role:'user'}});
+  await api('users',admin,'GET',undefined,403);
+  await db.user.update({where:{id:a},data:{role:'admin'}});
+  await api('users',admin);
+  assert.equal(await db.aiSetting.count(),0,'Use uma base sintética limpa para o teste de IA');
+  t.after(async()=>{await db.aiSetting.deleteMany({where:{id:'ai_config'}}); await db.$disconnect();});
+  const raw=randomUUID();
+  const ai=await api('settings/ai',admin,'PUT',{geminiKey:raw});
+  assert.equal(ai.geminiKey,'***configured***');
+  assert.ok(!JSON.stringify(ai).includes(raw));
+  const config=()=>db.aiSetting.findUniqueOrThrow({where:{id:'ai_config'}});
+  const first=await config();
+  assert.notEqual(first.apiKey,raw);
+  assert.equal(keys.open('apiKey',first.apiKey),raw);
+  await api('settings/ai',admin,'PUT',{geminiKey:ai.geminiKey});
+  assert.equal((await config()).apiKey,first.apiKey);
+  await api('settings/ai',admin,'PUT',{geminiKey:null});
+  assert.equal((await config()).apiKey,null);
+  await api('logout',user,'POST',undefined,204);
+  await api('me',user,'GET',undefined,401);
+  const expired=await login(b);
+  await db.authSession.updateMany({where:{userId:b},data:{expiresAt:new Date(0)}});
+  await api('me',expired,'GET',undefined,401);
+  const other=await login(b), change=await login(b);
+  const next=randomUUID();
+  await api('me/password',change,'PUT',{oldPassword:password,newPassword:next});
+  for(const token of [other,change]) await api('me',token,'GET',undefined,401);
+  const after=(await api('login','','POST',{email:b+'@example.invalid',password:next})).token;
+  await api('users/'+b+'/reset-password',admin,'PUT',{newPassword:randomUUID()});
+  await api('me',after,'GET',undefined,401);
+  await db.user.delete({where:{id:a}});
+  await api('me',admin,'GET',undefined,401);
+});

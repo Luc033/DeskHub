@@ -1,37 +1,20 @@
-const { PrismaClient } = require('@prisma/client');
-const bcrypt = require('bcryptjs');
+const db = require('../src/lib/prisma');
+const { valid, hash } = require('../src/lib/password');
 
-const prisma = new PrismaClient();
-
-async function main() {
-  console.log('⏳ Criando usuário administrador...');
-  const password = '+_*4Uzs[';
-
-  const hashedPassword = await bcrypt.hash(password, 12);
-
-  const admin = await prisma.user.upsert({
-    where: { email: 'admin@deskhub.com.br' },
-    update: {
-      password: hashedPassword,
-      role: 'admin'
-    },
-    create: {
-      name: 'Mestre DeskHub',
-      email: 'admin@deskhub.com.br',
-      password: hashedPassword,
-      role: 'admin'
-    }
-  });
-
-  console.log('✅ Administrador criado com sucesso!');
-  console.log(`➡️ E-mail: ${admin.email}`);
-  console.log(`➡️ Senha: password`);
+async function create() {
+  const { ADMIN_NAME: name, ADMIN_EMAIL: email, ADMIN_PASSWORD: password } = process.env;
+  delete process.env.ADMIN_PASSWORD;
+  if (await db.user.count({ where: {role: 'admin'} })) return console.info('Já existe administrador.');
+  if (!name || name.trim().length < 3 || name.length > 50 || !/^\S+@\S+\.\S+$/.test(email || '') ||
+      !valid(password, 16)) throw new Error();
+  const digest = await hash(password);
+  await db.$transaction(async tx => {
+    if (await tx.user.findFirst({where:{OR:[{role:'admin'}, {email}, {name}]}})) throw new Error();
+    await tx.user.create({data:{name,email,password:digest,role:'admin'}});
+  }, { isolationLevel: 'Serializable' });
+  console.info('Administrador criado.');
 }
-
-main()
-  .catch((e) => {
-    console.error('❌ Erro ao criar admin:', e.message);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+create().catch(() => {
+  console.error('Criação recusada. Confira ADMIN_NAME, ADMIN_EMAIL, ADMIN_PASSWORD e contas existentes.');
+  process.exitCode = 1;
+}).finally(() => db.$disconnect());

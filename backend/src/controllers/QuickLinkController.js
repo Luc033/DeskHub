@@ -9,7 +9,7 @@ module.exports = {
       });
       return res.json(quickLinks);
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('QuickLinkController.js');
       return res.status(500).json({ error: 'Erro ao buscar QuickLinks' });
     }
   },
@@ -28,7 +28,7 @@ module.exports = {
       });
       return res.status(201).json(quickLink);
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('QuickLinkController.js');
       return res.status(500).json({ error: 'Erro ao criar QuickLink' });
     }
   },
@@ -51,7 +51,7 @@ module.exports = {
       });
       return res.json(updated);
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('QuickLinkController.js');
       return res.status(500).json({ error: 'Erro ao atualizar QuickLink' });
     }
   },
@@ -64,7 +64,7 @@ module.exports = {
       });
       return res.status(204).send();
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('QuickLinkController.js');
       return res.status(500).json({ error: 'Erro ao deletar QuickLink' });
     }
   }

@@ -117,7 +117,7 @@ module.exports = {
         WHERE a."userId"=${req.userId} ORDER BY a."openedAt" DESC,a.number DESC,a.id DESC`;
       return res.json(attendances);
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('AttendanceController.js');
       return res.status(500).json({ error: 'Erro ao buscar atendimentos' });
     }
   },
@@ -154,7 +154,7 @@ module.exports = {
       });
       return res.sendStatus(result.count ? 204 : 404);
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('AttendanceController.js');
       return res.status(500).json({ error: 'Erro ao deletar atendimento' });
     }
   },

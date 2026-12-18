@@ -9,7 +9,7 @@ module.exports = {
       });
       return res.json(shortcuts);
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('ShortcutController.js');
       return res.status(500).json({ error: 'Erro ao buscar rotas' });
     }
   },
@@ -22,7 +22,7 @@ module.exports = {
       });
       return res.status(201).json(shortcut);
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('ShortcutController.js');
       return res.status(500).json({ error: 'Erro ao criar rota' });
     }
   },
@@ -35,7 +35,7 @@ module.exports = {
       });
       return res.status(204).send();
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('ShortcutController.js');
       return res.status(500).json({ error: 'Erro ao deletar rota' });
     }
   },
@@ -52,7 +52,7 @@ module.exports = {
       if (!updated) return res.sendStatus(404);
       return res.json(updated);
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('ShortcutController.js');
       return res.status(500).json({ error: 'Erro ao atualizar rota' });
     }
   }

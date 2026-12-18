@@ -2,7 +2,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const { randomUUID } = require('node:crypto');
-const jwt = require('jsonwebtoken');
 const path = require('node:path');
 
 // Exige banco local exclusivo, já inicializado, e build do frontend.
@@ -64,6 +63,10 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
   await prisma.user.createMany({
     data: users.map((id) => ({ id, name: 'Teste', email: id + '@example.invalid', password: hash })),
   });
+  await prisma.user.update({where:{id:a},data:{
+    defaultTratativaPhone:'Modelo de ligação',defaultTratativaTicket:'Modelo de ticket'
+  }});
+  const tokens = await require("./sessions")(users);
   const owners = [a, b, null];
   await prisma.attendance.createMany({
     data: owners.map((userId) => ({
@@ -85,7 +88,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       pausesMins: 61,
     })),
   });
-  const token = (id) => jwt.sign({ id, role: 'user' }, process.env.JWT_SECRET);
+  const token = (id) => tokens.get(id);
   const api = (id, route, body) =>
     fetch(url + '/api/' + route, {
       method: body ? (route === 'settings/kpi' ? 'PUT' : 'POST') : 'GET',
@@ -171,8 +174,8 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
   await page.emulateTimezone('Asia/Tokyo');
   await page.evaluateOnNewDocument((value) => {
     localStorage.setItem('deskhub_token', value);
-    localStorage.setItem('my_default_tratativa_phone', 'Modelo de ligação');
-    localStorage.setItem('my_default_tratativa_ticket', 'Modelo de ticket');
+    localStorage.setItem('my_default_tratativa_phone', 'Legado sem proprietário');
+    localStorage.setItem('my_default_tratativa_ticket', 'Legado sem proprietário');
     localStorage.setItem('my_missed_calls', '99');
     localStorage.setItem('my_pauses', '19:00');
   }, token(a));
@@ -463,16 +466,9 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       'rejeição 225',
     );
     assert.equal(await page.$eval('.dh-results h3', (el) => el.textContent.includes('Nº ')), true);
-    assert.ok(
-      await page.$eval(
-        '.dh-results h3',
-        (el, n) =>
-          Array.from(document.querySelectorAll('.dh-results h3')).some((h) =>
-            h.textContent.includes(String(n)),
-          ),
-        historical.number,
-      ),
-    );
+    assert.ok(await page.$(`.dh-results [aria-label="Excluir atendimento de ID interno ${historical.number}"]`));
+    assert.ok(await page.$$eval('.dh-results h3', headings =>
+      headings.every(h => /^Nº \d+$/.test(h.textContent.trim()))));
     assert.equal(await page.evaluate(() => document.body.innerText.includes('Excluir todos')), false);
     const filters = 'button[aria-label="Filtros avançados"]';
     await page.click(filters);
@@ -560,12 +556,14 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       ]);
     }
     await checkFinalizedLayout();
-    const openedNumber = await page.$eval('.dh-results h3', (h) =>
-      Number(h.textContent.match(/ID interno (\d+)/)[1]),
+    const openedNumber = await page.$eval('[title="Copiar ID interno"]', (button) =>
+      Number(button.textContent.match(/ID interno: (\d+)/)[1]),
     );
     const openedRow = await prisma.attendance.findFirstOrThrow({
       where: { userId: a, number: openedNumber },
     });
+    await page.click('[title="Copiar ID interno"]');
+    await page.waitForFunction(async number => await navigator.clipboard.readText() === String(number), {}, openedNumber);
     await click('Copiar e fechar');
     await page.waitForSelector('#attendance-form', { hidden: true });
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), openedRow.tratativa);

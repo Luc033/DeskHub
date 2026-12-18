@@ -6,8 +6,7 @@ assert.equal(url.hostname, '127.0.0.1');
 assert.equal(url.pathname, '/deskhub_test');
 process.env.JWT_SECRET = randomUUID();
 const db = require('../src/lib/prisma'),
-  express = require('express'),
-  jwt = require('jsonwebtoken');
+  express = require('express');
 test('Hub real e sincronização de emojis', async (t) => {
   const app = express()
     .use(express.json(), express.static('../frontend/dist'))
@@ -43,13 +42,13 @@ test('Hub real e sincronização de emojis', async (t) => {
     await db.user.delete({ where: { id } });
     await db.$disconnect();
   });
-  const token = jwt.sign({ id, role: 'user' }, process.env.JWT_SECRET);
+  const token = await require('../src/lib/sessions').issue(id);
   const outside = [],
     errors = [];
   let offline = false;
   async function page() {
     const p = await browser.newPage();
-    p.setDefaultTimeout(5000);
+    p.setDefaultTimeout(Number(process.env.DESKHUB_UI_TIMEOUT || 5000));
     await p.setViewport({ width: 1366, height: 768 });
     p.on('pageerror', (e) => errors.push(e.message));
     await p.setRequestInterception(true);

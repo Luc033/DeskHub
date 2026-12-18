@@ -1,3 +1,4 @@
+import {safeUrl} from './lib/safeUrl';
 import { useState, useEffect, useMemo } from 'react';
 import {
   Search, PlusCircle, Trash2, Pencil, CheckCircle2, ExternalLink,
@@ -25,7 +26,7 @@ export default function QuickLinks() {
   // mantido nos <a> para acessibilidade, clique do meio e Ctrl+clique.
   const abrirNovaAba = (e, url) => {
     e.preventDefault();
-    if (!url) return;
+    if (!safeUrl(url)) return;
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
@@ -234,7 +235,7 @@ export default function QuickLinks() {
               <div className="flex items-start justify-between gap-2">
                 {/* Abrir em nova aba ao clicar no titulo */}
                 <a
-                  href={q.url}
+                  href={safeUrl(q.url)}
                   onClick={(e) => abrirNovaAba(e, q.url)}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -277,7 +278,7 @@ export default function QuickLinks() {
               </div>
 
               <a
-                href={q.url}
+                href={safeUrl(q.url)}
                 onClick={(e) => abrirNovaAba(e, q.url)}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -292,7 +293,7 @@ export default function QuickLinks() {
                   <Tag className="h-3 w-3" /> {q.category || 'Geral'}
                 </span>
                 <a
-                  href={q.url}
+                  href={safeUrl(q.url)}
                   onClick={(e) => abrirNovaAba(e, q.url)}
                   target="_blank"
                   rel="noopener noreferrer"

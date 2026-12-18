@@ -9,7 +9,7 @@ const upload = multer({
 
   limits: {
     fileSize: maxZipSizeMb * 1024 * 1024,
-    files: 1
+    files: 1, fields: 12, parts: 13, fieldSize: 262144,
   }
 }).single('file');
 
@@ -43,7 +43,7 @@ function nfeBatchUpload(req, res, next) {
     if (error instanceof multer.MulterError) {
 
       return res.status(400).json({
-        error: `Erro no upload do arquivo: ${error.message}`
+        error: 'Arquivo inválido.'
       });
     }
 
@@ -51,10 +51,7 @@ function nfeBatchUpload(req, res, next) {
     // OUTRO ERRO
     // ======================================================
 
-    console.error(
-      '[NF-e Batch] Erro no upload:',
-      error.message
-    );
+    require('../utils/logger').error('nfeBatchUpload.js');
 
     return res.status(400).json({
       error: 'Não foi possível receber o arquivo ZIP.'

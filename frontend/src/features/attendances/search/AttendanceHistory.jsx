@@ -86,9 +86,6 @@ function Results({ search, filters, onSort, onOpen, selection }) {
                   <h3 className="flex flex-wrap items-center gap-2 font-bold text-lg">
                     <Icon size={20} className="text-[var(--teal)]" />
                     Nº {row.dailyNumber}
-                    <span className="text-xs font-normal text-[var(--muted)]">
-                      ID interno {row.number}
-                    </span>
                   </h3>
                 </div>
                 <CardAction selection={selection} row={row} remove={() => onOpen(row, true)} />

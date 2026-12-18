@@ -9,7 +9,7 @@ const upload = multer({
 
   limits: {
     fileSize: maxXmlSizeMb * 1024 * 1024,
-    files: 1,
+    files: 1, fields: 12, parts: 13, fieldSize: 262144,
   },
 
   fileFilter: (req, file, cb) => {
@@ -78,20 +78,16 @@ function nfeXmlUpload(req, res, next) {
           .status(400)
           .json({
             error:
-              `Erro no upload do XML: ${error.message}`,
+              'Arquivo inválido.',
           });
       }
 
-      console.error(
-        '[NF-e Reader] Erro no upload do XML:',
-        error.message
-      );
+      require('../utils/logger').error('nfeXmlUpload.js');
 
       return res
         .status(400)
         .json({
           error:
-            error.message ||
             'Não foi possível receber o arquivo XML.',
         });
     }

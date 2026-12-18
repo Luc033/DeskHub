@@ -1,83 +1,38 @@
-# ============================================================
-# DeskHub - Script de Backup do PostgreSQL
-# Executa pg_dump de dentro do container e salva na máquina host
-# ============================================================
-
 param(
-    [int]$RetainDays = 7  # Dias para manter backups antigos
+  [string]$Directory = (Join-Path $env:LOCALAPPDATA 'DeskHub\Backups'),
+  [ValidateRange(0,36500)][int]$RetainDays = 0
 )
-
-$ErrorActionPreference = "Stop"
-
-# --- Configuração ---
-$ProjectRoot = Split-Path -Parent $PSScriptRoot
-$BackupDir   = Join-Path $ProjectRoot "backups"
-$Timestamp   = Get-Date -Format "yyyy-MM-dd_HH-mm-ss"
-$FileName    = "deskhub_backup_$Timestamp.sql"
-$BackupPath  = Join-Path $BackupDir $FileName
-
-# Carrega variáveis do .env raiz
-$envFile = Join-Path $ProjectRoot ".env"
-if (Test-Path $envFile) {
-    Get-Content $envFile | ForEach-Object {
-        if ($_ -match '^\s*([^#][^=]+)=(.*)$') {
-            $key = $Matches[1].Trim()
-            $val = $Matches[2].Trim().Trim("'", '"')
-            Set-Item -Path "Env:$key" -Value $val -ErrorAction SilentlyContinue
-        }
-    }
-}
-
-$DbUser = $env:DB_USER
-$DbName = $env:DB_NAME
-
-if (-not $DbUser -or -not $DbName) {
-    Write-Error "DB_USER ou DB_NAME nao encontrados no .env"
-    exit 1
-}
-
-# --- Cria pasta de backups ---
-if (-not (Test-Path $BackupDir)) {
-    New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
-}
-
-Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Iniciando backup do banco '$DbName'..." -ForegroundColor Cyan
-
-# --- Executa pg_dump dentro do container ---
+$ErrorActionPreference = 'Stop'
+Push-Location (Split-Path -Parent $PSScriptRoot)
+$id = [guid]::NewGuid().ToString('N')
+$tmp = "/tmp/$id.dump"
 try {
-    docker compose -f "$ProjectRoot\docker-compose.yml" exec -T postgres `
-        pg_dump -U $DbUser -d $DbName --clean --if-exists --no-owner `
-        > $BackupPath
-
-    if ($LASTEXITCODE -ne 0) { throw "pg_dump retornou codigo $LASTEXITCODE" }
-
-    $size = (Get-Item $BackupPath).Length
-    if ($size -lt 100) {
-        $content = Get-Content $BackupPath -Raw
-        throw "Backup vazio ou com erro: $content"
+  $root = (Get-Location).Path
+  $path = [IO.Path]::GetFullPath($Directory)
+  if (($path + '\').StartsWith($root + '\',[StringComparison]::OrdinalIgnoreCase)) { throw 'Escolha pasta privada fora do projeto.' }
+  New-Item -ItemType Directory -Path $path -Force | Out-Null
+  $file = Join-Path $path ("DeskHub_$(Get-Date -Format yyyyMMdd_HHmmss)_$id.dump")
+  $container = docker compose ps -q postgres
+  if ($LASTEXITCODE -or !$container) {throw 'PostgreSQL indisponivel'}
+  $result = docker exec $container sh -ec 'umask 077; pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "$1"; pg_restore -l "$1" >/dev/null; sha256sum "$1"' sh $tmp 2>$null
+  if ($LASTEXITCODE -or !$result) {throw 'Falha no dump ou catalogo'}
+  docker cp "${container}:$tmp" $file
+  if ($LASTEXITCODE -or (Get-Item -LiteralPath $file).Length -lt 100) {throw 'Copia incompleta'}
+  $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+  if ($hash -ne ($result -split ' ')[0]) {throw 'SHA-256 divergente'}
+  $version = (Get-Content -Raw frontend/package.json | ConvertFrom-Json).version
+  @{sha256=$hash;utc=[DateTime]::UtcNow.ToString('o');version=$version} | ConvertTo-Json | Set-Content -LiteralPath "$file.json"
+  if ($RetainDays -gt 0) {
+    Get-ChildItem -LiteralPath $path -Filter 'DeskHub_*.dump' -File | Where-Object {
+      $_.FullName -ne $file -and $_.LastWriteTime -lt (Get-Date).AddDays(-$RetainDays) -and
+      $_.Name -match '^DeskHub_\d{8}_\d{6}_[a-f0-9]{32}\.dump$' -and (Test-Path -LiteralPath "$($_.FullName).json")
+    } | ForEach-Object {
+      Remove-Item -LiteralPath $_.FullName
+      Remove-Item -LiteralPath "$($_.FullName).json"
     }
-
-    $sizeKB = [math]::Round($size / 1KB, 1)
-    Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Backup salvo: $BackupPath ($sizeKB KB)" -ForegroundColor Green
+  }
+  Write-Output $file
+} finally {
+  if ($container) {docker exec $container unlink $tmp 2>$null | Out-Null}
+  Pop-Location
 }
-catch {
-    Write-Error "Falha no backup: $_"
-    if (Test-Path $BackupPath) { Remove-Item $BackupPath -Force }
-    exit 1
-}
-
-# --- Limpa backups antigos ---
-$cutoff = (Get-Date).AddDays(-$RetainDays)
-$removed = 0
-Get-ChildItem -Path $BackupDir -Filter "deskhub_backup_*.sql" | Where-Object {
-    $_.CreationTime -lt $cutoff
-} | ForEach-Object {
-    Remove-Item $_.FullName -Force
-    $removed++
-}
-
-if ($removed -gt 0) {
-    Write-Host "[$(Get-Date -Format 'HH:mm:ss')] $removed backup(s) antigo(s) removido(s) (> $RetainDays dias)" -ForegroundColor Yellow
-}
-
-Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Concluido!" -ForegroundColor Green

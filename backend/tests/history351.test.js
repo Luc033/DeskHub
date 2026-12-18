@@ -2,7 +2,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const express = require('express');
-const jwt = require('jsonwebtoken');
 const url = new URL(process.env.DATABASE_URL);
 assert.equal(url.hostname, '127.0.0.1');
 assert.equal(url.pathname, '/deskhub_test');
@@ -28,6 +27,7 @@ test('Histórico, revisão concorrente e exclusão seletiva entre dias e tipos',
   await db.user.createMany({
     data: [a, b].map((id) => ({ id, email: id + '@example.invalid', password: '!', name: 'Teste' })),
   });
+  const tokens = await require("./sessions")([a,b]);
   const request = (body, route = 'preview', id = a, method = 'POST') =>
     fetch(
       'http://127.0.0.1:' +
@@ -39,7 +39,7 @@ test('Histórico, revisão concorrente e exclusão seletiva entre dias e tipos',
         method,
         headers: {
           'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + jwt.sign({ id, role: 'user' }, process.env.JWT_SECRET),
+          Authorization: 'Bearer ' + tokens.get(id),
         },
         body: typeof body === 'string' ? body : JSON.stringify(body),
       },

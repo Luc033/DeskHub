@@ -9,7 +9,7 @@ module.exports = {
       });
       return res.json(categories);
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('CategoryController.js');
       return res.status(500).json({ error: 'Erro ao buscar categorias' });
     }
   },
@@ -17,7 +17,7 @@ module.exports = {
   async create(req, res) {
     try {
       const { name } = req.body;
-      if (!name || !name.trim()) {
+      if (typeof name !== 'string' || !name.trim() || name.length > 160) {
         return res.status(400).json({ error: 'Nome da categoria é obrigatório' });
       }
       const existing = await prisma.category.findFirst({
@@ -31,7 +31,7 @@ module.exports = {
       });
       return res.status(201).json(category);
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('CategoryController.js');
       return res.status(500).json({ error: 'Erro ao criar categoria' });
     }
   },
@@ -40,7 +40,7 @@ module.exports = {
     try {
       const { id } = req.params;
       const { name } = req.body;
-      if (!name || !name.trim()) {
+      if (typeof name !== 'string' || !name.trim() || name.length > 160) {
         return res.status(400).json({ error: 'Nome da categoria é obrigatório' });
       }
       await prisma.category.updateMany({
@@ -51,7 +51,7 @@ module.exports = {
       if (!updated) return res.sendStatus(404);
       return res.json(updated);
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('CategoryController.js');
       return res.status(500).json({ error: 'Erro ao atualizar categoria' });
     }
   },
@@ -64,7 +64,7 @@ module.exports = {
       });
       return res.status(204).send();
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('CategoryController.js');
       return res.status(500).json({ error: 'Erro ao deletar categoria' });
     }
   }

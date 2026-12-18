@@ -179,7 +179,9 @@ def parse_nfe_zip(
                         )
 
                     with zip_file.open(xml_info) as xml_file:
-                        xml_content = xml_file.read()
+                        xml_content = xml_file.read(max_single_xml_bytes + 1)
+                        if len(xml_content) > max_single_xml_bytes:
+                            raise ValueError("XML excede o limite individual.")
 
                     try:
                         parsed = parse_single_nfe(

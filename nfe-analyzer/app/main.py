@@ -204,15 +204,11 @@ async def normalize_single_nfe(
     except SingleNfeParseError as error:
         raise HTTPException(
             status_code=422,
-            detail=str(error),
+            detail="Documento ou consulta inválida.",
         ) from error
 
     except Exception as error:
-        print(
-            "[NF-e Analyzer] "
-            "Erro inesperado ao processar XML individual:",
-            str(error),
-        )
+        # Do not log uploaded data or parser diagnostics.
 
         raise HTTPException(
             status_code=500,
@@ -255,15 +251,11 @@ async def inspect_batch(
     except BatchInspectionError as error:
         raise HTTPException(
             status_code=422,
-            detail=str(error),
+            detail="Documento ou consulta inválida.",
         ) from error
 
     except Exception as error:
-        print(
-            "[NF-e Analyzer] "
-            "Erro inesperado:",
-            str(error),
-        )
+        # Do not log uploaded data or parser diagnostics.
 
         raise HTTPException(
             status_code=500,
@@ -326,21 +318,17 @@ async def analyze_batch(
     except BatchInspectionError as error:
         raise HTTPException(
             status_code=422,
-            detail=str(error),
+            detail="Documento ou consulta inválida.",
         ) from error
 
     except QueryEngineError as error:
         raise HTTPException(
             status_code=422,
-            detail=str(error),
+            detail="Documento ou consulta inválida.",
         ) from error
 
     except Exception as error:
-        print(
-            "[NF-e Analyzer] "
-            "Erro na análise:",
-            str(error),
-        )
+        # Do not log uploaded data or parser diagnostics.
 
         raise HTTPException(
             status_code=500,

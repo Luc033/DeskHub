@@ -115,20 +115,14 @@ module.exports = {
             ? 502
             : response.status;
 
-        console.error(
-          '[NF-e Reader] Falha ao normalizar XML:',
-          response.status,
-          data
-        );
+        require('../utils/logger').error('NfeReaderController.js');
 
         return res.status(status).json({
           error:
             getAnalyzerError(
               data,
               'Não foi possível processar o XML da NF-e.'
-            ),
-          details:
-            data?.detail ?? null
+            )
         });
       }
 
@@ -140,9 +134,7 @@ module.exports = {
         error.name ===
         'AbortError'
       ) {
-        console.error(
-          '[NF-e Reader] Timeout durante leitura do XML.'
-        );
+        require('../utils/logger').error('NfeReaderController.js');
 
         return res.status(504).json({
           error:
@@ -150,10 +142,7 @@ module.exports = {
         });
       }
 
-      console.error(
-        '[NF-e Reader] Falha de comunicação com Python:',
-        error.message
-      );
+      require('../utils/logger').error('NfeReaderController.js');
 
       return res.status(503).json({
         error:

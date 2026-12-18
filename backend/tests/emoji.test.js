@@ -7,8 +7,7 @@ assert.equal(url.hostname, '127.0.0.1');
 assert.equal(url.pathname, '/deskhub_test');
 process.env.JWT_SECRET = randomUUID();
 const db = require('../src/lib/prisma'),
-  express = require('express'),
-  jwt = require('jsonwebtoken');
+  express = require('express');
 test('paridade, sintaxe literal e caminhos distintos', () => {
   require('child_process').execFileSync(process.execPath, [
     '../scripts/emoji-manifest.cjs',
@@ -47,6 +46,7 @@ test('HTTP PostgreSQL • conciliação, conflito, isolamento, aliases e arquivo
         password: '!',
       },
     });
+  const tokens = await require("./sessions")([a,b]);
   const call = async (
     path = '/catalog',
     method = 'GET',
@@ -61,7 +61,7 @@ test('HTTP PostgreSQL • conciliação, conflito, isolamento, aliases e arquivo
         headers: {
           'Content-Type': 'application/json',
           Authorization: id
-            ? 'Bearer ' + jwt.sign({ id }, process.env.JWT_SECRET)
+            ? 'Bearer ' + tokens.get(id)
             : '',
         },
         body: JSON.stringify(body),

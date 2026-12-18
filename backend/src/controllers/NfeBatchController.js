@@ -124,11 +124,7 @@ module.exports = {
 
       if (!response.ok) {
 
-        console.error(
-          '[NF-e Batch] Falha ao consultar catálogo:',
-          response.status,
-          data
-        );
+        require('../utils/logger').error('NfeBatchController.js');
 
 
         return res.status(502).json({
@@ -146,10 +142,7 @@ module.exports = {
 
     } catch (error) {
 
-      console.error(
-        '[NF-e Batch] Serviço Python indisponível:',
-        error.message
-      );
+      require('../utils/logger').error('NfeBatchController.js');
 
 
       return res.status(503).json({
@@ -228,10 +221,7 @@ module.exports = {
             getAnalyzerError(
               data,
               'O analisador não conseguiu processar o arquivo ZIP.'
-            ),
-
-          details:
-            data?.detail ?? null
+            )
         });
       }
 
@@ -246,9 +236,7 @@ module.exports = {
         'AbortError'
       ) {
 
-        console.error(
-          '[NF-e Batch] Timeout durante inspeção.'
-        );
+        require('../utils/logger').error('NfeBatchController.js');
 
 
         return res.status(504).json({
@@ -258,10 +246,7 @@ module.exports = {
       }
 
 
-      console.error(
-        '[NF-e Batch] Erro ao comunicar com Python:',
-        error.message
-      );
+      require('../utils/logger').error('NfeBatchController.js');
 
 
       return res.status(503).json({
@@ -412,11 +397,7 @@ module.exports = {
             : response.status;
 
 
-        console.error(
-          '[NF-e Batch] Erro na análise:',
-          response.status,
-          data
-        );
+        require('../utils/logger').error('NfeBatchController.js');
 
 
         return res.status(status).json({
@@ -425,10 +406,7 @@ module.exports = {
             getAnalyzerError(
               data,
               'Não foi possível realizar a análise das NF-es.'
-            ),
-
-          details:
-            data?.detail ?? null
+            )
         });
       }
 
@@ -451,9 +429,7 @@ module.exports = {
         'AbortError'
       ) {
 
-        console.error(
-          '[NF-e Batch] Timeout durante análise.'
-        );
+        require('../utils/logger').error('NfeBatchController.js');
 
 
         return res.status(504).json({
@@ -467,10 +443,7 @@ module.exports = {
       // PYTHON INDISPONÍVEL
       // ====================================================
 
-      console.error(
-        '[NF-e Batch] Falha de comunicação com Python:',
-        error.message
-      );
+      require('../utils/logger').error('NfeBatchController.js');
 
 
       return res.status(503).json({

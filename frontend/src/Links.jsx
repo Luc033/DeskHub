@@ -1,3 +1,4 @@
+import {safeUrl} from './lib/safeUrl';
 import { useState, useEffect } from 'react';
 import { Copy, Trash2, Pencil, CheckCircle2, Link as LinkIcon, ExternalLink, X, Save } from 'lucide-react';
 
@@ -108,7 +109,7 @@ export default function Links({ searchQuery, refreshKey }) {
         {filtered.map(l => (
           <div key={l.id} className="bg-white p-5 rounded-2xl border border-slate-200 hover:border-emerald-500/30 shadow-sm hover:shadow-md transition-all group flex items-center justify-between dark:bg-slate-800 dark:border-slate-700 dark:hover:border-emerald-500/50">
             <div className="flex-1 overflow-hidden pr-3">
-              <a href={l.url} target="_blank" rel="noopener noreferrer" className="font-bold text-emerald-700 hover:text-emerald-500 flex items-center gap-2 truncate transition-colors text-base mb-1 dark:text-emerald-400 dark:hover:text-emerald-300">
+              <a href={safeUrl(l.url)} target="_blank" rel="noopener noreferrer" className="font-bold text-emerald-700 hover:text-emerald-500 flex items-center gap-2 truncate transition-colors text-base mb-1 dark:text-emerald-400 dark:hover:text-emerald-300">
                 <LinkIcon className="h-4 w-4 shrink-0" /> {l.title}
               </a>
               <p className="text-xs text-slate-400 truncate dark:text-slate-500">{l.url}</p>

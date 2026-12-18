@@ -2,7 +2,7 @@
 const fs = require('node:fs'),
   path = require('node:path');
 const dir = path.join(__dirname, '../frontend/src/features');
-const read = (file) => fs.readFileSync(path.join(dir, file), 'utf8');
+const read = (file) => fs.readFileSync(path.join(dir, file), 'utf8').replace(/\r\n/g, '\n');
 const parser = read('attendances/editor/formattingParser.js');
 const code = [
   '// Gerado por node scripts/emoji-manifest.cjs. Não editar diretamente.',
@@ -19,5 +19,5 @@ const code = [
 ].join('\n');
 const out = path.join(__dirname, '../backend/src/emojis/generated.js');
 if (process.argv.includes('--check'))
-  require('node:assert/strict').equal(fs.readFileSync(out, 'utf8'), code);
+  require('node:assert/strict').equal(fs.readFileSync(out, 'utf8').replace(/\r\n/g, '\n'), code);
 else fs.writeFileSync(out, code);

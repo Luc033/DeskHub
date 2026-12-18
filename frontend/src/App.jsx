@@ -569,7 +569,8 @@ function App() {
       )}
 
       {/* MAIN CONTENT */}
-      <main className={"flex-1 flex flex-col relative bg-slate-50/50 dark:bg-slate-900/50 " + (activeMainTab === "notes" || activeMainTab === "leitor" ? "overflow-hidden" : "overflow-y-auto")}>
+      <main style={activeMainTab === "atendimentos" ? { scrollbarGutter: "stable" } : undefined}
+        className={"flex-1 flex flex-col relative bg-slate-50/50 dark:bg-slate-900/50 " + (activeMainTab === "notes" || activeMainTab === "leitor" ? "overflow-hidden" : "overflow-y-auto")}>
         {activeMainTab === "hub" && (
           <div className="bg-slate-50/90 backdrop-blur-md border-b border-slate-200 px-8 py-4 sticky top-0 z-10 flex items-center justify-between shrink-0 transition-colors dark:bg-slate-900/90 dark:border-slate-800">
             <div className="relative w-full max-w-md">

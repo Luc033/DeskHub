@@ -99,6 +99,7 @@ test('HTTP autenticado, cache compartilhado e snapshots históricos', async (t) 
   await db.user.createMany({
     data: [a, b].map((id) => ({ id, email: id + '@example.invalid', name: 'Simulado', password: '!' })),
   });
+  const tokens = await require("./sessions")([a,b]);
   const express = require('express'),
     app = express();
   app.use(express.json(), require('../src/routers/routes'));
@@ -111,7 +112,7 @@ test('HTTP autenticado, cache compartilhado e snapshots históricos', async (t) 
       headers: {
         'Content-Type': 'application/json',
         Authorization:
-          'Bearer ' + require('jsonwebtoken').sign({ id, role: 'admin' }, process.env.JWT_SECRET),
+          'Bearer ' + tokens.get(id),
       },
       body: JSON.stringify(body),
     });
