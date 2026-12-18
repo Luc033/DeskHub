@@ -216,24 +216,31 @@ test('editores e consulta cadastral no formulário real', async (t) => {
   const { iconRegistry } = await import(
     '../../frontend/src/features/attendances/editor/images/iconRegistry.js'
   );
+  assert.equal((await p.$$('[aria-label^="Inserir ícone"]')).length,0)
+  const openEmoji=()=>p.click('button[title="Inserir na Tratativa Final"]')
+  await p.focus(text)
+  await press('a')
+  await p.focus(notes)
+  const initialNotes=(await form()).notes
   for (const [source, item] of iconRegistry) {
-    await action('Inserir ícone', 'anotações');
+    await openEmoji();
     await p.waitForSelector('dialog [data-item]');
     await p.$$eval(
       'dialog [data-item]',
       (items, i) => items[i].click(),
       [...iconRegistry.keys()].indexOf(source),
     );
-    assert.equal((await form()).notes, '***Cadastro![' + item.label + '](' + source + ')***');
+    assert.equal((await form()).tratativa, '**Atendimento fiscal**![' + item.label + '](' + source + ')');
+    assert.equal((await form()).notes,initialNotes)
     await press('z');
   }
-  await action('Inserir ícone', 'anotações');
+  await openEmoji();
   await p.waitForSelector('dialog [data-item]');
   assert.equal((await p.$$('dialog [data-item]')).length, 20);
   await shot('06-icones');
   await p.type('dialog input', 'calendário');
   await p.keyboard.press('Enter');
-  assert.match((await form()).notes, /!\[calendario\]/);
+  assert.match((await form()).tratativa, /!\[calendario\]/);
   const saved = await form();
   await set(1366, 768, true);
   await shot('07-escuro');

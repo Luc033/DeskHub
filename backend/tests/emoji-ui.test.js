@@ -152,6 +152,120 @@ test('Hub real e sincronização de emojis', async (t) => {
   await p.waitForSelector('.dh-panel');
   await click('Descartar');
   await p.waitForSelector(save, { hidden: true });
+  const q = await page();
+  await click('Atendimentos', q);
+  await q.waitForSelector('.dh-collapsed');
+  await click('Novo', q);
+  const editor = '#tratativa-textarea',
+    notes = '#anotacoes-textarea',
+    picker = 'button[title="Inserir na Tratativa Final"]';
+  const ctrl = async (k) => {
+    await q.keyboard.down('Control');
+    await q.keyboard.press(k);
+    await q.keyboard.up('Control');
+  };
+  const draft = () =>
+    q.evaluate(
+      (id) =>
+        JSON.parse(localStorage.getItem('deskhub:attendance-draft:v2:' + id)),
+      id,
+    );
+  await q.waitForSelector(editor);
+  await q.focus(editor);
+  await ctrl('a');
+  await q.keyboard.type('Acesse aqui');
+  await q.keyboard.press('Home');
+  await q.keyboard.press('ArrowRight');
+  await q.click(picker);
+  await q.waitForSelector('.em-picker');
+  await shot('08-seletor', q);
+  await click('Cadastrar novo emoji', q);
+  await q.waitForSelector('dialog[aria-label="Novo emoji"] textarea');
+  await q.type('dialog[aria-label="Novo emoji"] input', 'Novo atalho');
+  await q.type('dialog[aria-label="Novo emoji"] textarea', '🙂');
+  await shot('09-cadastro-atendimento', q);
+  await click('Salvar', q);
+  await q.waitForSelector('dialog[aria-label="Novo emoji"]',{hidden:true});
+  await q.waitForFunction(() =>
+    document.querySelector('.em-picker')?.innerText.includes('Novo atalho'),
+  );
+  assert.equal((await draft()).form.tratativa, 'Acesse aqui');
+  await q.click('.em-picker input')
+  await q.keyboard.type('entrega',{delay:30})
+  await q.keyboard.press('Enter');
+  await q.waitForSelector('.em-picker', { hidden: true });
+  assert.equal((await draft()).form.tratativa, 'A' + raw + 'cesse aqui');
+  await ctrl('z');
+  await ctrl('a');
+  await q.keyboard.type(':entrega', { delay: 35 });
+  await q.waitForSelector('[role=listbox] li .lucide-truck');
+  await shot('10-autocomplete', q);
+  await q.keyboard.press('Enter');
+  await q.focus(notes);
+  assert.equal((await draft()).form.tratativa, raw);
+  await q.waitForSelector('.dh-inline-image .lucide-truck');
+  await shot('11-formatado', q);
+  await q.click('[aria-label="Mostrar Markdown bruto — tratativa"]');
+  await shot('12-bruto', q);
+  await q.click('[aria-label="Mostrar prévia formatada — tratativa"]');
+  await delay(2000);
+  const before = await draft();
+  let writes = 0;
+  q.on('request', (r) => {
+    if (r.url().includes('/api/attendances') && r.method() !== 'GET') writes++;
+  });
+  await p.bringToFront();
+  await p.waitForSelector('[title="Entrega expressa"]')
+  await p.$eval('[title="Entrega expressa"]',el=>el.closest('article').querySelector('[title="Editar emoji"]').click());
+  await p.waitForSelector(save);
+  await p.click('[data-symbol=Heart]');
+  await p.click('[title="#DC2626"]');
+  await p.click(save);
+  await p.waitForSelector(save, { hidden: true });
+  await q.waitForSelector('.dh-inline-image .lucide-heart');
+  await p.waitForSelector('[title="Entrega expressa"]')
+  await p.$eval('[title="Entrega expressa"]',el=>el.closest('article').querySelector('[title="Editar emoji"]').click());
+  await p.waitForSelector(save);
+  await p.$eval('.em-dialog textarea', (e) => e.select());
+  await p.keyboard.type('![novo](demo/novo.png)');
+  await p.click('[data-symbol=Star]');
+  await p.click(save);
+  await p.waitForSelector(save, { hidden: true });
+  await q.bringToFront();
+  await delay(1700);
+  assert.deepEqual(await draft(), before);
+  assert.equal(writes, 0);
+  await q.waitForSelector('.dh-inline-image .lucide-heart');
+  await shot('13-historico', q);
+  await q.focus(editor);
+  await ctrl('z');
+  assert.equal((await draft()).form.tratativa, ':entrega');
+  await ctrl('y');
+  assert.equal((await draft()).form.tratativa, raw);
+  await q.evaluate(() =>
+    [...document.querySelectorAll('button')]
+      .find(
+        (b) =>
+          b.innerText.trim() === 'Novo' &&
+          !b.closest('main > header') &&
+          b.parentElement.innerText.includes('Emojis'),
+      )
+      .click(),
+  );
+  await q.waitForSelector('option[value="emojis"]');
+  await q.evaluate(() => {
+    const el = document.querySelector('option[value="emojis"]').parentElement;
+    el.value = 'emojis';
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await q.waitForSelector(save);
+  await q.type(field, 'Pessoal');
+  await q.type('.em-dialog textarea', '✅');
+  await q.click(save);
+  await q.waitForSelector(save, { hidden: true });
+  assert.ok(
+    await db.emoji.findFirst({ where: { name: 'Pessoal', userId: id } }),
+  );
   assert.deepEqual(errors, []);
   assert.deepEqual(outside, []);
 });

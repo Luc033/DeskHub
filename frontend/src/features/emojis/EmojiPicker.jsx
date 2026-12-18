@@ -29,6 +29,7 @@ export default function EmojiPicker({ target, editorRef, onClose }) {
       previous?.focus({ preventScroll: true });
     };
   }, [reload]);
+  useLayoutEffect(()=>{if(!create)ref.current.querySelector('input').focus()},[create]);
   function choose(item) {
     if (!item) return;
     const { view, doc, to } = target;
@@ -45,7 +46,7 @@ export default function EmojiPicker({ target, editorRef, onClose }) {
     replace(view, item.value, to, to);
   }
   return (
-    <dialog
+    <> <dialog
       ref={ref}
       className="em-dialog em-picker"
       aria-label="Emojis"
@@ -130,18 +131,17 @@ export default function EmojiPicker({ target, editorRef, onClose }) {
           Cadastrar novo emoji
         </button>
       </footer>
-      {create && (
+      </dialog> {create && (
         <EmojiForm
           onClose={(saved) => {
             setCreate(false);
             if (saved) {
               search('');
               setError('Emoji cadastrado. Selecione para inserir.');
-              ref.current.querySelector('input').focus();
             }
           }}
         />
       )}
-    </dialog>
+    </>
   );
 }

@@ -182,8 +182,9 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       messages: { content: 'mensagem' },
       shortcuts: { content: 'rota' },
       links: { url: 'https://example.invalid' },
-      emojis: { value: '🙂' },
+
     };
+    if(request.url().endsWith('/api/emojis/catalog'))return request.respond({contentType:'application/json',body:JSON.stringify({items:[{id:'1',name:'Atalho',command:'xyz',value:'🙂'}],visuals:[],version:'fixture'})})
     const item = hub[request.url().split('/').pop()];
     if (item && request.method() === 'GET')
       return request.respond({
@@ -830,7 +831,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
         ['Mensagens', 'mensagem'],
         ['Rotas', 'rota'],
         ['Links', 'https://example.invalid'],
-        ['Emojis', '🙂'],
+
       ]) {
         await ctrl('a');
         await page.waitForFunction(() => getSelection().toString() === 'base');

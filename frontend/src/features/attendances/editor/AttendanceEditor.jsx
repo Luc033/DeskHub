@@ -1,7 +1,8 @@
+import { useCatalog } from '../../emojis/catalog';
 
 import { run, shortcut } from './formatCommands';
 import { Compartment, EditorState } from '@codemirror/state';
-import { formatting } from './formattingDecorations';
+import { formatting, visualsField, setVisuals } from './formattingDecorations';
 import LinkEditorPopover from './LinkEditorPopover';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
@@ -19,7 +20,11 @@ const presentation = new Compartment();
 const theme = EditorView.theme({
   '&': { height: '100%', color: 'inherit', fontSize: '14px' },
   '&.cm-focused': { outline: 'none' },
-  '.cm-scroller': { fontFamily: 'inherit', overflow: 'auto', lineHeight: '1.65' },
+  '.cm-scroller': {
+    fontFamily: 'inherit',
+    overflow: 'auto',
+    lineHeight: '1.65',
+  },
   '.cm-content': { padding: '16px', caretColor: 'currentColor' },
   '.cm-line': { padding: '0 4px' },
 });
@@ -34,6 +39,7 @@ export default function AttendanceEditor({
   readOnly = false,
   ...callbacks
 }) {
+  const { visuals } = useCatalog();
   const [link, setLink] = useState(null);
   const [warning, setWarning] = useState('');
 
@@ -55,6 +61,7 @@ export default function AttendanceEditor({
       doc: initial.current,
       extensions: [
         theme,
+        visualsField,
         presentation.of(initialMode.current ? formatting(setLink) : []),
         EditorState.readOnly.of(readOnly),
         EditorView.editable.of(!readOnly),
@@ -84,14 +91,21 @@ export default function AttendanceEditor({
                 handlers.current.onBlur?.();
               },
             }),
-        keymap.of([{ key: 'Mod-Shift-z', run: redo }, ...historyKeymap, ...defaultKeymap]),
+        keymap.of([
+          { key: 'Mod-Shift-z', run: redo },
+          ...historyKeymap,
+          ...defaultKeymap,
+        ]),
         readOnly
           ? []
           : EditorView.updateListener.of((update) => {
               if (update.docChanged || update.selectionSet)
                 update.view.dom.dispatchEvent(new Event('dh-selection'));
               if (!update.docChanged) {
-                if (update.selectionSet && !update.state.selection.eq(update.startState.selection))
+                if (
+                  update.selectionSet &&
+                  !update.state.selection.eq(update.startState.selection)
+                )
                   handlers.current.onBlur?.();
                 return;
               }
@@ -101,7 +115,8 @@ export default function AttendanceEditor({
               });
               if (
                 update.transactions.some(
-                  (tr) => tr.isUserEvent('input.type') || tr.isUserEvent('delete'),
+                  (tr) =>
+                    tr.isUserEvent('input.type') || tr.isUserEvent('delete'),
                 )
               ) {
                 const editor = update.view;
@@ -125,9 +140,16 @@ export default function AttendanceEditor({
     const current = presentation.get(view.state);
     if (Boolean(current.length) === preview) return;
     view.dispatch({
-      effects: [view.scrollSnapshot(), presentation.reconfigure(preview ? formatting(setLink) : [])],
+      effects: [
+        view.scrollSnapshot(),
+        presentation.reconfigure(preview ? formatting(setLink) : []),
+      ],
     });
   }, [editorRef, preview]);
+  useLayoutEffect(() => {
+    const v = editorRef.current;
+    v.dispatch({ effects: [v.scrollSnapshot(), setVisuals.of(visuals)] });
+  }, [visuals, editorRef, id, label, hint, readOnly]);
   return (
     <>
       {warning && (
@@ -149,7 +171,10 @@ export default function AttendanceEditor({
           }}
         />
       )}
-      <div ref={host} className="flex-1 min-h-0 overflow-hidden text-slate-700 dark:text-slate-200" />
+      <div
+        ref={host}
+        className="flex-1 min-h-0 overflow-hidden text-slate-700 dark:text-slate-200"
+      />
     </>
   );
 }
