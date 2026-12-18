@@ -106,20 +106,20 @@
     opacity: 1;
   }
 }
+.dh .dh-btn.dh-new:hover:enabled {
+  background: linear-gradient(115deg, #009693, #006778);
+}
 @media (prefers-reduced-motion: no-preference) {
-  @media (hover: hover) {
-    .dh .dh-btn.dh-new:hover:enabled {
-      background: linear-gradient(115deg, #009693, #006778);
-      transform: translateY(-2px) scale(1.03);
-      filter: brightness(1.09);
-      box-shadow: 0 5px 15px #0d948852;
-    }
-    .dh-new:hover span:before {
-      animation: shine 0.44s;
-    }
-    .dh-new:hover i {
-      animation: dust 0.42s ease-out;
-    }
+  .dh .dh-btn.dh-new:hover:enabled {
+    transform: translateY(-2px) scale(1.03);
+    filter: brightness(1.09);
+    box-shadow: 0 5px 15px #0d948852;
+  }
+  .dh-new:hover span:before {
+    animation: shine 0.44s;
+  }
+  .dh-new:hover i {
+    animation: dust 0.42s ease-out;
   }
   .dh-new.pulse {
     animation: impulse 0.28s;

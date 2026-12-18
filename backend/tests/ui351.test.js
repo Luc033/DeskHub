@@ -271,7 +271,9 @@ for (const firefox of [false, true])
       }
       await p.hover('.dh-new');
       if (!firefox) {
-        assert.match(await p.$eval('.dh-new',el=>getComputedStyle(el).backgroundImage),/linear-gradient/);
+        assert.match(await p.$eval('.dh-new', (el) => getComputedStyle(el).backgroundImage), /linear-gradient/);
+        assert.equal(await p.$$eval('.dh-new i', (items) =>
+          items.filter((el) => getComputedStyle(el).animationName === 'dust').length), 8);
         await p.evaluate(() =>
           document
             .querySelector('.dh-new')
