@@ -96,9 +96,9 @@ export default function CompanyDetailsDialog({ snapshot, attached, onClose }) {
         if (e.target === ref.current) onClose();
       }}
       onMouseDown={(e) => e.stopPropagation()}
-      className="m-auto w-[min(920px,94vw)] max-h-[92dvh] rounded-2xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm text-sm [overflow-wrap:anywhere]"
+      className="m-auto w-[min(920px,94vw)] h-[min(760px,92dvh)] rounded-2xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm text-sm [overflow-wrap:anywhere]"
     >
-      <div className="flex flex-col max-h-[92dvh]">
+      <div className="flex h-full flex-col overflow-auto">
         <header className="flex gap-3 p-4 sm:p-6 items-start bg-slate-50 dark:bg-slate-800">
           <span className="hidden sm:block bg-teal-100 text-teal-800 rounded-xl p-3">
             <Building2 size={25} />
@@ -120,7 +120,7 @@ export default function CompanyDetailsDialog({ snapshot, attached, onClose }) {
                 Consulta complementar posterior ao atendimento · vínculo em {date(attached)}
               </p>
             )}
-            <p role="status" className="font-bold text-xs">
+            <p role="status" className="min-h-4 font-bold text-xs">
               {feedback}
             </p>
           </div>
@@ -147,7 +147,7 @@ export default function CompanyDetailsDialog({ snapshot, attached, onClose }) {
             </button>
           ))}
         </nav>
-        <section key={tab} aria-label={tab} className="overflow-auto p-4 sm:p-6 min-h-24" tabIndex={0}>
+        <section key={tab} aria-label={tab} className="flex-1 overflow-auto p-4 sm:p-6 min-h-24" tabIndex={0}>
           {entries.length ? (
             <Fields
               entries={entries}

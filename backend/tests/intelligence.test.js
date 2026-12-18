@@ -263,8 +263,15 @@ test('editores e consulta cadastral no formulário real', async (t) => {
   const saved = await form();
   await set(1366, 768, true);
   await shot('07-escuro');
+  const layout = () => p.$eval('dialog[aria-labelledby="company-title"]', (dialog) =>
+    [dialog, dialog.querySelector('nav'), dialog.querySelector('footer')].map(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return { x, y, width, height };
+    }),
+  );
   await p.click(info);
   await p.waitForSelector('dialog[open]');
+  const desktop = await layout();
   await p.click('dialog [aria-label="Copiar CNPJ"]');
   assert.equal(await p.evaluate(() => navigator.clipboard.readText()), '12.ABC.345/01DE-35');
   const tabs = await p.$$('dialog nav button');
@@ -273,6 +280,7 @@ test('editores e consulta cadastral no formulário real', async (t) => {
     await b.click();
     await wait(80);
     await shot('08-aba-' + i);
+    assert.deepEqual(await layout(), desktop, 'Posição e tamanho na aba ' + i);
     if (i === 1) assert.match(await p.$eval('dialog section', (e) => e.innerText), /Não informado/);
   }
   await p.keyboard.press('Escape');
@@ -285,6 +293,16 @@ test('editores e consulta cadastral no formulário real', async (t) => {
     await p.click(info);
     await p.waitForSelector('dialog[open]');
     await shot('10-detalhe-' + width);
+    const mobile = await layout();
+    assert.ok(mobile[0].width <= width && mobile[0].height <= 760);
+    for (const button of await p.$$('dialog nav button')) {
+      await button.click();
+      await p.waitForFunction(() =>
+        document.querySelector('dialog section').ariaLabel ===
+        document.querySelector('dialog nav [aria-pressed="true"]').textContent,
+      );
+      assert.deepEqual(await layout(), mobile, 'Modal estável em ' + width + 'px');
+    }
     await p.keyboard.press('Escape');
     await p.waitForSelector('dialog', { hidden: true });
   }
