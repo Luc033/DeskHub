@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { Heading3, Bold, Italic, Link, Code, List, ListOrdered, Image } from 'lucide-react';
+import { Heading3, Bold, Italic, Link, Code, List, ListOrdered } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { pressed } from './formatCommands';
 const actions = [
@@ -10,7 +10,6 @@ const actions = [
   ['code', Code, 'Código'],
   ['bullet', List, 'Lista não ordenada', 'Ctrl+Shift+8'],
   ['ordered', ListOrdered, 'Lista ordenada', 'Ctrl+Shift+7'],
-  ['image', Image, 'Inserir ícone'],
 ];
 export default function FormatBar({ editorRef, label }) {
   const [active, setActive] = useState({});

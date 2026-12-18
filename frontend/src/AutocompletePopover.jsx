@@ -1,3 +1,4 @@
+import Symbol from './features/emojis/Symbol';
 import {triggers} from './lib/attendanceTriggers';
 
 export default function AutocompletePopover({ popup, listRef, confirmItem }) {
@@ -72,7 +73,7 @@ export default function AutocompletePopover({ popup, listRef, confirmItem }) {
                 `}
               >
                 <div className={`mt-0.5 shrink-0 ${color}`}>
-                  <Icon size={14} />
+                  {popup.trigger===':'?<Symbol item={item} size={16}/>:<Icon size={14} />}
                 </div>
 
                 <div className="flex-1 min-w-0">

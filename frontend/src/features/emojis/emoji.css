@@ -241,3 +241,13 @@
     display: none;
   }
 }
+.em-picker[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 95vw);
+  max-height: min(600px, 90dvh);
+}
+.em-picker footer,
+.em-picker header {
+  flex-shrink: 0;
+}

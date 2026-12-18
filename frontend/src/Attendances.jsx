@@ -1,3 +1,7 @@
+import {useCatalog} from './features/emojis/catalog'
+import EmojiPicker from './features/emojis/EmojiPicker'
+import EmojiForm from './features/emojis/EmojiForm'
+import {run as formatCommand} from './features/attendances/editor/formatCommands'
 import CompanyIdentity from './features/attendances/company/CompanyIdentity';
 import AttendanceHistory from './features/attendances/search/AttendanceHistory';
 import DeleteAttendance from './features/attendances/DeleteAttendance';
@@ -132,9 +136,11 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
   const [dynamicCategories, setDynamicCategories] = useState([]);
 
+  const {active:emojis}=useCatalog()
+  const [emojiTarget,setEmojiTarget]=useState(null)
   const [hubData, setHubData] = useState({
     messages: [],
-    emojis: [],
+
     shortcuts: [],
     links: [],
   });
@@ -146,7 +152,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   const [history,setHistory] = useState({});
   const dropdownTarget = useRef(null);
   const activeEditor = useRef(tratativaRef);
-  const {popup,listRef,confirmItem,handleChange,handleKeyDown,close} = useAutocomplete(hubData);
+  const {popup,listRef,confirmItem,handleChange,handleKeyDown,close} = useAutocomplete({...hubData,emojis});
   function editorEvents(ref) {
     return {onFocus:()=>{activeEditor.current=ref;close();},onTyping:handleChange,onKeyDown:handleKeyDown,onBlur:close};
   }
@@ -235,9 +241,9 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       fetch(`/api/messages`).then((res) => res.json()),
       fetch(`/api/shortcuts`).then((res) => res.json()),
       fetch(`/api/links`).then((res) => res.json()),
-      fetch(`/api/emojis`).then((res) => res.json()),
-    ]).then(([messages, shortcuts, links, emojis]) =>
-      setHubData({ messages, shortcuts, links, emojis }),
+
+    ]).then(([messages, shortcuts, links]) =>
+      setHubData({ messages, shortcuts, links }),
     );
 
     fetch('/api/categories')
@@ -460,6 +466,12 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
 
   const handleDropdownToggle = async (type) => {
     close();
+    if(type==="emoji"){
+      setActiveDropdown(null)
+      const view=tratativaRef.current
+      if(view&&!view.state.readOnly)formatCommand(view,'image',{warn:showToast,open:data=>setEmojiTarget({...data,selection:view.state.selection.main,owner:context.draftId})})
+      return
+    }
     if (activeDropdown === type) {
       setActiveDropdown(null);
       setDropdownSearch("");
@@ -474,9 +486,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
             ? "messages"
             : type === "route"
               ? "shortcuts"
-              : type === "link"
-                ? "links"
-                : "emojis";
+              : "links";
         const res = await fetch(`/api/${endpoint}`);
         const data = await res.json();
         setHubData((prev) => ({ ...prev, [endpoint]: data }));
@@ -520,9 +530,6 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     } else if (quickAddForm.type === "links") {
       endpoint = "/links";
       payload = { title: quickAddForm.title, url: quickAddForm.url };
-    } else if (quickAddForm.type === "emojis") {
-      endpoint = "/emojis";
-      payload = { name: quickAddForm.name, value: quickAddForm.value };
     }
 
     try {
@@ -562,9 +569,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
         ? hubData.messages
         : type === "route"
           ? hubData.shortcuts
-          : type === "link"
-            ? hubData.links
-            : hubData.emojis;
+          : hubData.links;
     if (!dropdownSearch) return data;
     const term = dropdownSearch.toLowerCase();
     return data.filter(
@@ -992,7 +997,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                     id: "emoji",
                     label: "Emojis",
                     icon: Smile,
-                    data: hubData.emojis,
+                    data: emojis,
                   },
                   {
                     id: "route",
@@ -1011,6 +1016,8 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                     <button
                       type="button"
                       disabled={isCurrentlyFinalized}
+                      title={menu.id==='emoji'?'Inserir na Tratativa Final':undefined}
+                      onMouseDown={e=>{if(menu.id==='emoji')e.preventDefault()}}
                       onClick={(e) => {
                         e.stopPropagation();
                         handleDropdownToggle(menu.id);
@@ -1202,7 +1209,11 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       )}
 
       {/* QUICK ADD MODAL */}
-      {isQuickAddOpen && (
+      {isModalOpen && !isCurrentlyFinalized && emojiTarget && emojiTarget.owner===context.draftId &&
+        <EmojiPicker target={emojiTarget} editorRef={tratativaRef} onClose={()=>setEmojiTarget(null)}/>}
+      {isModalOpen && !isCurrentlyFinalized && isQuickAddOpen && quickAddForm.type==="emojis" &&
+        <EmojiForm onClose={saved=>{setIsQuickAddOpen(false);setQuickAddForm(prev=>({...prev,type:"messages"}));if(saved)showToast("Emoji cadastrado.")}}/>}
+      {isQuickAddOpen && quickAddForm.type!=="emojis" && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col animate-in slide-in-from-bottom-4 dark:bg-slate-900 dark:border dark:border-slate-700">
             <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50 dark:border-slate-800">
@@ -1362,45 +1373,6 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                       }))
                     }
                     className="w-full bg-slate-50 border px-4 py-2.5 rounded-xl outline-none focus:border-[#175676] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                  />
-                </div>
-              )}
-              {quickAddForm.type === "emojis" && (
-                <div className="space-y-3">
-                  <input
-                    placeholder="Comando (opcional, ex: bomdia)"
-                    value={quickAddForm.command || ""}
-                    onChange={(e) =>
-                      setQuickAddForm((prev) => ({
-                        ...prev,
-                        command: e.target.value,
-                      }))
-                    }
-                    className="w-full bg-slate-50 border px-4 py-2.5 rounded-xl outline-none focus:border-[#175676] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                  />
-                  <input
-                    required
-                    placeholder="Nome / Atalho"
-                    value={quickAddForm.name}
-                    onChange={(e) =>
-                      setQuickAddForm((prev) => ({
-                        ...prev,
-                        name: e.target.value,
-                      }))
-                    }
-                    className="w-full bg-slate-50 border px-4 py-2.5 rounded-xl outline-none focus:border-[#175676] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                  />
-                  <input
-                    required
-                    placeholder="Código"
-                    value={quickAddForm.value}
-                    onChange={(e) =>
-                      setQuickAddForm((prev) => ({
-                        ...prev,
-                        value: e.target.value,
-                      }))
-                    }
-                    className="w-full bg-slate-50 border px-4 py-2.5 rounded-xl outline-none focus:border-[#175676] font-mono dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
                   />
                 </div>
               )}

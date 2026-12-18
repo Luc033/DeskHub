@@ -1,4 +1,4 @@
-import IconPicker from './images/IconPicker';
+
 import { run, shortcut } from './formatCommands';
 import { Compartment, EditorState } from '@codemirror/state';
 import { formatting } from './formattingDecorations';
@@ -36,7 +36,7 @@ export default function AttendanceEditor({
 }) {
   const [link, setLink] = useState(null);
   const [warning, setWarning] = useState('');
-  const Popover = link?.kind === 'image' ? IconPicker : LinkEditorPopover;
+
   const host = useRef(null);
   const initial = useRef(initialValue);
   const initialMode = useRef(preview);
@@ -141,7 +141,7 @@ export default function AttendanceEditor({
         </button>
       )}
       {link && (
-        <Popover
+        <LinkEditorPopover
           link={link}
           onClose={() => {
             setLink(null);

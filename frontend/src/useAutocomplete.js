@@ -1,9 +1,26 @@
+import { matches, fold } from './features/emojis/catalog';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { triggers, findTrigger } from './lib/attendanceTriggers';
 import { replace } from './features/attendances/editor/editorCommands';
 
+function emojiResults(state, emojis) {
+  const q = fold(state.query);
+  const items = emojis
+    .filter((i) => matches(i, q))
+    .sort(
+      (a, b) => Number(fold(b.command) === q) - Number(fold(a.command) === q),
+    )
+    .slice(0, 25);
+  return {
+    ...state,
+    items,
+    selectedIndex: Math.min(state.selectedIndex, Math.max(items.length - 1, 0)),
+  };
+}
 export function useAutocomplete(hubData) {
-  const [popup, setPopup] = useState(null);
+  const [state, setPopup] = useState(null);
+  const popup =
+    state?.trigger === ':' ? emojiResults(state, hubData.emojis) : state;
   const listRef = useRef(null);
   const close = useCallback(() => setPopup(null), []);
 
@@ -16,11 +33,14 @@ export function useAutocomplete(hubData) {
     const term = hit.query.toLowerCase();
     const items = (hubData[dataKey] ?? [])
       .filter((item) =>
-        [item.title, item.name, item.command].some((label) => label?.toLowerCase().includes(term)),
+        [item.title, item.name, item.command].some((label) =>
+          label?.toLowerCase().includes(term),
+        ),
       )
       .slice(0, 25);
     setPopup({
       ...hit,
+      doc: view.state.doc,
       view,
       items,
       selectedIndex: 0,
@@ -34,6 +54,8 @@ export function useAutocomplete(hubData) {
     close();
     if (
       !view.hasFocus ||
+      view.state.readOnly ||
+      view.state.doc !== popup.doc ||
       view.state.selection.main.head !== head ||
       view.state.sliceDoc(start, head) !== trigger + query
     )
@@ -49,9 +71,12 @@ export function useAutocomplete(hubData) {
       const delta = e.key === 'ArrowUp' ? -1 : 1;
       setPopup({
         ...popup,
-        selectedIndex: (popup.selectedIndex + delta + popup.items.length) % popup.items.length,
+        selectedIndex:
+          (popup.selectedIndex + delta + popup.items.length) %
+          popup.items.length,
       });
-    } else if (e.key === 'Enter' || e.key === 'Tab') confirmItem(popup.items[popup.selectedIndex]);
+    } else if (e.key === 'Enter' || e.key === 'Tab')
+      confirmItem(popup.items[popup.selectedIndex]);
     else return false;
     e.preventDefault();
     return true;
@@ -61,11 +86,20 @@ export function useAutocomplete(hubData) {
   useEffect(() => {
     if (!view) return;
     function reposition(event) {
-      if (event.target instanceof Node && listRef.current?.contains(event.target)) return;
+      if (
+        event.target instanceof Node &&
+        listRef.current?.contains(event.target)
+      )
+        return;
       const pos = view.coordsAtPos(view.state.selection.main.head);
       const rect = view.scrollDOM.getBoundingClientRect();
-      if (!pos || pos.bottom < rect.top || pos.top > rect.bottom) return close();
-      setPopup((p) => (p?.view === view ? { ...p, position: { top: pos.bottom, left: pos.left } } : p));
+      if (!pos || pos.bottom < rect.top || pos.top > rect.bottom)
+        return close();
+      setPopup((p) =>
+        p?.view === view
+          ? { ...p, position: { top: pos.bottom, left: pos.left } }
+          : p,
+      );
     }
     window.addEventListener('scroll', reposition, true);
     window.addEventListener('resize', reposition);
@@ -75,7 +109,9 @@ export function useAutocomplete(hubData) {
     };
   }, [view, close]);
   useEffect(() => {
-    listRef.current?.children[popup?.selectedIndex]?.scrollIntoView({ block: 'nearest' });
+    listRef.current?.children[popup?.selectedIndex]?.scrollIntoView({
+      block: 'nearest',
+    });
   }, [popup?.selectedIndex]);
   return { popup, listRef, handleChange, handleKeyDown, confirmItem, close };
 }
