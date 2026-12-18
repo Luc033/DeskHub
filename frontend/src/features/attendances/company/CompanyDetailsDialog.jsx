@@ -74,7 +74,15 @@ export default function CompanyDetailsDialog({ snapshot, attached, onClose }) {
   }, []);
   const p = snapshot.payload;
   const entries = Object.entries(p).filter(([k]) => section(k) === tab);
-  const date = (x) => new Date(x).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  const date = (value) => {
+    const instant = new Date(value);
+    const options = { timeZone: 'America/Sao_Paulo' };
+    return (
+      instant.toLocaleDateString('pt-BR', options) +
+      ' às ' +
+      instant.toLocaleTimeString('pt-BR', { ...options, hourCycle: 'h23' })
+    );
+  };
   return (
     <dialog
       ref={ref}
@@ -106,6 +114,14 @@ export default function CompanyDetailsDialog({ snapshot, attached, onClose }) {
               {[format('cnpj', p.cnpj), p.nome_fantasia, p.descricao_situacao_cadastral]
                 .filter(Boolean)
                 .join(' · ')}
+            </p>
+            {attached && (
+              <p className="text-xs mt-1">
+                Consulta complementar posterior ao atendimento · vínculo em {date(attached)}
+              </p>
+            )}
+            <p role="status" className="font-bold text-xs">
+              {feedback}
             </p>
           </div>
           <button type="button" aria-label="Fechar cadastro" onClick={onClose}>
@@ -141,20 +157,14 @@ export default function CompanyDetailsDialog({ snapshot, attached, onClose }) {
             <p>Nenhum registro retornado</p>
           )}
         </section>
-        <footer className="flex items-center gap-3 p-4 bg-slate-50 dark:bg-slate-800 text-xs">
-          <div className="flex-1">
-            <p role="status" className="font-bold">
-              {feedback}
-            </p>
-            <strong>BrasilAPI · Cadastro salvo em {date(snapshot.fetchedAt)}</strong>
-            {attached && (
-              <p>Consulta complementar posterior ao atendimento · vínculo em {date(attached)}</p>
-            )}
-            <p>Dados da data da consulta. Não substituem verificação oficial atualizada.</p>
-          </div>
+        <footer className="flex items-center justify-between gap-2 px-3 py-4 sm:px-4 bg-slate-50 dark:bg-slate-800 text-xs">
+          <p className="text-left">
+            <strong>Última consulta:</strong>{' '}
+            <time dateTime={snapshot.fetchedAt}>{date(snapshot.fetchedAt)}</time>
+          </p>
           <button
             type="button"
-            className="px-4 py-2 rounded-lg bg-teal-700 text-white font-bold"
+            className="shrink-0 px-3 sm:px-4 py-2 rounded-lg bg-teal-700 text-white font-bold"
             onClick={onClose}
           >
             Fechar

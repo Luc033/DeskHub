@@ -46,7 +46,12 @@ test('editores e consulta cadastral no formulário real', async (t) => {
       return res.status(503).json({ code: 'UNAVAILABLE' });
     }
     const snap = await db.cnpjSnapshot.create({
-      data: { userId: id, cnpj, payload: { cnpj, ...data } },
+      data: {
+        userId: id,
+        cnpj,
+        payload: { cnpj, ...data },
+        fetchedAt: new Date(cnpj === '12ABC34501DE35' ? '2026-12-18T00:04:34Z' : '2026-09-02T03:05:06Z'),
+      },
     });
     res.json({ cnpj, companyName: data.razao_social, snapshotId: snap.id });
   });
@@ -88,6 +93,19 @@ test('editores e consulta cadastral no formulário real', async (t) => {
     await wait(150);
   };
   const shot = async (name) => {
+    if (await p.$('dialog[aria-labelledby="company-title"] footer')) {
+      const footer = await p.$eval('dialog footer', (el) => {
+        const label = el.querySelector('p').getBoundingClientRect();
+        const button = el.querySelector('button').getBoundingClientRect();
+        return {
+          text: el.textContent.trim(),
+          aligned: label.height <= 17 && label.right < button.left && button.right <= innerWidth,
+        };
+      });
+      const timestamp = name === '13-complemento' ? '02/09/2026 às 00:05:06' : '17/12/2026 às 21:04:34';
+      assert.equal(footer.text, 'Última consulta: ' + timestamp + 'Fechar');
+      assert.ok(footer.aligned, name);
+    }
     if (process.env.SHOTS334)
       await p.screenshot({ path: path.join(process.env.SHOTS334, name + '.png') });
   };
