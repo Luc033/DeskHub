@@ -86,20 +86,20 @@ export default function Settings({navigate,onGuard}) {
   };
 
   useEffect(() => {
-    const localPhone = localStorage.getItem("my_default_tratativa_phone") || "";
-    const localTicket = localStorage.getItem("my_default_tratativa_ticket") || "";
+    const localPhone = localStorage.getItem("my_default_tratativa_phone:" + user.id) || "";
+    const localTicket = localStorage.getItem("my_default_tratativa_ticket:" + user.id) || "";
     setDefaultTratativas({ phone: localPhone, ticket: localTicket });
 
     fetch("/api/settings/system")
       .then((res) => res.json())
       .then((data) => {
         const newTratativas = {
-          phone: data.defaultTratativaPhone || localPhone || "",
-          ticket: data.defaultTratativaTicket || localTicket || "",
+          phone: data.defaultTratativaPhone ?? localPhone,
+          ticket: data.defaultTratativaTicket ?? localTicket,
         };
         setDefaultTratativas(newTratativas);
-        localStorage.setItem("my_default_tratativa_phone", newTratativas.phone);
-        localStorage.setItem("my_default_tratativa_ticket", newTratativas.ticket);
+        localStorage.setItem("my_default_tratativa_phone:" + user.id, newTratativas.phone);
+        localStorage.setItem("my_default_tratativa_ticket:" + user.id, newTratativas.ticket);
       })
       .catch((err) => console.error(err));
 
@@ -121,7 +121,7 @@ export default function Settings({navigate,onGuard}) {
 
       fetchUsers();
     }
-  }, [isAdmin]);
+  }, [isAdmin,user.id]);
 
   // ================= HANDLERS DE SISTEMA =================
   const handleSaveAttendances = async (e) => {
@@ -136,10 +136,10 @@ export default function Settings({navigate,onGuard}) {
         }),
       });
       if (res.ok) {
-        localStorage.setItem("my_default_tratativa_phone", defaultTratativas.phone);
-        localStorage.setItem("my_default_tratativa_ticket", defaultTratativas.ticket);
-        showToast("Tratativas padrão sincronizadas na nuvem!");
-      }
+        localStorage.setItem("my_default_tratativa_phone:" + user.id, defaultTratativas.phone);
+        localStorage.setItem("my_default_tratativa_ticket:" + user.id, defaultTratativas.ticket);
+        showToast("Tratativas padrão salvas!");
+      } else showToast("Não foi possível salvar as tratativas. Confira o limite de 2.000 caracteres.");
     } catch {
       showToast("Erro ao salvar. Verifique a conexão.");
     }
@@ -151,9 +151,9 @@ export default function Settings({navigate,onGuard}) {
       const payload = {
         systemPrompt: aiSettings.systemPrompt,
       };
-      if (aiSettings.geminiKey) payload.geminiKey = aiSettings.geminiKey;
-      if (aiSettings.openaiKey) payload.openaiKey = aiSettings.openaiKey;
-      if (aiSettings.groqKey) payload.groqKey = aiSettings.groqKey;
+      if (aiSettings.geminiKey !== '') payload.geminiKey = aiSettings.geminiKey;
+      if (aiSettings.openaiKey !== '') payload.openaiKey = aiSettings.openaiKey;
+      if (aiSettings.groqKey !== '') payload.groqKey = aiSettings.groqKey;
 
       const res = await fetch("/api/settings/ai", {
         method: "PUT",
@@ -172,7 +172,7 @@ export default function Settings({navigate,onGuard}) {
           groqConfigured: data.groqKey === '***configured***',
         }));
         showToast("Configurações da IA atualizadas!");
-      }
+      } else showToast('Não foi possível atualizar a IA. Confira os campos.');
     } catch {
       showToast("Erro ao salvar configurações da IA.");
     }
@@ -271,7 +271,7 @@ export default function Settings({navigate,onGuard}) {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          currentPassword: passwordForm.current,
+          oldPassword: passwordForm.current,
           newPassword: passwordForm.new,
         }),
       });
@@ -279,7 +279,8 @@ export default function Settings({navigate,onGuard}) {
 
       if (!res.ok) throw new Error(data.error || "Erro ao atualizar senha.");
 
-      showToast("Senha alterada com sucesso!");
+      localStorage.removeItem('deskhub_token');
+      window.dispatchEvent(new CustomEvent('auth:token-expired',{detail:{message:'Senha alterada. Entre novamente.'}}));
       setPasswordForm({ current: "", new: "", confirm: "" });
     } catch (err) {
       setPasswordError(err.message);
@@ -306,7 +307,7 @@ export default function Settings({navigate,onGuard}) {
       );
 
     try {
-      const res = await fetch("/api/register", {
+      const res = await fetch("/api/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newUserForm),
@@ -678,11 +679,12 @@ export default function Settings({navigate,onGuard}) {
                   <label className="text-xs font-bold text-green-700 dark:text-green-400 flex items-center gap-1">
                     Gemini (Google) — Prioridade
                     {aiSettings.geminiConfigured && <span className="text-[10px] bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300 px-2 py-0.5 rounded-full">configurada</span>}
+                    {aiSettings.geminiConfigured && <button type="button" onClick={() => setAiSettings({...aiSettings, geminiKey: aiSettings.geminiKey===null ? "" : null})}>{aiSettings.geminiKey===null ? "Desfazer remoção" : "Remover ao salvar"}</button>}
                   </label>
                   <input
                     type="password"
                     placeholder={aiSettings.geminiConfigured ? "••••••••  (chave já configurada)" : "API Key Gemini: AIzaSy..."}
-                    value={aiSettings.geminiKey}
+                    value={aiSettings.geminiKey ?? ""}
                     onChange={(e) => setAiSettings({ ...aiSettings, geminiKey: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none dark:bg-slate-900/50 dark:border-slate-700 dark:text-slate-200"
                   />
@@ -693,11 +695,12 @@ export default function Settings({navigate,onGuard}) {
                   <label className="text-xs font-bold text-blue-700 dark:text-blue-400 flex items-center gap-1">
                     ChatGPT (OpenAI) — Fallback 1
                     {aiSettings.openaiConfigured && <span className="text-[10px] bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 px-2 py-0.5 rounded-full">configurada</span>}
+                    {aiSettings.openaiConfigured && <button type="button" onClick={() => setAiSettings({...aiSettings, openaiKey: aiSettings.openaiKey===null ? "" : null})}>{aiSettings.openaiKey===null ? "Desfazer remoção" : "Remover ao salvar"}</button>}
                   </label>
                   <input
                     type="password"
                     placeholder={aiSettings.openaiConfigured ? "••••••••  (chave já configurada)" : "API Key OpenAI: sk-..."}
-                    value={aiSettings.openaiKey}
+                    value={aiSettings.openaiKey ?? ""}
                     onChange={(e) => setAiSettings({ ...aiSettings, openaiKey: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none dark:bg-slate-900/50 dark:border-slate-700 dark:text-slate-200"
                   />
@@ -708,11 +711,12 @@ export default function Settings({navigate,onGuard}) {
                   <label className="text-xs font-bold text-orange-700 dark:text-orange-400 flex items-center gap-1">
                     Llama (Groq) — Fallback 2
                     {aiSettings.groqConfigured && <span className="text-[10px] bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300 px-2 py-0.5 rounded-full">configurada</span>}
+                    {aiSettings.groqConfigured && <button type="button" onClick={() => setAiSettings({...aiSettings, groqKey: aiSettings.groqKey===null ? "" : null})}>{aiSettings.groqKey===null ? "Desfazer remoção" : "Remover ao salvar"}</button>}
                   </label>
                   <input
                     type="password"
                     placeholder={aiSettings.groqConfigured ? "••••••••  (chave já configurada)" : "API Key Groq: gsk_..."}
-                    value={aiSettings.groqKey}
+                    value={aiSettings.groqKey ?? ""}
                     onChange={(e) => setAiSettings({ ...aiSettings, groqKey: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none dark:bg-slate-900/50 dark:border-slate-700 dark:text-slate-200"
                   />

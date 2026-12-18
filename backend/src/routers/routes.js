@@ -43,16 +43,10 @@ const authLimiter =
 // ROTAS PÚBLICAS
 // ==========================================================
 
-routes.get(
-  '/ping',
-  (req, res) =>
-    res.json({
-      status: 'API Online!'
-    })
-);
 
 routes.post(
   '/register',
+  (req,res,next) => process.env.ALLOW_SELF_REGISTRATION === 'true' ? next() : res.sendStatus(403),
   authLimiter,
   AuthController.register
 );
@@ -69,6 +63,52 @@ routes.post(
 // ==========================================================
 
 routes.use(authMiddleware);
+routes.post('/logout', async (req,res) => {
+  await require('../lib/prisma').authSession.update({
+    where:{id:req.sessionId},data:{revokedAt:new Date()}
+  });
+  res.sendStatus(204);
+});
+const limit = max => rateLimit({windowMs:60000,max,keyGenerator:req=>req.userId,standardHeaders:true,legacyHeaders:false});
+routes.get('/settings/global',requireAdmin,SettingController.getGlobal);
+routes.put('/settings/global',requireAdmin,SettingController.updateGlobal);
+routes.use('/me/password',limit(5));
+routes.use('/users',limit(30));
+routes.post('/users',requireAdmin,AuthController.register);
+routes.use('/ai/categorize',limit(12));
+routes.use('/attendances/search',limit(90));
+routes.use('/attendances',limit(240));
+let uploads = 0;
+routes.use('/nfe',limit(20),(req,res,next)=>{
+  if (req.method !== 'POST') return next();
+  if (uploads >= 2) return res.status(429).json({error:'Aguarde a análise em andamento.'});
+  uploads++;
+  res.once('close',()=>{ uploads--; });
+  next();
+});
+routes.use(['/notes','/messages','/shortcuts','/alerts'],(req,res,next)=>{
+  if (!['POST','PUT'].includes(req.method)) return next();
+  const body=req.body;
+  if (!body || typeof body!=='object' || Array.isArray(body) ||
+      (body.isPinned!==undefined && typeof body.isPinned!=='boolean')) return res.sendStatus(400);
+  for(const key of ['title','category','topic','command','type','status','content','description']) {
+    const v=body[key];
+    if (v==null && (v===undefined || key==='command')) continue;
+    if(typeof v!=='string'||v.length>(['content','description'].includes(key)?1000000:2048))
+      return res.sendStatus(400);
+  }
+  next();
+});
+routes.use(['/links','/quicklinks'], (req,res,next)=>{
+  if (!['POST','PUT'].includes(req.method)) return next();
+  const {title,url,category,favorite,command} = req.body || {};
+  if (((req.method==='POST' || url!==undefined) && !require('../lib/safeUrl')(url)) ||
+      ((req.method==='POST' || title!==undefined) && (typeof title!=='string'|| !title.trim() || title.length>300)) ||
+      (favorite!==undefined && typeof favorite!=='boolean') ||
+      [category,command].some(v=>v!=null && (typeof v!=='string'||v.length>2000)))
+    return res.status(400).json({error:'Verifique os campos e informe uma URL HTTP ou HTTPS.'});
+  next();
+});
 routes.use('/settings/description-shortcuts', require('../controllers/DescriptionShortcutController'));
 const company = require("../controllers/CnpjController");
 routes.post("/cnpj/lookup", company.limiter, company.lookup);

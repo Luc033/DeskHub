@@ -9,7 +9,7 @@ module.exports = {
       });
       return res.json(messages);
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('MessageController.js');
       return res.status(500).json({ error: 'Erro ao buscar mensagens' });
     }
   },
@@ -22,7 +22,7 @@ module.exports = {
       });
       return res.status(201).json(message);
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('MessageController.js');
       return res.status(500).json({ error: 'Erro ao criar mensagem' });
     }
   },
@@ -36,7 +36,7 @@ module.exports = {
       });
       return res.status(204).send();
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('MessageController.js');
       return res.status(500).json({ error: 'Erro ao deletar mensagem' });
     }
   },
@@ -54,7 +54,7 @@ module.exports = {
       if (!updated) return res.sendStatus(404);
       return res.json(updated);
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('MessageController.js');
       return res.status(500).json({ error: 'Erro ao atualizar mensagem' });
     }
   }

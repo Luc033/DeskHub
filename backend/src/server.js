@@ -2,7 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-require('dotenv').config();
+require('dotenv').config({quiet:true});
 
 const routes = require('./routers/routes');
 const securityConfig = require('./config/security');
@@ -17,7 +17,8 @@ try {
 
 const app = express();
 
-app.set('trust proxy', 1);
+app.set('trust proxy', ['loopback','uniquelocal']);
+app.use((req,res,next)=>{res.set('Cache-Control','no-store');next()});
 
 app.use(helmet());
 
@@ -35,30 +36,26 @@ if (process.env.NODE_ENV === 'production') {
 }
 app.use(helmet.contentSecurityPolicy({ directives: cspDirectives }));
 
+app.get('/ping', (req,res)=>res.json({status:'API Online!'}));
+
 const limiterGlobal = rateLimit(securityConfig.getRateLimitConfig().global);
-app.use(limiterGlobal);
+app.use((req,res,next)=>req.path === '/health' ? next() : limiterGlobal(req,res,next));
 
 app.use(cors(securityConfig.getCorsConfig()));
 
 app.use(express.json({ limit: '4mb', verify: require('./controllers/KpiHistory').verifyNumbers }));
-app.use(express.urlencoded({ limit: '4mb', extended: true }));
+app.use(express.urlencoded({ limit: '4mb', extended: false, parameterLimit: 100 }));
 
-app.use(routes);
-
-app.get('/health', (req, res) => {
-  res.json({ status: 'OK', timestamp: new Date().toISOString() });
+app.get('/health', async (req,res) => {
+  try {
+    await require('./lib/prisma').authSession.findFirst({select:{id:true}});
+    res.json({status:'OK'});
+  } catch { res.status(503).json({status:'unavailable'}); }
 });
-
+app.use(routes);
 app.use((err, req, res, next) => {
   logger.error('Erro não tratado', err);
-  
-  const isDev = process.env.NODE_ENV === 'development';
-  const status = err.status || 500;
-  
-  res.status(status).json({
-    error: isDev ? err.message : 'Erro interno do servidor',
-    ...(isDev && { stack: err.stack })
-  });
+  res.status(err.status >= 400 && err.status < 500 ? err.status : 500).json({error:'Falha na requisição'});
 });
 
 app.use((req, res) => {
@@ -67,7 +64,7 @@ app.use((req, res) => {
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
-  logger.info(`🚀 Servidor DeskHub rodando na porta ${PORT} (${process.env.NODE_ENV})`);
+  logger.info('Servidor DeskHub iniciado');
 });
 
 module.exports = app;

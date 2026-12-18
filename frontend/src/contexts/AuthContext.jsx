@@ -7,6 +7,11 @@ export function AuthProvider({ children }) {
   const [sessionExpiredMessage, setSessionExpiredMessage] = useState(null);
 
   function logout() {
+    if (localStorage.getItem('deskhub_token')) {
+      fetch('/api/logout',{method:'POST',keepalive:true}).then(r=>{
+        if (!r.ok && r.status !== 401) setSessionExpiredMessage('Não foi possível confirmar a revogação.');
+      }).catch(()=>setSessionExpiredMessage('Sem conexão. Sessão removida apenas deste navegador.'));
+    }
     localStorage.removeItem('deskhub_token');
     setUser(null);
   }
@@ -48,7 +53,7 @@ export function AuthProvider({ children }) {
         if (localStorage.getItem('deskhub_token') === recoveredToken) setUser(data);
       })
       .catch(() => {
-        if (localStorage.getItem('deskhub_token') === recoveredToken) logout();
+        if (localStorage.getItem('deskhub_token') === recoveredToken) setUser(null);
       })
       .finally(() => setLoading(false));
     }

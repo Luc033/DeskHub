@@ -1,18 +1,17 @@
 const prisma = require('../lib/prisma');
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
+const sessions = require('../lib/sessions');
+const passwords = require('../lib/password');
 const logger = require('../utils/logger');
-const SECRET = process.env.JWT_SECRET;
-const REFRESH_SECRET = process.env.REFRESH_SECRET;
 
 module.exports = {
   
   async register(req, res) {
-    const { name, email, password } = req.body;
+    const { name, email, password } = req.body ?? {};
 
     try {
-      if (!name || !email || !password) {
-        return res.status(400).json({ error: 'Nome, email e senha são obrigatórios' });
+      if (typeof name !== 'string' || typeof email !== 'string' || email.length>254 || !passwords.valid(password)) {
+        return res.status(400).json({ error: 'Confira nome, email e senha de 8 caracteres a 72 bytes.' });
       }
 
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -24,9 +23,6 @@ module.exports = {
         return res.status(400).json({ error: 'Nome deve ter entre 3 e 50 caracteres' });
       }
 
-      if (password.length < 8) {
-        return res.status(400).json({ error: 'Senha deve ter no mínimo 8 caracteres' });
-      }
 
       const userExists = await prisma.user.findFirst({
         where: { OR: [{ email }, { name }] }
@@ -40,7 +36,7 @@ module.exports = {
         });
       }
 
-      const hashedPassword = await bcrypt.hash(password, 12);
+      const hashedPassword = await passwords.hash(password);
 
       const user = await prisma.user.create({
         data: { name, email, password: hashedPassword, role: 'user' }
@@ -56,10 +52,10 @@ module.exports = {
   },
 
   async login(req, res) {
-    const { email, password } = req.body;
+    const { email, password } = req.body ?? {};
 
     try {
-      if (!email || !password) {
+      if (typeof email !== 'string' || email.length>254 || !passwords.valid(password,1)) {
         return res.status(400).json({ error: 'Email e senha são obrigatórios' });
       }
 
@@ -75,24 +71,12 @@ module.exports = {
         return res.status(401).json({ error: 'Email ou senha incorretos' });
       }
 
-      const token = jwt.sign(
-        { id: user.id, role: user.role },
-        SECRET,
-        { expiresIn: '9h' }
-      );
-
-      const refreshToken = jwt.sign(
-        { id: user.id, role: user.role },
-        REFRESH_SECRET,
-        { expiresIn: '7d' }
-      );
-
+      const token = await sessions.issue(user.id,user.password);
       const { password: _, ...userWithoutPassword } = user;
 
       return res.json({
         user: userWithoutPassword,
-        token,
-        refreshToken
+        token
       });
     } catch (error) {
       logger.error('Erro no login', error);
@@ -119,10 +103,10 @@ module.exports = {
   },
 
   async updateProfile(req, res) {
-    const { name } = req.body;
+    const { name } = req.body ?? {};
 
     try {
-      if (!name || name.length < 3) {
+      if (typeof name !== 'string' || name.length > 50 || name.length < 3) {
         return res.status(400).json({ error: 'Nome deve ter no mínimo 3 caracteres' });
       }
 
@@ -149,15 +133,15 @@ module.exports = {
   },
 
   async updatePassword(req, res) {
-    const { oldPassword, newPassword } = req.body;
+    const { oldPassword, newPassword } = req.body ?? {};
 
     try {
-      if (!oldPassword || !newPassword) {
+      if (!passwords.valid(oldPassword,1)) {
         return res.status(400).json({ error: 'Senha antiga e nova são obrigatórias' });
       }
 
-      if (newPassword.length < 8) {
-        return res.status(400).json({ error: 'Nova senha deve ter no mínimo 8 caracteres' });
+      if (!passwords.valid(newPassword)) {
+        return res.status(400).json({ error: 'Use pelo menos 8 caracteres e no máximo 72 bytes.' });
       }
 
       const user = await prisma.user.findUnique({
@@ -166,15 +150,10 @@ module.exports = {
 
       const isValid = await bcrypt.compare(oldPassword, user.password);
       if (!isValid) {
-        return res.status(401).json({ error: 'Senha atual incorreta' });
+        return res.status(400).json({ error: 'Senha atual incorreta' });
       }
 
-      const hashedPassword = await bcrypt.hash(newPassword, 10);
-
-      const updatedUser = await prisma.user.update({
-        where: { id: req.userId },
-        data: { password: hashedPassword }
-      });
+      const updatedUser = await sessions.change(req.userId,newPassword,user.password);
 
       const { password: _, ...userWithoutPassword } = updatedUser;
       return res.json(userWithoutPassword);
@@ -185,7 +164,7 @@ module.exports = {
   },
 
   async updateAvatar(req, res) {
-    const { avatar } = req.body;
+    const { avatar } = req.body ?? {};
 
     try {
       if (!avatar) {
@@ -193,7 +172,7 @@ module.exports = {
       }
 
       // Validar que é um data URI de imagem válido e limitar tamanho (~3MB em base64)
-      if (!avatar.startsWith('data:image/') || avatar.length > 3 * 1024 * 1024) {
+      if (typeof avatar !== 'string' || !/^data:image\/(png|webp|jpeg|gif);base64,/.test(avatar) || avatar.length > 3 * 1024 * 1024) {
         return res.status(400).json({ error: 'Avatar inválido. Envie uma imagem de até 2MB.' });
       }
 
@@ -240,19 +219,14 @@ module.exports = {
 
   async resetUserPassword(req, res) {
     const { id } = req.params;
-    const { newPassword } = req.body;
+    const { newPassword } = req.body ?? {};
 
     try {
-      if (!newPassword || newPassword.length < 8) {
-        return res.status(400).json({ error: 'Nova senha deve ter no mínimo 8 caracteres' });
+      if (!passwords.valid(newPassword)) {
+        return res.status(400).json({ error: 'Use pelo menos 8 caracteres e no máximo 72 bytes.' });
       }
 
-      const hashedPassword = await bcrypt.hash(newPassword, 12);
-
-      await prisma.user.update({
-        where: { id },
-        data: { password: hashedPassword }
-      });
+      await sessions.change(id,newPassword);
 
       return res.json({ message: 'Senha resetada com sucesso' });
     } catch (error) {

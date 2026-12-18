@@ -10,7 +10,7 @@ module.exports = {
       });
       return res.json(kpis);
     } catch (error) {
-      console.error(error);
+      require('../utils/logger').error('KpiController.js');
       return res.status(500).json({ error: 'Erro ao buscar KPIs' });
     }
   },
@@ -54,7 +54,7 @@ module.exports = {
       return res.json(kpi);
     } catch (error) {
       if (error.code === 'P2002') return res.status(409).json({ error: 'Atualize os indicadores.' });
-      console.error('Erro no KpiController:', error);
+      require('../utils/logger').error('KpiController.js');
       return res.status(500).json({ error: 'Erro ao atualizar KPI' });
     }
   },

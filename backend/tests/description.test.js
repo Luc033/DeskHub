@@ -7,7 +7,6 @@ assert.equal(url.pathname, '/deskhub_test');
 process.env.JWT_SECRET = randomUUID();
 process.env.REFRESH_SECRET = randomUUID();
 const db = require('../src/lib/prisma');
-const jwt = require('jsonwebtoken');
 const express = require('express');
 test('Atalhos pessoais, concorrência, limite, autorização e constraints', async (t) => {
   const [user, other] = [randomUUID(), randomUUID()];
@@ -29,6 +28,7 @@ test('Atalhos pessoais, concorrência, limite, autorização e constraints', asy
       password: '!',
     })),
   });
+  const tokens = await require("./sessions")([user, other]);
   const path = 'http://127.0.0.1:' + server.address().port + '/api/settings/description-shortcuts';
   const call = (method, body, id = '', owner = user) =>
     fetch(path + id, {
@@ -36,7 +36,7 @@ test('Atalhos pessoais, concorrência, limite, autorização e constraints', asy
       body: JSON.stringify(body),
       headers: {
         'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + jwt.sign({ id: owner, role: 'user' }, process.env.JWT_SECRET),
+        Authorization: 'Bearer ' + tokens.get(owner),
       },
     });
   assert.equal((await fetch(path)).status, 401);

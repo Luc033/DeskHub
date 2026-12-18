@@ -7,12 +7,12 @@ const prisma = require('../lib/prisma');
 async function callGemini(apiKey, prompt) {
   const genAI = new GoogleGenerativeAI(apiKey);
   const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
-  const result = await model.generateContent(prompt);
+  const result = await model.generateContent(prompt,{timeout:8000});
   return result.response.text().trim().replace(/['"]/g, '');
 }
 
 async function callOpenAI(apiKey, prompt) {
-  const client = new OpenAI.default({ apiKey });
+  const client = new OpenAI.default({ apiKey, timeout:8000, maxRetries:0 });
   const result = await client.chat.completions.create({
     model: "gpt-4o-mini",
     messages: [{ role: "user", content: prompt }],
@@ -25,6 +25,7 @@ async function callOpenAI(apiKey, prompt) {
 async function callGroq(apiKey, prompt) {
   const client = new OpenAI.default({
     apiKey,
+    timeout:8000, maxRetries:0,
     baseURL: "https://api.groq.com/openai/v1",
   });
   const result = await client.chat.completions.create({
@@ -38,6 +39,9 @@ async function callGroq(apiKey, prompt) {
 
 // ================= FALLBACK ENGINE =================
 
+let active=0;
+const pending=new Map();
+const attempts=[];
 async function categorizeWithFallback(aiConfig, prompt) {
   const providers = [];
 
@@ -60,12 +64,13 @@ async function categorizeWithFallback(aiConfig, prompt) {
 
   for (const provider of providers) {
     try {
+      while(attempts.length && attempts[0]<Date.now()-60000) attempts.shift();
+      if (attempts.length>=40) break;
+      attempts.push(Date.now());
       const category = await provider.fn();
-      console.log(`[IA] ${provider.name} respondeu: ${category}`);
       return { category, provider: provider.name, error: null };
-    } catch (error) {
-      const status = error.status || error.statusCode || 0;
-      console.warn(`[IA] ${provider.name} falhou (${status}): ${error.message?.substring(0, 150)}`);
+    } catch {
+      continue;
     }
   }
 
@@ -78,10 +83,13 @@ async function categorizeWithFallback(aiConfig, prompt) {
 module.exports = {
   async categorize(req, res) {
     try {
-      const { text } = req.body;
+      if(process.env.ALLOW_EXTERNAL_AI!=='true') return res.json({category:'Outros'});
+      const text = req.body?.text;
+      if(typeof text!=='string' || text.length>10000 || /<\?xml|<nfe|bearer\s|api[_-]?key|password|senha/i.test(text))
+        return res.json({category:'Outros'});
       if (!text) return res.json({ category: "Outros" });
 
-      const sanitizedText = String(text).slice(0, 500).replace(/[`${}]/g, '');
+      const sanitizedText = text.slice(0,1024).replace(/\S+@\S+|(?:\d[.\/ -]?){8,}|(?:AIza|sk-|gsk_)\S+/g,'[privado]').slice(0,500).replace(/[`${}]/g, '');
 
       const aiConfig = await prisma.aiSetting.findUnique({
         where: { id: 'ai_config' }
@@ -98,7 +106,15 @@ Categorias válidas: Fiscal, Integrações, ERP, Logística, Minha conta, Financ
 
 Texto do atendimento: "${sanitizedText}"`;
 
-      const result = await categorizeWithFallback(aiConfig, prompt);
+      const keys=require('../lib/aiKeys');
+      for(const k of Object.values(keys.fields)) if(aiConfig[k]) aiConfig[k]=keys.open(k,aiConfig[k]);
+      const id=require('node:crypto').createHash('sha256').update(req.userId+prompt).digest('hex');
+      if(!pending.has(id)) {
+        if(active>=3) return res.status(429).json({category:'Outros'});
+        active++;
+        pending.set(id,categorizeWithFallback(aiConfig,prompt).finally(()=>{pending.delete(id);active--;}));
+      }
+      const result = await pending.get(id);
 
       if (result.error) {
         return res.status(503).json({ category: "Outros", error: result.error });
@@ -111,7 +127,6 @@ Texto do atendimento: "${sanitizedText}"`;
 
       return res.json({ category: normalized, provider: result.provider });
     } catch (error) {
-      console.error("[IA] Erro inesperado:", error);
       return res.status(500).json({ category: "Outros", error: "Erro interno ao consultar IA." });
     }
   },

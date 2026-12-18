@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const express = require('express');
 const path = require('node:path');
-const jwt = require('jsonwebtoken');
 const dbUrl = new URL(process.env.DATABASE_URL);
 assert.equal(dbUrl.hostname, '127.0.0.1');
 assert.equal(dbUrl.pathname, '/deskhub_test');
@@ -131,7 +130,7 @@ test('editores e consulta cadastral no formulário real', async (t) => {
   const text = '#tratativa-textarea',
     notes = '#anotacoes-textarea';
   const action = (name, label = 'tratativa') => p.click('[aria-label="' + name + ' — ' + label + '"]');
-  const token = jwt.sign({ id, role: 'user' }, process.env.JWT_SECRET);
+  const token = await require('../src/lib/sessions').issue(id);
   await p.evaluateOnNewDocument((token) => localStorage.setItem('deskhub_token', token), token);
   await p.goto(url);
   await set(1366, 768);

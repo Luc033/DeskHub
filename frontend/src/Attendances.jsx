@@ -102,10 +102,11 @@ const CATEGORY_STYLES = {
 };
 
 export default function Attendances({recovery,onConsumed,onDefer}) {
+  const {user} = useContext(AuthContext);
   // Helper function para obter a tratativa correta baseada no tipo
   const getDefaultTratativa = (type = "phone") => {
-    const phoneDefault = localStorage.getItem("my_default_tratativa_phone");
-    const ticketDefault = localStorage.getItem("my_default_tratativa_ticket");
+    const phoneDefault = localStorage.getItem("my_default_tratativa_phone:" + user.id);
+    const ticketDefault = localStorage.getItem("my_default_tratativa_ticket:" + user.id);
     const fallback = "Olá, tudo bem?\n\nMe chamo Lucas e conforme conversamos...";
 
     if (type === "phone") return phoneDefault || fallback;
@@ -178,7 +179,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
 
   const [selectedDate, setSelectedDate] = useState(operationalDate);
 
-  const {user} = useContext(AuthContext);
+
   const session = useRef(null);
   const timerRef = useRef(null);
   const manualCategory = useRef(false);
@@ -270,16 +271,16 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       .then((res) => res.json())
       .then((data) => {
         if (data) {
-          if (data.defaultTratativaPhone) {
-            localStorage.setItem("my_default_tratativa_phone", data.defaultTratativaPhone);
+          if (typeof data.defaultTratativaPhone === 'string') {
+            localStorage.setItem("my_default_tratativa_phone:" + user.id, data.defaultTratativaPhone);
           }
-          if (data.defaultTratativaTicket) {
-            localStorage.setItem("my_default_tratativa_ticket", data.defaultTratativaTicket);
+          if (typeof data.defaultTratativaTicket === 'string') {
+            localStorage.setItem("my_default_tratativa_ticket:" + user.id, data.defaultTratativaTicket);
           }
         }
       })
       .catch((err) => console.error("Erro ao sincronizar tratativas:", err));
-  }, []);
+  }, [user.id]);
 
   function openForm(draft, finalized = false, origin = 'recovery') {
     setEmojiTarget(null);setIsQuickAddOpen(false);

@@ -2,7 +2,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const express = require('express');
-const jwt = require('jsonwebtoken');
 const db = new URL(process.env.DATABASE_URL);
 assert.equal(db.hostname, '127.0.0.1');
 assert.equal(db.pathname, '/deskhub_test');
@@ -32,10 +31,11 @@ test('Deep Search • contrato HTTP, autorização, filtros, ranking e ciclo de 
       password: 'invalid',
     })),
   });
+  const tokens = await require("./sessions")(ids);
   const headers = (id) => ({
     'Content-Type': 'application/json',
     Authorization:
-      'Bearer ' + jwt.sign({ id, role: id === other ? 'admin' : 'user' }, process.env.JWT_SECRET),
+      'Bearer ' + tokens.get(id),
   });
   const request = (body, id = user) =>
     fetch(url + '/search', { method: 'POST', headers: headers(id), body: JSON.stringify(body) });

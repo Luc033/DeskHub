@@ -11,22 +11,14 @@ const originalFetch = window.fetch;
 const PUBLIC_ROUTES = ['/api/login', '/api/register'];
 
 window.fetch = async (resource, config) => {
-  const url = typeof resource === 'string' ? resource : resource.url;
-
-  // Only attach token to our own API calls (relative /api/ paths)
-  const isOwnApi = url.startsWith('/api/') || url.startsWith(window.location.origin + '/api/');
-  const isPublicRoute = PUBLIC_ROUTES.some(route => url.includes(route));
-
+  const url = new URL(resource instanceof Request ? resource.url : resource, document.baseURI);
+  const isOwnApi = url.origin === location.origin && url.pathname.startsWith('/api/');
+  const isPublicRoute = PUBLIC_ROUTES.includes(url.pathname);
   const token = isOwnApi && !isPublicRoute && localStorage.getItem('deskhub_token');
   if (token) {
-
-      config = {
-        ...(config || {}),
-        headers: {
-          ...(config?.headers || {}),
-          'Authorization': `Bearer ${token}`,
-        },
-      };
+    const headers = new Headers(config?.headers ?? resource?.headers);
+    headers.set('Authorization', 'Bearer ' + token);
+    config = {...config, headers, redirect:'error'};
   }
   const response = await originalFetch(resource, config);
   if (response.status === 401 && token && token === localStorage.getItem('deskhub_token')) {

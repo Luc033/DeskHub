@@ -2,7 +2,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const { randomUUID } = require('node:crypto');
-const jwt = require('jsonwebtoken');
 const path = require('node:path');
 
 // Exige banco local exclusivo, já inicializado, e build do frontend.
@@ -64,6 +63,10 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
   await prisma.user.createMany({
     data: users.map((id) => ({ id, name: 'Teste', email: id + '@example.invalid', password: hash })),
   });
+  await prisma.user.update({where:{id:a},data:{
+    defaultTratativaPhone:'Modelo de ligação',defaultTratativaTicket:'Modelo de ticket'
+  }});
+  const tokens = await require("./sessions")(users);
   const owners = [a, b, null];
   await prisma.attendance.createMany({
     data: owners.map((userId) => ({
@@ -85,7 +88,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       pausesMins: 61,
     })),
   });
-  const token = (id) => jwt.sign({ id, role: 'user' }, process.env.JWT_SECRET);
+  const token = (id) => tokens.get(id);
   const api = (id, route, body) =>
     fetch(url + '/api/' + route, {
       method: body ? (route === 'settings/kpi' ? 'PUT' : 'POST') : 'GET',
@@ -171,8 +174,8 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
   await page.emulateTimezone('Asia/Tokyo');
   await page.evaluateOnNewDocument((value) => {
     localStorage.setItem('deskhub_token', value);
-    localStorage.setItem('my_default_tratativa_phone', 'Modelo de ligação');
-    localStorage.setItem('my_default_tratativa_ticket', 'Modelo de ticket');
+    localStorage.setItem('my_default_tratativa_phone', 'Legado sem proprietário');
+    localStorage.setItem('my_default_tratativa_ticket', 'Legado sem proprietário');
     localStorage.setItem('my_missed_calls', '99');
     localStorage.setItem('my_pauses', '19:00');
   }, token(a));

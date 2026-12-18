@@ -1,6 +1,6 @@
 # 🚀 DeskHub Pro
 
-![Version](https://img.shields.io/badge/version-3.5.0-emerald.svg)
+![Version](https://img.shields.io/badge/version-3.5.5-emerald.svg)
 ![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?style=flat&logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat&logo=postgresql&logoColor=white)
@@ -19,7 +19,7 @@ O **DeskHub** é uma plataforma multi-tenant de produtividade e gestão de atend
 * 🤖 **Integração com IA (Gemini):** Classificação automática da categoria do atendimento baseada na descrição do problema usando o modelo Gemini 2.5 Flash/Pro.
 * 📊 **Dashboard de KPIs:** Gráficos interativos (Recharts) com cruzamento de dados de feriados nacionais, metas de produtividade diárias e controle de pausas.
 * 📢 **Quadro de Recados e Alertas:** Sistema de comunicação global para a equipe (Incidentes, Lembretes, Informativos) em tempo real.
-* 💾 **Backup Automatizado:** Rotina em background com Docker que realiza *dumps* compactados (`.sql.gz`) do banco de dados diariamente na máquina host.
+* 💾 **Backup verificado** com pg_dump em formato customizado, SHA-256, catálogo e ensaio de restauração isolada.
 
 ---
 
@@ -40,7 +40,7 @@ O **DeskHub** é uma plataforma multi-tenant de produtividade e gestão de atend
 
 **Infraestrutura:**
 * [Docker](https://www.docker.com/) & Docker Compose
-* `prodrigestivill/postgres-backup-local` (Imagem para Backup)
+* PowerShell 7 para backup e recuperação
 
 ---
 
@@ -51,11 +51,11 @@ O **DeskHub** é uma plataforma multi-tenant de produtividade e gestão de atend
 * Git para clonar o repositório.
 
 ### 2. Configuração de Variáveis de Ambiente
-Na pasta raiz do projeto e também dentro da pasta `backend`, crie os arquivos `.env` baseados nos arquivos de exemplo:
-```bash
-cp .env.production.example .env
+Na raiz da instalação use os nomes de variáveis do exemplo sanitizado. Nunca publique ou envie os valores. Para iniciar a 3.5.5, siga o [guia de atualização, instalação e recuperação](docs/OPERACAO-3.5.5.md). A configuração padrão restringe o acesso a http://127.0.0.1:5173.
 
-```
+## DeskHub 3.5.5 • Segurança e recuperação
+
+Consulte [a política de segurança](SECURITY.md), [as notas da candidata](RELEASE-3.5.5.md) e [a auditoria](docs/AUDITORIA-3.5.5.md). A primeira atualização exige backup e uma migration de sessões. A rotação das credenciais expostas é obrigatória. O código de versões anteriores continua disponível no histórico. Use o guia atual para a implantação, inclusive quando vier de uma versão mais antiga.
 
 ## DeskHub 3.5.0 • Produtividade e edição
 
@@ -138,7 +138,7 @@ A 3.2.1 recupera a migration histórica `20260612120000_add_user_tratativa_prefe
 
 #### Instalação nova ou migrations pendentes
 
-Com o PostgreSQL disponível e a imagem do backend construída, use `docker compose run --rm --no-deps backend npm run db:deploy`. O comando executa a verificação de tratativas antes de chamar o Prisma. O uso direto de `prisma migrate deploy` pula essa verificação. Em instalações existentes, confira antes o histórico completo e o backup.
+Com o PostgreSQL disponível e a imagem do backend construída, use `docker compose run --rm --no-deps backend sh -ec 'node scripts/check-tratativa.js && ./node_modules/.bin/prisma migrate deploy'`. O comando executa a verificação de tratativas antes de chamar o Prisma. O uso direto de `prisma migrate deploy` pula essa verificação. Em instalações existentes, confira antes o histórico completo e o backup.
 
 | Resultado de db:check | Procedimento |
 |---|---|
@@ -150,8 +150,8 @@ Com o PostgreSQL disponível e a imagem do backend construída, use `docker comp
 Somente em `REVIEW_BASELINE`, após comprovar a equivalência integral do SQL, a validade das migrations anteriores e a existência do backup, o responsável pelo banco pode registrar a execução prévia usando o Prisma. Não execute esta etapa se a migration já estiver registrada.
 
 ```powershell
-docker compose run --rm --no-deps backend npx prisma migrate resolve --applied 20260612120000_add_user_tratativa_preferences
-docker compose run --rm --no-deps backend npm run db:check
+docker compose run --rm --no-deps backend ./node_modules/.bin/prisma migrate resolve --applied 20260612120000_add_user_tratativa_preferences
+docker compose run --rm --no-deps backend node scripts/check-tratativa.js
 ```
 
 Confira `APPLIED` antes de considerar outras migrations. Não edite a tabela de histórico, não redefina o banco e não remova volumes de dados.
@@ -160,7 +160,7 @@ Para reproduzir a suíte, use Node 22 ou superior, Chromium e um banco PostgreSQ
 
 ```bash
 (cd frontend && npm ci && npm run lint && npm test && npm run build)
-(cd backend && npm ci && npx prisma generate && npm run db:deploy && npm test)
+(cd backend && npm ci && npx prisma generate && npm run db:deploy && node --test --test-concurrency=1 tests/*.test.js)
 ```
 
 A suíte usa contas efêmeras, uma API em porta local aleatória e o build do frontend. A BrasilAPI e os itens dos menus são simulados. Não use banco de produção, backups pessoais ou chaves reais.

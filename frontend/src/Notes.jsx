@@ -1,3 +1,4 @@
+import {safeUrl} from './lib/safeUrl';
 import React, { useState, useEffect, useRef } from 'react';
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -386,8 +387,7 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
 
     // ✅ SEGURANÇA: Validar protocolo da URL
     try {
-      const url = new URL(mediaUrl);
-      if (!['http:', 'https:'].includes(url.protocol)) {
+      if (!safeUrl(mediaUrl)) {
         showLocalToast("URL inválida. Use http:// ou https://");
         return;
       }
@@ -396,7 +396,7 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
       return;
     }
     
-    if (mediaUrl.includes('youtube.com') || mediaUrl.includes('youtu.be')) {
+    if (/(^|\.)(youtube\.com|youtu\.be)$/i.test(new URL(mediaUrl).hostname)) {
       editor.chain().focus().setYoutubeVideo({ src: mediaUrl }).run();
     } else {
       editor.chain().focus().setImage({ src: mediaUrl }).run();
