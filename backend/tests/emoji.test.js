@@ -96,6 +96,19 @@ test('HTTP PostgreSQL • conciliação, conflito, isolamento, aliases e arquivo
     command: 'legado',
   }));
   await db.emoji.createMany({ data: [...data, data[0]] });
+  const legacy = await db.emoji.findFirstOrThrow({
+    where: { userId: b, value: defaults[0].value },
+  });
+  const legacyPath = '/' + legacy.id;
+  await call(
+    legacyPath,
+    'PUT',
+    { previewIcon: 'Phone', previewColor: '#123456' },
+    b,
+  );
+  await call(legacyPath + '/reset', 'PUT', {}, b);
+  const stored = await db.emoji.findUniqueOrThrow({ where: { id: legacy.id } });
+  assert.deepEqual(stored, { ...legacy, revision: legacy.revision + 2 });
   const all = await call('/catalog', 'GET', undefined, b);
   assert.equal(all.items.filter((i) => !i.represented).length, 21);
   const value = '  ![X](test(a)?a#B)  ',
@@ -143,6 +156,18 @@ test('HTTP PostgreSQL • conciliação, conflito, isolamento, aliases e arquivo
   );
   assert.ok(
     (await call()).items.slice(0, 2).every((i) => i.previewIcon === 'Phone'),
+  );
+  const latest = await call();
+  await call('/' + shared.id, 'PUT', {
+    version: latest.version,
+    name: 'Variante',
+  });
+  await call(p, 'PUT', { version: latest.version, name: 'Conflito' }, a, 409);
+  assert.equal(
+    (await call('/catalog', 'GET', undefined, b)).visuals.some(
+      (v) => v.destination === 'test(a)?a#B',
+    ),
+    false,
   );
   const writes = await Promise.allSettled(
     ['A', 'B'].map((name) => call(p, 'PUT', { name, revision: 1 })),

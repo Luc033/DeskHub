@@ -152,7 +152,7 @@ test('Hub real e sincronização de emojis', async (t) => {
   await p.setViewport({ width: 1920, height: 1080 });
   await shot('06-hub');
   await p.evaluate(() => document.documentElement.classList.add('dark'));
-  await shot('07-escuro');
+  await shot('07-hub-escuro');
   await p.reload();
   await click('Emojis');
   await p.waitForSelector('[title="Entrega expressa"]');
@@ -200,7 +200,11 @@ test('Hub real e sincronização de emojis', async (t) => {
   await q.waitForFunction(() =>
     document.querySelector('.em-picker')?.innerText.includes('Novo atalho'),
   );
-  assert.equal((await draft()).form.tratativa, 'Acesse aqui');
+  // Autosave may already have acknowledged and removed the local draft.
+  const current =
+    (await draft())?.form ??
+    (await db.attendance.findFirstOrThrow({ where: { userId: id } }));
+  assert.equal(current.tratativa, 'Acesse aqui');
   await q.click('.em-picker input');
   await q.keyboard.type('entrega', { delay: 30 });
   await q.keyboard.press('Enter');
@@ -220,7 +224,16 @@ test('Hub real e sincronização de emojis', async (t) => {
   await shot('12-bruto', q);
   await q.click('[aria-label="Mostrar prévia formatada — tratativa"]');
   await delay(2000);
+  await q.waitForFunction(
+    (id) => !localStorage.getItem('deskhub:attendance-draft:v2:' + id),
+    {},
+    id,
+  );
   const before = await draft();
+  const persisted = () =>
+    db.attendance.findFirstOrThrow({ where: { userId: id } });
+  const original = await persisted();
+  assert.equal(original.tratativa, raw);
   let writes = 0;
   q.on('request', (r) => {
     if (r.url().includes('/api/attendances') && r.method() !== 'GET') writes++;
@@ -250,6 +263,7 @@ test('Hub real e sincronização de emojis', async (t) => {
   await delay(1700);
   assert.deepEqual(await draft(), before);
   assert.equal(writes, 0);
+  assert.deepEqual(await persisted(), original);
   await q.waitForSelector('.dh-inline-image .lucide-heart');
   await shot('13-historico', q);
   await q.focus(editor);

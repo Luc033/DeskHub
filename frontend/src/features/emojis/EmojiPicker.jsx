@@ -25,8 +25,10 @@ export default function EmojiPicker({ target, editorRef, onClose }) {
     const timer = setTimeout(reload, 0);
     return () => {
       clearTimeout(timer);
-      dialog.close();
-      previous?.focus({ preventScroll: true });
+      if (dialog.open) {
+        dialog.close();
+        previous?.focus({ preventScroll: true });
+      }
     };
   }, [reload]);
   useLayoutEffect(() => {
