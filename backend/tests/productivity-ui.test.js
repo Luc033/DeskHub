@@ -382,8 +382,16 @@ for (const firefox of [false, true])
       );
       assert.equal(draft.form.descricao, await value());
       assert.equal(finalized, 0);
+      assert.equal(await p.$('[data-attendance-open][data-closing=true]'), null);
+      await p.evaluate(() => {
+        window.exitCount = 0;
+        document.addEventListener('animationstart', e => {
+          if (e.animationName === 'attendance-collapse') window.exitCount++;
+        });
+      });
       await keys(finish, finish);
       await p.waitForSelector('#attendance-form', { hidden: true });
+      assert.equal(await p.evaluate(() => window.exitCount), 1);
       assert.equal(finalized, 1);
       const rows = await db.attendance.findMany({ where: { userId: id } });
       assert.equal(rows.length, 1);

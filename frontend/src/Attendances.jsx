@@ -118,6 +118,8 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   const [attendances, setAttendances] = useState([]);
   const [toast, setToast] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [closing, setClosing] = useState(null);
+  const modalBackdrop = useRef(null);
   const [isCurrentlyFinalized,setReadOnly]=useState(false);
   const [editorType,setEditorType]=useState('phone');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -305,7 +307,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
 
   useEffect(() => {
     let cancelled = false;
-    if (!autoCategory || !isModalOpen || isSubmitting || !form.descricao || form.descricao.length < 5) return;
+    if (!autoCategory || !isModalOpen || closing || isSubmitting || !form.descricao || form.descricao.length < 5) return;
 
     const timer = setTimeout(async () => {
       try {
@@ -337,7 +339,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     }, 1500);
 
     return () => { cancelled=true; clearTimeout(timer); };
-  }, [form.descricao,autoCategory,isModalOpen,isSubmitting]);
+  }, [form.descricao,autoCategory,isModalOpen,isSubmitting,closing]);
 
   async function reloadAttendances(day,signal){
     try{
@@ -392,11 +394,37 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       attendanceId:att?.id ?? null,attendanceType:type,form,base},att?.status==='finalized',att ? 'card' : 'new');
   }
 
+  function closeAttendance(defer = false) {
+    const backdrop = modalBackdrop.current;
+    if (!backdrop || closing) return;
+    // Se o usuário fechar durante a entrada, recolher a partir do tamanho atual.
+    const transform = getComputedStyle(backdrop.firstElementChild).transform;
+    setClosing({ defer, transform, opacity: getComputedStyle(backdrop).opacity });
+  }
+
+  const completeClose = useEffectEvent((defer) => {
+    setIsModalOpen(false);
+    setClosing(null);
+    if (defer) onDefer();
+  });
+
+  useLayoutEffect(() => {
+    if (!closing) return;
+    const panel = modalBackdrop.current.firstElementChild;
+    const exit = panel.getAnimations().find(a => a.animationName === 'attendance-collapse');
+    // Sem animação (movimento reduzido), desmontar antes do próximo quadro.
+    if (!exit) return completeClose(closing.defer);
+    let active = true;
+    const done = () => { if (active) completeClose(closing.defer); };
+    exit.finished.then(done, done);
+    return () => { active = false; };
+  }, [closing]);
+
   async function finish(finalize) {
-    if (submitting.current || isSubmitting || (finalize && isCurrentlyFinalized)) return;
+    if (closing || submitting.current || isSubmitting || (finalize && isCurrentlyFinalized)) return;
     if (finalize && !form.tratativa) return setSaveError('Preencha a tratativa final.');
     const active = session.current;
-    if (!active) return setIsModalOpen(false);
+    if (!active) return closeAttendance();
     submitting.current=true;
     clearTimeout(timerRef.current);
     setLookup(false);
@@ -406,8 +434,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       session.current=null;
       const copied = !finalize || await copyToClipboard(form.tratativa,'Atendimento finalizado e tratativa copiada!');
       if (copied) {
-        setIsModalOpen(false);
-
+        closeAttendance();
       } else {
         setLookup(false);
         setAutoCategory(false);
@@ -536,7 +563,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   }
 
   const handleModalBackgroundClick = (e) => {
-    if (e.target !== e.currentTarget) return;
+    if (closing || e.target !== e.currentTarget) return;
 
     e.preventDefault();
     if (tratativaRef.current) tratativaRef.current.focus();
@@ -798,11 +825,14 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       {isModalOpen && (
         <div
           data-attendance-open={context.origin}
+          ref={modalBackdrop}
+          data-closing={!!closing}
+          style={closing ? { '--exit-transform': closing.transform, '--exit-opacity': closing.opacity } : undefined}
           onMouseDown={handleModalBackgroundClick}
           className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4 animate-in fade-in"
         >
           <div
-            inert={isSubmitting}
+            inert={isSubmitting || !!closing}
             className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl h-[95vh] flex flex-col animate-in slide-in-from-bottom-4 overflow-hidden dark:bg-slate-900 dark:border dark:border-slate-700"
             onClick={() => setActiveDropdown(null)}
           >
@@ -902,6 +932,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                 disabled={isSubmitting}
                 className="text-slate-500 hover:text-slate-800 hover:bg-slate-200 px-4 py-2 rounded-xl transition-colors shrink-0 font-semibold text-sm dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
               >
+                <X size={16} className="inline mr-1" aria-hidden="true" />
                 Fechar
               </button>
             </div>
@@ -924,7 +955,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   </label>
                   <DescriptionShortcutPicker key={context.draftId} input={descriptionInput} type={editorType}
                     form={form} readOnly={isCurrentlyFinalized} change={changeDescription}
-                    blocked={!!(isSubmitting || popup || isCategoryMenuOpen || activeDropdown || emojiTarget || isQuickAddOpen)}
+                    blocked={!!(closing || isSubmitting || popup || isCategoryMenuOpen || activeDropdown || emojiTarget || isQuickAddOpen)}
                     finish={handleFinalize} copy={copyToClipboard} notify={showToast}/>
                   </div>
                   <div className="relative">
@@ -1220,15 +1251,14 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                     }
                     clearTimeout(timerRef.current);
                     session.current=null;
-                    setIsModalOpen(false);
-                    onDefer();
+                    closeAttendance(true);
                   }}>Manter rascunho e sair</button>
               )}
               {isCurrentlyFinalized ? (
                 <button
                   type="button"
                   onClick={async () => {
-                    if (await copyToClipboard(form.tratativa, "Copiado e fechado!")) setIsModalOpen(false);
+                    if (await copyToClipboard(form.tratativa, "Copiado e fechado!")) closeAttendance();
                   }}
                   className="px-6 py-2.5 rounded-xl font-bold text-white bg-[#1FA697] hover:bg-[#188075] flex items-center gap-2 shadow-sm transition-colors text-sm dark:bg-[#175676] dark:hover:bg-[#114058]"
                 >

@@ -92,6 +92,14 @@
     opacity: 1;
   }
 }
+@keyframes attendance-collapse {
+  from { transform: var(--exit-transform); }
+  to { transform: scale(0.65); }
+}
+@keyframes attendance-fade-out {
+  from { opacity: var(--exit-opacity); }
+  to { opacity: 0; }
+}
 @keyframes attendance-expand {
   from {
     transform: scale(0.65);
@@ -127,6 +135,12 @@
   [data-attendance-open]:not([data-attendance-open='recovery']) > div:first-child {
     animation: attendance-expand 0.62s cubic-bezier(0.25, 0.65, 0.25, 1);
     transform-origin: center;
+  }
+  [data-attendance-open][data-closing='true'] {
+    animation: attendance-fade-out 0.2s ease-in 0.42s both;
+  }
+  [data-attendance-open][data-closing='true'] > div:first-child {
+    animation: attendance-collapse 0.62s cubic-bezier(0.75, 0, 0.75, 0.35) both;
   }
 }
 @media (prefers-reduced-motion: reduce) {

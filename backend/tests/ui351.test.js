@@ -183,12 +183,31 @@ for (const firefox of [false, true])
           return [style.animationName, style.animationDuration];
         }), ['attendance-expand', '0.62s']);
       }
+      await p.evaluate(() => {
+        window.exits = [];
+        document.addEventListener('animationstart', e => {
+          if (e.animationName === 'attendance-collapse') {
+            window.exits.push([e.target.inert, getComputedStyle(e.target).animationDuration]);
+          }
+        });
+      });
       for (const finalized of [true, false]) {
         await p.click(finalized ? '.dh-results article:not(.progress) h4' : '.dh-results article.progress h4');
         await checkEntrance('card', finalized);
-        await click('Fechar');
+        if (finalized) await p.click('[data-attendance-open] button .lucide-x');
+        else await p.mouse.click(4, 4);
         await p.waitForSelector('#attendance-form', {hidden:true});
         await p.waitForSelector('.dh-results mark');
+      }
+      assert.deepEqual(await p.evaluate(() => window.exits), [[true, '0.62s'], [true, '0.62s']]);
+      if (!firefox) {
+        await p.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+        await p.click('.dh-results article:not(.progress) h4');
+        await p.waitForSelector('#attendance-form');
+        await click('Copiar e fechar');
+        await p.waitForSelector('#attendance-form', {hidden:true});
+        assert.equal(await p.evaluate(() => window.exits.length), 2);
+        await p.emulateMediaFeatures([]);
       }
       await resize(390, 844);
       assert.ok(await p.$eval('.dh-results', (el) => el.scrollWidth <= el.clientWidth + 1));
@@ -337,6 +356,9 @@ for (const firefox of [false, true])
           await shots('abertura-' + time);
         }
       }
+      await click('Fechar');
+      await p.waitForSelector('#attendance-form', {hidden:true});
+      assert.equal(await p.evaluate(() => window.exits.length), 3);
       assert.deepEqual(errors, []);
     },
   );
