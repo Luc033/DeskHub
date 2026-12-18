@@ -10,6 +10,7 @@ datasource db {
 // ================= USUÁRIOS E SEGURANÇA =================
 
 model User {
+  emojiVisuals EmojiVisual[]
   snapshots CnpjSnapshot[]
   misses CnpjMiss[]
   defaultTratativaPhone  String? @db.Text
@@ -92,7 +93,22 @@ model QuickLink {
   @@map("quicklinks")
 }
 
+model EmojiVisual {
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  digest String @db.Char(64)
+  destination String
+  previewIcon String
+  previewColor String
+  @@id([userId, digest])
+}
+
 model Emoji {
+  defaultKey String?
+  archivedAt DateTime?
+  revision Int @default(0)
+  @@unique([userId, defaultKey])
+  @@index([userId, archivedAt])
   id        String   @id @default(uuid())
   name      String
   value     String
