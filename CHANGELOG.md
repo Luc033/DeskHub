@@ -1,6 +1,6 @@
 # Changelog
 
-## [3.5.0] — Em homologação
+## [3.5.0] — 2026-12-18
 
 - Até 30 atalhos pessoais para a descrição. O seletor apresenta os três grupos e identifica posições livres, inativas ou incompatíveis.
 - Atalhos para preenchimento e cópia de campos. Finalização explícita pelo botão ou Ctrl + Shift + Enter, com proteção contra acionamentos simultâneos.

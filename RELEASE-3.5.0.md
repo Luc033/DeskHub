@@ -1,6 +1,6 @@
-# DeskHub 3.5.0 • Candidata para homologação
+# DeskHub 3.5.0 • Produtividade, atalhos e experiência de edição
 
-**Estado em 18/12/2026** — desenvolvimento local na branch `codex/deskhub-3.5.0`, sobre a [3.4.1](RELEASE-3.4.1.md). Sem publicação no GitHub. O banco de uso diário não recebeu a migração. A validação usou contas e dados sintéticos.
+**Versão aprovada em 18/12/2026** sobre a [3.4.1](RELEASE-3.4.1.md). A validação automatizada usou dados sintéticos. A instalação local recebeu a migração após backup e teste de restauração. As 24 migrações foram conferidas e o usuário aprovou a versão após os testes locais.
 
 - [Como usar e testar fisicamente os atalhos](docs/ATALHOS-3.5.0.md)
 - [Guia PowerShell, backup e migração](docs/ATUALIZAR-3.5.0.md)
@@ -32,7 +32,7 @@ As referências curtas de testes correspondem aos arquivos em `backend/tests` e 
 
 | Seção | Implementado | Testado e resultado | Evidência | Limitação ou pendência |
 |---|---|---|---|---|
-| 1–2 Base e preservação | Sim | Git confirmou `main` e `v3.4.1` no mesmo commit. SQL antigo sem diferenças | `git diff v3.4.1 HEAD -- backend/prisma/migrations` | Sem publicação e sem alterações no banco em uso |
+| 1–2 Base e preservação | Sim | A base foi a tag `v3.4.1`. SQL antigo sem diferenças | `git diff v3.4.1 v3.5.0 -- backend/prisma/migrations` | Contagens preservadas na instalação local |
 | 3–3.1 Preferências pessoais | Sim | Cadastro e edição do estado no navegador, atualização e exclusão por API | UI, API, capturas | Confirmar cancelamento e exclusão por mouse na homologação |
 | 3.2 Limite | Sim | 30 posições válidas, 31ª rejeitada, inativos reservam posição, concorrência com uma criação e um conflito | API, teclas | Sem ensaio de carga prolongada |
 | 3.3 Interface | Sim | Contador, grupos, formulário e controles nos dois temas | Configurações e cadastro | Estado visual com as 30 posições ocupadas não capturado |
@@ -58,7 +58,7 @@ As referências curtas de testes correspondem aos arquivos em `backend/tests` e 
 | 25.1–25.5 Novos fluxos | Sim | API, teclado, edição e navegadores aprovados nos recortes acima | Dois relatórios anexos | Pendências físicas discriminadas por linha |
 | 25.6 Regressão | Sim | Hub, catálogo, busca, numeração diária, KPIs, snapshots, editor, recuperação e clipboard aprovados | Regressão, search.test.js, emoji-ui.test.js, kpi.test.js | BrasilAPI real não consultada. Suíte completa anterior ao último ajuste visual |
 | 26–27 Entrega | Sim | Reprodução, desenvolvimento, QA e documentação. Quatro blocos PowerShell passaram no parser | Guia, mapa, inventário e capturas | Guia completo não executado sobre instalação real |
-| 28 Homologação | Preparada | Evidências disponíveis localmente | Esta matriz | Liberação depende da validação física e autorização |
+| 28 Homologação | Aprovada | Teste local e autorização do usuário | Esta matriz | Sem certificação de todas as combinações físicas de teclado |
 
 ## Ensaio da migração
 
@@ -68,6 +68,6 @@ Em PostgreSQL temporário, a sequência inicial veio da tag 3.4.1. Foi criado um
 
 - `c1dff18` — base publicada da 3.4.1.
 - `a9ed74e` — código de homologação, migração e testes da 3.5.0.
-- `docs(qa): documenta a homologação local do DeskHub 3.5.0` — matriz, orientações e evidências. Consulte `git log --oneline v3.4.1..codex/deskhub-3.5.0` para os hashes.
+- `0ba2d68` — matriz, orientações e evidências. Consulte `git log --oneline v3.4.1..v3.5.0` para a lista completa.
 
 A [relação de arquivos](docs/qa-3.5.0/arquivos.txt) inclui código, testes, documentação e evidências. Confira o conjunto com `git diff --name-status v3.4.1 HEAD`.

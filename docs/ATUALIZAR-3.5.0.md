@@ -1,6 +1,6 @@
 # DeskHub 3.5.0 • Atualização local no Windows
 
-Candidata de homologação a partir de `v3.4.1` (23 migrações válidas). O ensaio automatizado usou somente PostgreSQL 16 descartável. Use uma cópia isolada com dados sintéticos para homologar. Reserve a instalação real para depois da autorização. Os comandos abaixo são para o Compose de desenvolvimento no mesmo diretório da instalação, com PowerShell 7.4 ou superior.
+Atualização a partir de `v3.4.1` (23 migrações válidas). O ensaio automatizado usou PostgreSQL 16 descartável. Use uma cópia isolada com dados sintéticos para homologar. Os comandos abaixo são para o Compose de desenvolvimento no mesmo diretório da instalação, com PowerShell 7.4 ou superior.
 
 ## Antes de gravar
 
@@ -17,7 +17,8 @@ docker compose ps
 if (git status --porcelain) { throw 'Preserve as alterações locais antes de continuar.' }
 $base = git rev-parse 'v3.4.1^{commit}'
 if ($base -ne 'c1dff184e4b14c762d618d0a23673469fcaa4540') { throw 'Base inesperada.' }
-$destino = git rev-parse 'codex/deskhub-3.5.0^{commit}'
+git fetch origin tag v3.5.0
+$destino = git rev-parse 'v3.5.0^{commit}'
 git merge-base --is-ancestor $base $destino
 $nova = '20261218000300_description_shortcuts'
 $mudancas = @(git diff --name-status $base $destino -- backend/prisma/migrations)
@@ -77,7 +78,7 @@ Write-Host "Backup verificado em $file"
 A branch local deve corresponder ao código revisado. Verifique o hash do destino. A versão não adiciona pacotes npm. Se o ambiente já tiver imagens compatíveis, use os volumes montados e gere o cliente Prisma. Para construir imagens quando necessário, execute separadamente `docker compose build backend` e, somente depois que terminar, `docker compose build frontend`. Reaproveite o cache. PostgreSQL e analisador não precisam de rebuild.
 
 ```powershell
-git switch codex/deskhub-3.5.0
+git switch --detach v3.5.0
 if ((git rev-parse HEAD) -ne $destino -or (git status --porcelain)) { throw 'Código inesperado.' }
 if ((Get-FileHash "backend/prisma/migrations/$nova/migration.sql").Hash -ne 'C3A8357CC22E117AEDB1AD0B2AFD2714CAF4FA98920BC758152A3DE33A6436D1') { throw 'SQL inesperado.' }
 if (@(Get-ChildItem backend/prisma/migrations -Directory).Count -ne 24) { throw 'Conjunto incorreto.' }
