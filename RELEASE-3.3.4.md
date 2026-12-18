@@ -1,6 +1,6 @@
 # DeskHub 3.3.4 • auditoria para homologação
 
-**Situação** — candidato local na branch `release/editor-cnpj`. A liberação depende de validação externa, dos builds limpos e da autorização do responsável. A referência de entrega é v3.3.3 (eda8555), incluindo o formulário de finalizados. A main de origem e38f564 só acrescentou os dois documentos do responsável. A v3.3.2 (8863a2e) serviu de referência comparativa.
+**Situação** — publicação autorizada pelo responsável em 18/12/2026 com o ajuste de rodapé de `96fe62e`. O modal exibe apenas a data e hora originais da consulta e o botão Fechar no rodapé. O teste no Chromium passou novamente. As limitações de validação externa e de builds descritas abaixo permanecem registradas. A referência de entrega é v3.3.3 (eda8555), incluindo o formulário de finalizados. A main de origem e38f564 só acrescentou os dois documentos do responsável. A v3.3.2 (8863a2e) serviu de referência comparativa.
 
 ## 1 a 3. Integridade, escopo e base
 

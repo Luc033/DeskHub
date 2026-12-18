@@ -1,6 +1,6 @@
 # Changelog
 
-## [3.3.4] — Em homologação
+## [3.3.4] — 2026-12-18
 
 - Comandos Markdown, teclado, listas, links e catálogo de ícones nos dois editores. Finalizados mantêm o formulário somente leitura.
 - Cópia formatada, identidade cadastral e consulta de snapshots históricos em seis abas.

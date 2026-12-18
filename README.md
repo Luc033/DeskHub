@@ -57,7 +57,7 @@ cp .env.production.example .env
 
 ```
 
-## DeskHub 3.3.4 — candidato para homologação
+## DeskHub 3.3.4
 
 A versão do produto vem de `frontend/package.json` e aparece no rodapé das páginas autenticadas. Consulte o [changelog](CHANGELOG.md) e o [relatório de validação](RELEASE-3.3.4.md).
 
