@@ -38,7 +38,19 @@ function dispatch(view, changes, from, to = from) {
 }
 function protectedRange(state, kind) {
   const { from, to } = state.selection.main;
-  const { tokens, fences } = analysis(state.doc);
+  const { tokens, fences, text } = analysis(state.doc);
+  // Não repartir URLs avulsas. O destino de um link já é protegido pelo token.
+  const line = state.doc.lineAt(from);
+  const last = state.doc.lineAt(to);
+  for (const url of text.slice(line.from, last.to).matchAll(/https?:\/\/[^\s]+/gi)) {
+    const a = line.from + url.index,
+      b = a + url[0].length;
+    if (
+      ((from > a && from < b) || (to > a && to < b)) &&
+      !tokens.some((t) => ['link', 'image'].includes(t.kind) && t.from < a && a < t.to)
+    )
+      return true;
+  }
   if (fences.some(([a, b]) => a <= to && from <= b)) return true;
   return tokens.some((t) => {
     if (
@@ -49,6 +61,8 @@ function protectedRange(state, kind) {
     )
       return false;
     if (['link', 'image'].includes(t.kind)) return true;
+    if (kind === t.kind && ((from === t.start && to >= t.to) || (to === t.end && from <= t.from)))
+      return false;
     return (t.kind === 'code' && kind !== 'code') || from < t.start || to > t.end;
   });
 }
@@ -84,7 +98,15 @@ function style(view, kind, warn) {
   if (s.empty) {
     const t = tokens.find((t) => t.kind === kind && t.start <= a && a <= t.end);
     if (t && a === t.end) return dispatch(view, [], t.to);
-    if (t) return refuse();
+    if (t) {
+      // Dividir apenas quando o parser reconhece os dois lados.
+      const split = mark + mark;
+      const next = view.state.changes({ from: a, insert: split }).apply(doc);
+      const parts = analysis(next).tokens.filter((part) => part.kind === kind);
+      if (parts.some((p) => p.end === a) && parts.some((p) => p.start === a + split.length))
+        return dispatch(view, { from: a, insert: split }, a + n);
+      return refuse();
+    }
     if (
       a >= n &&
       text.slice(a - n, a + n) === mark + mark &&
@@ -102,6 +124,11 @@ function style(view, kind, warn) {
     let x = a + m.index,
       y = x + m[0].length;
     if (!m[0].trim()) continue;
+    // Ao repetir uma ação com vários parágrafos, os delimitadores intermediários estão na seleção.
+    const first = tokens.find((t) => t.kind === kind && t.start === x && t.to === y);
+    const last = tokens.find((t) => t.kind === kind && t.from === x && t.end === y);
+    if (first) x = first.from;
+    if (last) y = last.to;
     const containing = tokens.find(
       (t) => t.kind === kind && ((t.start <= x && y <= t.end) || (t.from === x && t.to === y)),
     );
@@ -168,7 +195,14 @@ export function run(view, kind, { warn = () => {}, open = () => {} } = {}) {
     const existing =
       kind === 'link' &&
       analysis(doc).tokens.find((t) => t.kind === 'link' && t.from <= s.from && s.to <= t.to);
-    if (!existing && protectedRange(view.state, kind)) {
+    if (
+      !existing &&
+      (protectedRange(view.state, kind) ||
+        (kind === 'link' &&
+          analysis(doc).tokens.some(
+            (t) => ['link', 'image'].includes(t.kind) && s.from < t.to && t.from < s.to,
+          )))
+    ) {
       warn('Selecione fora do código, imagem ou link.');
       return true;
     }

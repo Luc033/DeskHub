@@ -126,10 +126,14 @@ function service({
     return flights.get(key);
   };
 }
-async function prune(db = prisma, now = Date.now()) {
-  await db.cnpjMiss.deleteMany({ where: { retryAt: { lte: new Date(now) } } });
+async function prune(db = prisma, now = Date.now(), userId) {
+  await db.cnpjMiss.deleteMany({ where: { userId, retryAt: { lte: new Date(now) } } });
   return db.cnpjSnapshot.deleteMany({
-    where: { fetchedAt: { lt: new Date(now - config.ttl - 30 * day) }, attendances: { none: {} } },
+    where: {
+      userId,
+      fetchedAt: { lt: new Date(now - config.ttl - 30 * day) },
+      attendances: { none: {} },
+    },
   });
 }
 module.exports = { service, nextSlot, protection, prune };

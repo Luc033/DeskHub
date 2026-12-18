@@ -36,7 +36,14 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     if (req.body.query === 'atrasada') return setTimeout(() => res.json({ items: [], total: 0 }), 850);
     next();
   });
-  app.post('/api/cnpj/lookup',(_req,res)=>res.status(503).json({code:'UNAVAILABLE'}));
+  app.post('/api/cnpj/lookup', require('../src/middlewares/auth'), async (req, res) => {
+    const cnpj = req.body.cnpj;
+    const companyName = 'Empresa simulada';
+    const snapshot = await prisma.cnpjSnapshot.create({
+      data: { cnpj, userId: req.userId, payload: { cnpj, razao_social: companyName } },
+    });
+    res.json({ cnpj, companyName, snapshotId: snapshot.id });
+  });
   app.use('/api', routes);
   const server = app.listen(0, '127.0.0.1');
   await require('node:events').once(server, 'listening');
@@ -183,13 +190,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
         contentType: 'application/json',
         body: JSON.stringify([{ id: '1', name: 'Atalho', title: 'Atalho', command: 'xyz', ...item }]),
       });
-    if (request.url().startsWith('https://brasilapi.com.br/')) {
-      return request.respond({
-        headers: { 'Access-Control-Allow-Origin': '*' },
-        contentType: 'application/json',
-        body: JSON.stringify({ razao_social: 'Empresa simulada' }),
-      });
-    }
+    if (request.url().startsWith('https://brasilapi.com.br/')) return request.abort();
     return request.continue();
   });
   await page.goto(url);
@@ -536,15 +537,27 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
         const [left, right] = panels.map((el) => el.closest('.cm-editor').getBoundingClientRect());
         return {
           fields: [...form.querySelectorAll('input')].map((el) => el.readOnly),
-          editors: panels.map((el) => !el.isContentEditable && el.getAttribute('aria-readonly') === 'true'),
+          editors: panels.map(
+            (el) => !el.isContentEditable && el.getAttribute('aria-readonly') === 'true',
+          ),
           aligned: left.top === right.top && left.right < right.left && left.height > 0,
-          disabled: [...form.querySelectorAll('button:disabled')].map((b) => b.innerText.trim()).filter(Boolean),
+          disabled: [...form.querySelectorAll('button:disabled')]
+            .map((b) => b.innerText.trim())
+            .filter(Boolean),
         };
       });
       assert.deepEqual(state.fields, [true, true, true]);
       assert.deepEqual(state.editors, [true, true]);
       assert.ok(state.aligned);
-      assert.deepEqual(state.disabled, ['Novo', 'Mensagens', 'Emojis', 'Rotas', 'Links', 'Limpar', 'Limpar']);
+      assert.deepEqual(state.disabled, [
+        'Novo',
+        'Mensagens',
+        'Emojis',
+        'Rotas',
+        'Links',
+        'Limpar',
+        'Limpar',
+      ]);
     }
     await checkFinalizedLayout();
     const openedNumber = await page.$eval('.dh-results h3', (h) =>
@@ -751,7 +764,9 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await new Promise((resolve) => setTimeout(resolve, 1700));
     assert.equal(await page.$eval(notes, (el) => el.textContent), 'interno');
     if (process.env.FINAL_SHOTS) {
-      await page.waitForFunction(() => !document.body.innerText.includes('Atendimento finalizado e tratativa copiada'));
+      await page.waitForFunction(
+        () => !document.body.innerText.includes('Atendimento finalizado e tratativa copiada'),
+      );
       await page.screenshot({ path: path.join(process.env.FINAL_SHOTS, 'finalizado.png') });
     }
     await page.click('[aria-label="Mostrar Markdown bruto — tratativa"]');
@@ -919,7 +934,10 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await wait('Copie a tratativa manualmente');
     await checkFinalizedLayout();
     await page.click('[aria-label="Mostrar Markdown bruto — tratativa"]');
-    assert.equal(await page.$eval(editor + ' .cm-line', (el) => el.textContent), ticketText.split('\n')[0]);
+    assert.equal(
+      await page.$eval(editor + ' .cm-line', (el) => el.textContent),
+      ticketText.split('\n')[0],
+    );
     const ticket = await prisma.attendance.findUniqueOrThrow({ where: { id: ticketDraft.draftId } });
     assert.equal(ticket.type, 'ticket');
     assert.equal(ticket.status, 'finalized');

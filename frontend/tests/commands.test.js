@@ -66,3 +66,38 @@ test('teclado físico, composição e AltGr', () => {
   assert.equal(shortcut({ ...ev, altKey: true }), undefined);
   assert.equal(shortcut({ ...ev, isComposing: true }), undefined);
 });
+test('não cortar URL, repetir ação por bloco e sair no meio quando seguro', () => {
+  const u = mock('https://example.invalid/a', 10, 13);
+  run(u, 'bold');
+  assert.equal(u.text(), 'https://example.invalid/a');
+  const v = mock('um\n\ndois');
+  run(v, 'bold');
+  run(v, 'bold');
+  assert.equal(v.text(), 'um\n\ndois');
+  const h = mock('**abc**', 3, 3);
+  run(h, 'bold');
+  assert.equal(h.text(), '**a****bc**');
+  assert.equal(h.state.selection.main.head, 5);
+  const mixed = mock('**a** b');
+  run(mixed, 'bold');
+  run(mixed, 'bold');
+  assert.equal(mixed.text(), 'a b');
+});
+test('atalhos e Enter no meio de lista, alternância e indentação', () => {
+  const v = mock('  - abc', 5, 5);
+  run(v, 'enter');
+  assert.equal(v.text(), '  - a\n  - bc');
+  const l = mock('1. A\n2. B');
+  run(l, 'ordered');
+  assert.equal(l.text(), 'A\nB');
+  for (const [code, kind] of [
+    ['Digit8', 'bullet'],
+    ['Digit7', 'ordered'],
+  ])
+    assert.equal(shortcut({ code, key: '', ctrlKey: true, shiftKey: true }), kind);
+  assert.equal(shortcut({ key: 'Enter', shiftKey: true }), undefined);
+});
+test('combinações incompletas não expõem ênfase quebrada', () => {
+  for (const s of ['***x*', '***x**', '***x'])
+    assert.equal(pressed(mock(s, 3, 4).state, 'italic'), false);
+});

@@ -14,6 +14,15 @@ test('identificador, privacidade e limites de resposta', async () => {
     qsa: [{ cpf: '12345678900', token: 'a', cpf_representante: '***123***' }],
   };
   const data = clean(raw, cnpj);
+  const partial = await request(cnpj, async (url, options) => {
+    assert.equal(url, 'https://brasilapi.com.br/api/cnpj/v1/' + cnpj);
+    assert.equal(options.redirect, 'error');
+    return Response.json({ cnpj, porte: 'Exemplo' });
+  });
+  assert.equal(partial.status, 200);
+  assert.equal(partial.payload.razao_social, undefined);
+  assert.equal((await request(cnpj, async () => new Response('<html>'))).status, 503);
+
   assert.equal(data.capital_social, 0);
   assert.equal(data.opcao_pelo_mei, false);
   assert.equal(data.qsa[0].token, undefined);
@@ -149,6 +158,21 @@ test('HTTP autenticado, cache compartilhado e snapshots históricos', async (t) 
     (await (await api(a, '/attendances/' + row.id, { notes: 'ok' }, 'PUT')).json()).cnpjSnapshotId,
     snap,
   );
+  const samples = async (label, fn) => {
+    const results = [];
+    for (let i = 0; i < 30; i++) {
+      const start = performance.now();
+      await fn();
+      results.push(performance.now() - start);
+    }
+    results.sort((a, b) => a - b);
+    console.log(label, 'ms p50/p95', results[14].toFixed(2), results[28].toFixed(2));
+  };
+  await samples('cache', () => two(a, cnpj));
+  await samples('detalhe HTTP', async () => (await api(a, url)).json());
+  await samples('lista HTTP', async () => (await api(a, '/attendances')).json());
+  const [indexed] = await db.$queryRaw`SELECT company FROM dh_search WHERE id=${row.id}`;
+  assert.match(indexed.company, /nome sintetico/i);
   const legacy = await db.attendance.create({
     data: {
       type: 'phone',
@@ -188,7 +212,7 @@ test('HTTP autenticado, cache compartilhado e snapshots históricos', async (t) 
   now += config.ttl + 1;
   assert.notEqual((await one(a, cnpj)).snapshotId, snap);
   await assert.rejects(db.cnpjSnapshot.update({ where: { id: snap }, data: { payload: {} } }));
-  await prune(db, now + config.ttl * 3);
+  await prune(db, now + config.ttl * 3, a);
   assert.equal((await api(a, url)).status, 200);
   assert.equal(await db.cnpjSnapshot.count({ where: { userId: a } }), 1);
 });

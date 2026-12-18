@@ -213,7 +213,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       if (type === "EXTENSION_RESPONSE") {
         if (data?.success) {
           showToast("Dados recebidos da extensão!");
-          console.log("Dados da extensão:", data);
+
         } else {
           showToast(`Erro da extensão: ${data?.message}`);
         }
@@ -787,7 +787,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   |
                 </span>
 
-                <CompanyIdentity key={JSON.stringify([user.id,context.draftId,normalizeCNPJ(form.cnpj),isCurrentlyFinalized])}
+                <CompanyIdentity key={JSON.stringify([user.id,context.draftId,normalizeCNPJ(form.cnpj),isCurrentlyFinalized,isSubmitting])}
                   form={form} context={context} auto={lookup} blocked={isSubmitting} finalized={isCurrentlyFinalized} notify={showToast}
                   save={(snapshot,association)=>{
                     setLookup(false);
@@ -861,7 +861,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
               <button
                 onClick={handleCloseModal}
                 disabled={isSubmitting}
-                className="text-slate-500 hover:text-slate-800 hover:bg-slate-200 px-4 py-2 rounded-xl transition-colors shrink-0 font-semibold text-sm dark:hover:bg-slate-800 dark:hover:text-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="text-slate-500 hover:text-slate-800 hover:bg-slate-200 px-4 py-2 rounded-xl transition-colors shrink-0 font-semibold text-sm dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Fechar
               </button>

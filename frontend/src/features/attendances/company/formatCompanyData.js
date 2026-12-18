@@ -18,6 +18,7 @@ export function section(k) {
   return groups.find(([, pattern]) => pattern.test(k))[0];
 }
 export function name(k) {
+  if (Object.hasOwn(Object.prototype, k)) return k;
   return (
     {
       cnpj: 'CNPJ',

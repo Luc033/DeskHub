@@ -22,20 +22,25 @@ export default function CompanyIdentity({ form, context, auto, blocked, finalize
   const [state, set] = useState({});
   const [detail, show] = useState(null);
   const active = useRef(null);
+  const requested = useRef(false);
   const cnpj = normalizeCNPJ(form.cnpj);
   const valid = cnpj && isValidCNPJ(cnpj);
   const id = form.cnpjSnapshotId;
-  const cooldown = state.retryAt > Date.now();
+  const cooldown = Boolean(state.retryAt);
   useEffect(() => {
     if (!state.retryAt) return;
-    const timer = setTimeout(
-      () => set((prev) => ({ ...prev, retryAt: 0 })),
-      Math.max(0, state.retryAt - Date.now()),
-    );
+    let timer;
+    function check() {
+      const remaining = state.retryAt - Date.now();
+      if (remaining <= 0) set((prev) => ({ ...prev, retryAt: 0 }));
+      else timer = setTimeout(check, Math.min(remaining, 2147483647));
+    }
+    timer = setTimeout(check, 0);
     return () => clearTimeout(timer);
   }, [state.retryAt]);
   async function load(read = false) {
     if (!valid || blocked || active.current || cooldown) return;
+    requested.current = true;
     const controller = new AbortController();
     active.current = controller;
     const signal = controller.signal;
@@ -91,7 +96,9 @@ export default function CompanyIdentity({ form, context, auto, blocked, finalize
       if (active.current === controller) active.current = null;
     }
   }
-  const initial = useEffectEvent(() => load());
+  const initial = useEffectEvent(() => {
+    if (!requested.current) load();
+  });
   useEffect(() => {
     const timer = auto && valid && !id && !blocked && !finalized ? setTimeout(initial, 800) : null;
     return () => {

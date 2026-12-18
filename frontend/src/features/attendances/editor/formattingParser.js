@@ -61,7 +61,12 @@ function emphasis(tokens, stack, text, at, width, ordered) {
   if (open?.kind === kind && at > open.start && before !== '\n' && (!/\s/.test(before) || open.spaced)) {
     stack.pop();
     if (!ordered || width === 2 || open.combined) {
-      tokens.push({ kind, from: open.from, start: open.start, end: at, to: at + width });
+      const token = { kind, from: open.from, start: open.start, end: at, to: at + width };
+      if (open.combined && stack.at(-1)?.combined) stack.at(-1).pendingToken = token;
+      else {
+        if (open.pendingToken) tokens.push(open.pendingToken);
+        tokens.push(token);
+      }
     }
     return true;
   }

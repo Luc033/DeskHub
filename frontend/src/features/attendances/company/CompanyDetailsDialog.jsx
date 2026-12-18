@@ -25,7 +25,9 @@ function Fields({ entries, copy }) {
                   <dd key={i} className="space-y-2">
                     {Array.isArray(v) && (
                       <strong className="text-teal-700 dark:text-teal-300">
-                        {record?.ano ? 'Ano ' + record.ano : 'Registro ' + (i + 1)}
+                        {['number', 'string'].includes(typeof record?.ano)
+                          ? 'Ano ' + record.ano
+                          : 'Registro ' + (i + 1)}
                       </strong>
                     )}
                     {record && typeof record === 'object' ? (

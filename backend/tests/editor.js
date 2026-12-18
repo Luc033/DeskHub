@@ -13,7 +13,16 @@ module.exports = async function checkEditor(page, ctrl, url, browser, chromium =
     await ctrl('a');
     if (chromium) await page.keyboard.sendCharacter(text);
     else {
-      await page.keyboard.type(text);
+      // Digitar quebras literais sem solicitar continuação automática de lista.
+      const lines = text.split('\n');
+      for (const [i, line] of lines.entries()) {
+        if (i) {
+          await page.keyboard.down('Shift');
+          await page.keyboard.press('Enter');
+          await page.keyboard.up('Shift');
+        }
+        await page.keyboard.type(line);
+      }
     }
   }
   const sample = fs.readFileSync(

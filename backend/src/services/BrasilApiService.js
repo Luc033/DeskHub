@@ -43,14 +43,26 @@ function clean(raw, cnpj) {
       (typeof value === 'number' && !Number.isFinite(value))
     )
       throw Error();
-    if (value != null && /(cpf|documento|identidade)/i.test(key) && !String(value).includes('*'))
+    if (
+      value != null &&
+      /(cpf|documento|identidade)/i.test(key) &&
+      (!String(value).includes('*') || String(value).replace(/[^0-9]/g, '').length > 6)
+    )
+      return '***';
+    if (typeof value === 'number' && /^\d{11}$/.test(String(value)) && !/telefone|fax|capital/.test(key))
       return '***';
     if (typeof value === 'string' && !/telefone|fax|cnpj|cep/.test(key))
       return value.replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '***');
     return value;
   }
   const data = visit(raw, 0, '');
-  if (data.razao_social != null && typeof data.razao_social !== 'string') throw Error();
+  for (const field of ['nome_fantasia', 'descricao_situacao_cadastral', 'razao_social']) {
+    if (data[field] != null && typeof data[field] !== 'string') throw Error();
+  }
+  for (const field of ['qsa', 'cnaes_secundarios', 'regime_tributario']) {
+    if (data[field] != null && !Array.isArray(data[field])) throw Error();
+  }
+
   if (data.razao_social) data.razao_social = data.razao_social.trim();
   const useful = (v) =>
     v != null && (typeof v === 'object' ? Object.values(v).some(useful) : String(v).trim() !== '');
