@@ -46,6 +46,7 @@ test('Hub real e sincronização de emojis', async (t) => {
   const token = jwt.sign({ id, role: 'user' }, process.env.JWT_SECRET);
   const outside = [],
     errors = [];
+  let offline = false;
   async function page() {
     const p = await browser.newPage();
     p.setDefaultTimeout(5000);
@@ -53,6 +54,8 @@ test('Hub real e sincronização de emojis', async (t) => {
     p.on('pageerror', (e) => errors.push(e.message));
     await p.setRequestInterception(true);
     p.on('request', (r) => {
+      if (offline && r.url().endsWith('/emojis/catalog'))
+        return r.respond({ status: 503, body: '{}' });
       if (!r.url().startsWith(origin) && /^http/.test(r.url())) {
         if (/imgur|brasilapi/.test(r.url())) outside.push(r.url());
         return r.abort();
@@ -98,6 +101,14 @@ test('Hub real e sincronização de emojis', async (t) => {
     save = '.em-dialog .em-primary';
   await p.waitForFunction(
     () => document.querySelectorAll('.em-hub article').length === 21,
+  );
+  await browser
+    .defaultBrowserContext()
+    .overridePermissions(origin, ['clipboard-read', 'clipboard-write']);
+  await p.click('[title="Copiar código"]');
+  assert.equal(
+    await p.evaluate(() => navigator.clipboard.readText()),
+    '![pedido](demo/item.png)',
   );
   await p.click(edit);
   await p.waitForSelector('[data-symbol]');
@@ -185,13 +196,13 @@ test('Hub real e sincronização de emojis', async (t) => {
   await q.type('dialog[aria-label="Novo emoji"] textarea', '🙂');
   await shot('09-cadastro-atendimento', q);
   await click('Salvar', q);
-  await q.waitForSelector('dialog[aria-label="Novo emoji"]',{hidden:true});
+  await q.waitForSelector('dialog[aria-label="Novo emoji"]', { hidden: true });
   await q.waitForFunction(() =>
     document.querySelector('.em-picker')?.innerText.includes('Novo atalho'),
   );
   assert.equal((await draft()).form.tratativa, 'Acesse aqui');
-  await q.click('.em-picker input')
-  await q.keyboard.type('entrega',{delay:30})
+  await q.click('.em-picker input');
+  await q.keyboard.type('entrega', { delay: 30 });
   await q.keyboard.press('Enter');
   await q.waitForSelector('.em-picker', { hidden: true });
   assert.equal((await draft()).form.tratativa, 'A' + raw + 'cesse aqui');
@@ -215,16 +226,20 @@ test('Hub real e sincronização de emojis', async (t) => {
     if (r.url().includes('/api/attendances') && r.method() !== 'GET') writes++;
   });
   await p.bringToFront();
-  await p.waitForSelector('[title="Entrega expressa"]')
-  await p.$eval('[title="Entrega expressa"]',el=>el.closest('article').querySelector('[title="Editar emoji"]').click());
+  await p.waitForSelector('[title="Entrega expressa"]');
+  await p.$eval('[title="Entrega expressa"]', (el) =>
+    el.closest('article').querySelector('[title="Editar emoji"]').click(),
+  );
   await p.waitForSelector(save);
   await p.click('[data-symbol=Heart]');
   await p.click('[title="#DC2626"]');
   await p.click(save);
   await p.waitForSelector(save, { hidden: true });
   await q.waitForSelector('.dh-inline-image .lucide-heart');
-  await p.waitForSelector('[title="Entrega expressa"]')
-  await p.$eval('[title="Entrega expressa"]',el=>el.closest('article').querySelector('[title="Editar emoji"]').click());
+  await p.waitForSelector('[title="Entrega expressa"]');
+  await p.$eval('[title="Entrega expressa"]', (el) =>
+    el.closest('article').querySelector('[title="Editar emoji"]').click(),
+  );
   await p.waitForSelector(save);
   await p.$eval('.em-dialog textarea', (e) => e.select());
   await p.keyboard.type('![novo](demo/novo.png)');
@@ -266,6 +281,73 @@ test('Hub real e sincronização de emojis', async (t) => {
   assert.ok(
     await db.emoji.findFirst({ where: { name: 'Pessoal', userId: id } }),
   );
+  for (const def of require('../src/emojis/generated').defaults) {
+    for (const [selector, key] of [
+      [editor, 'tratativa'],
+      [notes, 'notes'],
+    ]) {
+      await q.focus(selector);
+      await ctrl('a');
+      await q.keyboard.type(':' + def.command);
+      await q.waitForFunction(
+        (cmd) =>
+          document
+            .querySelector('[role=listbox]')
+            ?.parentElement.querySelector('span.ml-auto')?.textContent ===
+          ':' + cmd,
+        {},
+        def.command,
+      );
+      await q.keyboard.press('Enter');
+      assert.equal((await draft()).form[key], def.value);
+    }
+  }
+  await q.click(picker);
+  await q.waitForSelector('.em-picker');
+  await q.keyboard.press('Escape');
+  await q.waitForSelector('.em-picker', { hidden: true });
+  await p.bringToFront();
+  const confirmAction = async (label) => {
+    await p.waitForSelector('.dh-panel');
+    await p.evaluate(
+      (label) =>
+        [...document.querySelectorAll('.dh-panel button')]
+          .find((b) => b.innerText.trim() === label)
+          .click(),
+      label,
+    );
+    await p.waitForSelector('.dh-panel', { hidden: true });
+  };
+  await click('Arquivar');
+  await confirmAction('Arquivar');
+  await click('Arquivados');
+  await shot('15-arquivados');
+  await click('Reativar');
+  await confirmAction('Reativar');
+  await click('Ativos');
+  await click('Novo Cadastro');
+  await p.waitForSelector(save);
+  await p.type(field, 'Duplicado');
+  await p.type('input[name=command]', 'entrega');
+  await p.type('.em-dialog textarea', '🙂');
+  await p.click(save);
+  await p.waitForSelector('.em-dialog [role=alert]');
+  assert.equal(
+    await p.$eval('input[name=name]', (el) => el.value),
+    'Duplicado',
+  );
+  await shot('14-conflito');
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('.dh-panel');
+  await click('Descartar');
+  await p.waitForSelector(save, { hidden: true });
+  offline = true;
+  await p.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await p.waitForSelector('.em-hub [role=alert]');
+  await p.waitForSelector('[title="Entrega expressa"]');
+  offline = false;
+  await click('Tentar novamente');
+  await p.waitForSelector('.em-hub [role=alert]', { hidden: true });
   assert.deepEqual(errors, []);
   assert.deepEqual(outside, []);
 });

@@ -63,6 +63,8 @@ function validate(input, old) {
   ]) {
     const val = input[key];
     if (old && val === old[key]) continue;
+    if (typeof val === 'string' && key !== 'value' && /[\r\n]/.test(val))
+      fail(422, 'Campo inválido: ' + key);
     if (key === 'command' && val === null) continue;
     if (
       typeof val !== 'string' ||
@@ -97,7 +99,7 @@ async function mutate(tx, userId, id, action, body = {}) {
     )
   )
     fail(400, 'Campos desconhecidos.');
-  // Serialize edições da mesma conta, inclusive em processos diferentes.
+  // Serializa edições da mesma conta, inclusive em processos diferentes.
   await tx.$queryRaw`SELECT id FROM users WHERE id=${userId} FOR UPDATE`;
   const state = await catalog(tx, userId);
   const old = id ? state.items.find((i) => i.id === id) : null;
@@ -116,7 +118,10 @@ async function mutate(tx, userId, id, action, body = {}) {
   const data = {
     name: source.name,
     value: source.value,
-    command: source.command === '' ? null : (source.command ?? null),
+    command:
+      source.command === '' && old?.command !== ''
+        ? null
+        : (source.command ?? null),
   };
   validate(data, old);
   const url = destination(data.value);

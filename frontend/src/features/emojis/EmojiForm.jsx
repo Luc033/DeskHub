@@ -82,7 +82,7 @@ export default function EmojiForm({ item, onClose }) {
         item,
         {
           name,
-          command: command || null,
+          command: command || (item?.command === '' ? '' : null),
           value,
           ...(url ? { previewIcon, previewColor } : {}),
         },
@@ -92,6 +92,17 @@ export default function EmojiForm({ item, onClose }) {
       onClose(true);
     } catch (err) {
       setError(err.message);
+      const field = /comando|command/i.test(err.message)
+        ? 'command'
+        : /name/.test(err.message)
+          ? 'name'
+          : /value/.test(err.message)
+            ? 'value'
+            : null;
+      if (field)
+        requestAnimationFrame(() =>
+          ref.current?.querySelector('[name=' + field + ']')?.focus(),
+        );
       setBusy(false);
     }
   }
@@ -130,6 +141,7 @@ export default function EmojiForm({ item, onClose }) {
               Nome ou descrição
               <input
                 required
+                name="name"
                 value={name}
                 placeholder="Ex. Preferências"
                 onChange={(e) => setName(e.target.value)}
@@ -142,6 +154,7 @@ export default function EmojiForm({ item, onClose }) {
                 <input
                   style={{ paddingLeft: 22 }}
                   placeholder="preferencias"
+                  name="command"
                   value={command}
                   onChange={(e) => setCommand(e.target.value)}
                 />
@@ -155,6 +168,7 @@ export default function EmojiForm({ item, onClose }) {
               className="font-mono"
               rows={2}
               placeholder="![preferencias](images/cog.png)"
+              name="value"
               value={value}
               onChange={(e) => setValue(e.target.value)}
             />
@@ -167,6 +181,15 @@ export default function EmojiForm({ item, onClose }) {
           )}
           <div className="flex items-center justify-between gap-3">
             <b>Ícone visual</b>
+            {url && (
+              <button
+                type="button"
+                className="text-xs underline"
+                onClick={() => setAppearance({})}
+              >
+                Desfazer escolha
+              </button>
+            )}
             <div className="relative w-3/5">
               <Search className="absolute top-3 left-3" size={15} />
               <input
@@ -251,7 +274,27 @@ export default function EmojiForm({ item, onClose }) {
             </p>
           )}
           <div className="em-preview">
-            <b>Prévia</b>
+            <div className="flex items-center justify-between">
+              <b>Prévia</b>
+              <span className="flex gap-1">
+                {url && (
+                  <>
+                    <span
+                      title="Tema claro"
+                      className="em-light rounded bg-white p-2"
+                    >
+                      <Symbol item={visual} size={16} />
+                    </span>
+                    <span
+                      title="Tema escuro"
+                      className="dark rounded bg-slate-900 p-2"
+                    >
+                      <Symbol item={visual} size={16} />
+                    </span>
+                  </>
+                )}
+              </span>
+            </div>
             <div className="my-1 flex items-center gap-2">
               Acesse o menu <Symbol item={visual} size={16} /> para continuar.
             </div>

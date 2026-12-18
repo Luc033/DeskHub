@@ -251,3 +251,42 @@
 .em-picker header {
   flex-shrink: 0;
 }
+
+.em-light .dh-icon-neutral {
+  color: #526680;
+}
+.em-light .dh-icon-info {
+  color: #0369a1;
+}
+.em-light .dh-icon-warning {
+  color: #a16207;
+}
+.em-light .dh-icon-danger {
+  color: #b91c1c;
+}
+.em-preview .dark .dh-icon-neutral {
+  color: #c4d4e7;
+}
+.em-dialog [name='command'] {
+  min-width: 0;
+}
+.em-dialog label {
+  min-width: 0;
+}
+.em-dialog input[type='search'] {
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  main:has(.em-hub) > div:first-child {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 16px;
+  }
+  main:has(.em-hub) > div:first-child button {
+    width: 100%;
+    justify-content: center;
+  }
+  main:has(.em-hub) > div:nth-child(2) {
+    padding: 16px;
+  }
+}

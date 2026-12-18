@@ -268,6 +268,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   }, []);
 
   function openForm(draft, finalized = false) {
+    setEmojiTarget(null);setIsQuickAddOpen(false);
     setContext({id:draft.attendanceId,draftId:draft.draftId,attached:draft.attached,complement:draft.complement});
     session.current = finalized ? null : attendanceSession(draft);
     manualCategory.current=false;

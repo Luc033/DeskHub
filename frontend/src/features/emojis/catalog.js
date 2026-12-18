@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import defaults from './defaults.json' with { type: 'json' };
-import { destination } from './destination';
+import { destination } from './destination.js';
 export const Context = createContext(null);
 export const useCatalog = () => useContext(Context);
 export const fold = (s) =>

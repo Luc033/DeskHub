@@ -53,6 +53,7 @@ export default function EmojiProvider({ owner, children }) {
   }, [owner, reload]);
   const catalog = useMemo(() => buildCatalog(data), [data]);
   async function save(item, body, action = '', version = data.version) {
+    if (error) throw Error('Reconecte o catálogo antes de salvar.');
     if (!version) throw Error('Aguarde a conexão com o catálogo.');
     const url =
       '/api/emojis' +
