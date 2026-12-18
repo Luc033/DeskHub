@@ -98,7 +98,7 @@ async function main() {
     const emojisData = backup.emojis.map(e => ({
       name: e.name,
       value: e.value,
-      command: null,
+      command: e.command ?? null,
       userId: MY_USER_ID
     }));
     const res = await prisma.emoji.createMany({ data: emojisData });

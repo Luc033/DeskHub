@@ -211,6 +211,9 @@ routes.put(
 );
 
 
+routes.get("/emojis/catalog", EmojiController.catalog);
+routes.put("/emojis/:id/restore", EmojiController.restore);
+routes.put("/emojis/:id/reset", EmojiController.reset);
 routes.post(
   '/emojis',
   EmojiController.create

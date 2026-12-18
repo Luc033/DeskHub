@@ -15,7 +15,7 @@ export function safeUrl(value) {
   }
 }
 
-function linkAt(text, from) {
+export function linkAt(text, from) {
   const image = text[from] === '!';
   const start = from + (image ? 2 : 1);
   let mid = start;

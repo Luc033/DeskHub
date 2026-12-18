@@ -1,0 +1,8 @@
+{
+ "Navegação":{"Settings":"Preferências ajustes","LayoutGrid":"Central grade","Ellipsis":"Mais horizontal","EllipsisVertical":"Mais vertical","ExternalLink":"Link externo","LogOut":"Sair","Menu":"Menu","House":"Início casa","Search":"Pesquisar busca"},
+ "Avisos":{"TriangleAlert":"Alerta atenção","CircleHelp":"Ajuda","Info":"Informação","Bell":"Notificações sino","CalendarDays":"Calendário","CircleCheck":"Concluído sucesso","CircleX":"Erro cancelar","Lock":"Cadeado","Clock":"Hora relógio","Heart":"Coração","Star":"Estrela"},
+ "Produtos":{"ShoppingCart":"Carrinho","ShoppingBag":"Sacola","Tag":"Etiqueta","Archive":"Arquivo","Package":"Pacote caixa","Truck":"Caminhão entrega"},
+ "Documentos":{"Printer":"Impressão","FileText":"Arquivo texto","Folder":"Pasta","ClipboardList":"Lista","Download":"Baixar","Upload":"Enviar"},
+ "Financeiro e contatos":{"CreditCard":"Cartão","Banknote":"Dinheiro","UserRound":"Pessoa usuário","Phone":"Telefone","Mail":"Email","MessageSquare":"Mensagem"},
+ "Ações":{"Filter":"Filtro","Trash2":"Lixeira","Image":"Imagem foto","Plus":"Adicionar","Minus":"Remover","Pencil":"Editar","Save":"Salvar","Bookmark":"Favorito","Check":"Confirmar"}
+}
