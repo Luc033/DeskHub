@@ -2,6 +2,7 @@ const {
   Prisma: { sql, join, empty },
 } = require('@prisma/client');
 const { doc, ticket, fold, synonyms } = require('./parse');
+const dailyNumber = require('../dailyNumber');
 const cols = {
   companyName: sql`s.company`,
   tratativa: sql`s.treatment`,
@@ -51,6 +52,7 @@ function build(user, { f, groups, negatives, query, pageSize }, offset) {
   if (f.status) where.push(sql`a.status=${f.status}`);
   if (f.categories.length) where.push(sql`a.category IN (${join(f.categories)})`);
   if (f.number) where.push(sql`a.number=${Number(f.number)}`);
+  if (f.dailyNumber) where.push(sql`n."dailyNumber"=${Number(f.dailyNumber)}`);
   if (f.company)
     where.push(
       f.companyMatch === 'exact'
@@ -85,6 +87,7 @@ function build(user, { f, groups, negatives, query, pageSize }, offset) {
   function match({ value, field, quoted }, level = 0) {
     const v = fold(value);
     if (field === 'number') return sql`a.number=${Number(v)}`;
+    if (field === 'dailyNumber') return sql`n."dailyNumber"=${Number(v)}`;
     const smart = level > 0 && !quoted && f.mode === 'smart';
     const related =
       smart && level >= 2 ? synonyms.find((pair) => pair.includes(v))?.filter((t) => t !== v) : [];
@@ -153,11 +156,15 @@ function build(user, { f, groups, negatives, query, pageSize }, offset) {
   const score = ranks.length ? sql`CASE ${join(ranks, ' ')} ELSE 20 END` : sql`0`;
   const order =
     f.sort === 'old'
-      ? sql`"openedAt",id`
-      : sql`${f.sort === 'relevance' ? sql`score DESC,` : empty}"openedAt" DESC,id DESC`;
-  return sql`WITH ranked AS MATERIALIZED (SELECT a.id,a."openedAt",${score} AS score FROM "Attendance" a JOIN dh_search s ON s.id=a.id WHERE ${and(where)}),
+      ? sql`"openedAt",number,id`
+      : sql`${f.sort === 'relevance' ? sql`score DESC,` : empty}"openedAt" DESC,number DESC,id DESC`;
+  return sql`WITH numbered AS (
+    SELECT a.id, ${dailyNumber} FROM "Attendance" a WHERE a."userId"=${user}
+  ), ranked AS MATERIALIZED (
+    SELECT a.id,a."openedAt",a.number,n."dailyNumber",${score} AS score
+    FROM "Attendance" a JOIN numbered n ON n.id=a.id JOIN dh_search s ON s.id=a.id WHERE ${and(where)}),
  page AS (SELECT *, row_number() OVER (ORDER BY ${order}) AS pos FROM ranked ORDER BY ${order} LIMIT ${pageSize} OFFSET ${offset})
- SELECT (SELECT count(*)::int FROM ranked) AS total,p.score,a.id,a.type,a.status,a."openedAt",a."closedAt",a.number,a.category,a.descricao,a."companyName",a.cnpj,a.ticket,a.tratativa,${has('notes') || positives.some((t) => t.field === 'notes') ? sql`a.notes` : sql`NULL::text`} AS notes
+ SELECT (SELECT count(*)::int FROM ranked) AS total,p.score,p."dailyNumber",a.id,a.type,a.status,a."openedAt",a."closedAt",a.number,a.category,a.descricao,a."companyName",a.cnpj,a.ticket,a.tratativa,${has('notes') || positives.some((t) => t.field === 'notes') ? sql`a.notes` : sql`NULL::text`} AS notes
  FROM (SELECT 1) seed LEFT JOIN page p ON TRUE LEFT JOIN "Attendance" a ON p.id=a.id ORDER BY p.pos`;
 }
 module.exports = build;

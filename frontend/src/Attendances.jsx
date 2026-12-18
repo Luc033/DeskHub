@@ -340,6 +340,11 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     }catch{if(!signal?.aborted)setLoadState('failed')}
   }
 
+  const reflectAutosave = useEffectEvent(row => {
+    if (!attendances.some(a => a.id === row.id)) return reloadAttendances(selectedDate);
+    setAttendances(prev => prev.map(a => a.id === row.id ? { ...a, ...row } : a));
+  });
+
   useLayoutEffect(() => {
     const active = session.current;
     if (!isModalOpen || !active) return;
@@ -350,7 +355,8 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
         const row = await active.persist();
         if (session.current !== active) return;
 
-        setAttendances(prev => [row, ...prev.filter(a=>a.id!==row.id)]);
+        await reflectAutosave(row);
+        if (session.current !== active) return;
         setSaveError('');
       } catch (err) {
         if (session.current === active) setSaveError(err.message + ' Rascunho local mantido.');
@@ -399,7 +405,6 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
         close();
         setContext(prev=>({...prev,id:saved.id}));
         setReadOnly(true);
-        setAttendances(prev=>[saved,...prev.filter(row=>row.id!==saved.id)]);
         setSaveError('Atendimento finalizado. Copie a tratativa manualmente.');
       }
       await reloadAttendances(selectedDate);
@@ -435,7 +440,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       return showToast('A lista mudou. Confira os registros e confirme novamente.');
     }
     if(!res.ok)throw new Error('Não foi possível excluir. Confira os registros e tente novamente.');
-    setAttendances(prev=>prev.filter(row=>!ids.includes(row.id)));
+    await reloadAttendances(selectedDate);
     setDeletion(null);
     showToast(deletion.bulk?'Atendimentos excluídos.':'Atendimento excluído.');
   }
@@ -683,7 +688,6 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {filteredAttendances.map((att) => {
           const isInProgress = att.status === "in_progress";
-          const displayNumber = att.number;
 
           return (
             <div
@@ -710,10 +714,13 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                       className="text-slate-400 dark:text-slate-500"
                     />
                   )}
-                  Nº {displayNumber}
+                  Nº {att.dailyNumber}
+                  <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                    ID interno {att.number}
+                  </span>
                 </h4>
                 <button
-                  aria-label={"Excluir atendimento "+att.number} onClick={e=>{e.stopPropagation();setDeletion({rows:[att]})}}
+                  aria-label={"Excluir atendimento de ID interno "+att.number} onClick={e=>{e.stopPropagation();setDeletion({rows:[att]})}}
                   className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors shrink-0 dark:hover:bg-red-950/30 dark:hover:text-red-400"
                 >
                   <Trash2 size={16} />
@@ -745,6 +752,9 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   </span>{" "}
                   {att.cnpj || "-"}
                 </p>
+                {att.ticket && att.ticket !== '#' && (
+                  <p className="break-all"><strong>Ticket</strong> {att.ticket}</p>
+                )}
                 {att.descricao && (
                   <p className="text-slate-800 font-medium mt-2 dark:text-slate-300">
                     {att.descricao}

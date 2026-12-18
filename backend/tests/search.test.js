@@ -203,4 +203,38 @@ test('Deep Search • contrato HTTP, autorização, filtros, ranking e ciclo de 
     204,
   );
   await check('rejeicao', [b]);
+  // 02:59 UTC still belongs to the previous day in São Paulo.
+  const firstCall = await create({ openedAt: new Date('2025-01-01T02:58Z') });
+  const middle = await create({});
+  const last = await create({ category: 'Especial', ticket: '#0042' });
+  const nextDay = await create({ openedAt: new Date('2025-01-01T03:00Z') });
+  const numbers = (rows) => rows.map((r) => [r.id, r.dailyNumber]);
+  const list = async (day) => fetch(url + '?day=' + day, { headers: headers(user) }).then(r => r.json());
+  assert.deepEqual(numbers(await list('2024-12-31')), [
+    [last.id, 3], [middle.id, 2], [b.id, 1], [firstCall.id, 1],
+  ]);
+  assert.deepEqual(numbers(await list('2025-01-01')), [[nextDay.id, 1]]);
+  await check('diario:1', [firstCall, b, nextDay]);
+  await check('diário:1', [b], { type: 'ticket', reference: 'closedAt', period: 'custom', from: '2026-01-01' });
+  await check('interno:' + last.number + ' ticket:0042', [last], { dailyNumber: '3', categories: ['Especial'] });
+  await check('-diario:1', [middle, last]);
+  for (const sort of ['old', 'recent', 'relevance']) {
+    const filters = { type: 'phone', sort, period: 'custom', from: '2024-12-31', to: '2024-12-31' };
+    const expected = [[firstCall.id, 1], [middle.id, 2], [last.id, 3]];
+    if (sort !== 'old') expected.reverse();
+    let cursor = null;
+    for (const pair of expected) {
+      const page = await run('', filters, { pageSize: 1, cursor });
+      assert.equal(page.total, 3);
+      assert.deepEqual(numbers(page.items), [pair]);
+      cursor = page.nextCursor;
+    }
+    assert.equal(cursor, null);
+  }
+  assert.equal((await request({ query: 'diario:0' })).status, 400);
+  assert.equal((await request({ filters: { dailyNumber: '-2' } })).status, 400);
+  assert.equal((await fetch(url + '/' + middle.id, { method: 'DELETE', headers: headers(user) })).status, 204);
+  const [remaining] = await check('diario:2', [last]);
+  assert.equal(remaining.number, last.number);
+  assert.deepEqual(numbers(await list('2024-12-31')), [[last.id, 2], [b.id, 1], [firstCall.id, 1]]);
 });

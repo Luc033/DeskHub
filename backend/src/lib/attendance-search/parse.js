@@ -11,6 +11,8 @@ const names = {
   tratativa: 'tratativa',
   anotacoes: 'notes',
   atendimento: 'number',
+  interno: 'number',
+  diario: 'dailyNumber',
 };
 const synonyms = [
   ['difal', 'diferencial de aliquota'],
@@ -48,7 +50,7 @@ function parse(query, mode) {
       value === '#' ||
       (field === 'cnpj' && !doc(value)) ||
       (field === 'ticket' && !ticket(value)) ||
-      (field === 'number' && !number(value))
+      (['number', 'dailyNumber'].includes(field) && !number(value))
     )
       throw new Invalid('Confira o valor da pesquisa.');
     (negative ? negatives : groups.at(-1)).push({ field, value, quoted: !!phrase });

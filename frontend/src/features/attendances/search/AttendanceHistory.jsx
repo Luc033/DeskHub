@@ -74,11 +74,12 @@ function Results({ search, filters, onSort, onOpen }) {
                 <div>
                   <h3 className="flex items-center gap-2 font-bold text-lg">
                     <Icon size={20} className="text-[var(--teal)]" />
-                    Nº {row.number}
+                    Nº {row.dailyNumber}
+                    <span className="text-xs font-normal text-[var(--muted)]">ID interno {row.number}</span>
                   </h3>
                   <p className="mt-1 text-sm text-[var(--muted)] flex gap-2 items-center">
                     <CalendarDays size={16} />
-                    {new Date(row.openedAt).toLocaleString('pt-BR', {
+                    Criado em {new Date(row.openedAt).toLocaleString('pt-BR', {
                       timeZone: 'America/Sao_Paulo',
                       dateStyle: 'short',
                       timeStyle: 'short',
@@ -110,10 +111,10 @@ function Results({ search, filters, onSort, onOpen }) {
                 </div>
               </div>
               <h4 className="font-bold break-words line-clamp-2">
-                {row.descricao || row.companyName || row.ticket || 'Sem descrição'}
+                {row.descricao || row.companyName || 'Sem descrição'}
               </h4>
               <small className="break-words empty:hidden">
-                {[row.companyName, row.cnpj, row.ticket !== '#' && row.ticket]
+                {[row.companyName, row.cnpj, row.ticket && row.ticket !== '#' && `Ticket ${row.ticket}`]
                   .filter(Boolean)
                   .join(' · ')}
               </small>
@@ -140,7 +141,7 @@ function Results({ search, filters, onSort, onOpen }) {
               </button>
               <button
                 className="text-xs text-[var(--danger)] self-end"
-                aria-label={'Excluir atendimento ' + row.number}
+                aria-label={'Excluir atendimento de ID interno ' + row.number}
                 onClick={() => onOpen(row, true)}
               >
                 Excluir

@@ -1,5 +1,10 @@
 # Changelog
 
+## [3.4.1] — 2026-12-18
+
+- Os cards mostram a numeração diária por usuário e tipo de atendimento, no horário de São Paulo. A Deep Search mantém essa numeração ao filtrar, ordenar e paginar.
+- Os filtros avançados distinguem o número diário (`diario:`), o ID global (`interno:` ou `atendimento:`) e o ticket (`ticket:`). A atualização dispensa migrações.
+
 ## [3.4.0] — 2026-12-18
 
 - Hub de Emojis com 20 padrões, 47 símbolos, atalhos, prévia e personalização por conta.

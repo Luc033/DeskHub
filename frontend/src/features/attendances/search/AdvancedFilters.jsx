@@ -121,14 +121,14 @@ export default function AdvancedFilters({
     ((!draft.from && !draft.to) || (draft.from && draft.to && draft.from > draft.to));
   const error = invalidDate
     ? 'Informe um período válido.'
-    : draft.number && (!/^\d+$/.test(draft.number) || +draft.number < 1 || +draft.number > 2147483647)
-      ? 'Confira o número interno.'
+    : [draft.number, draft.dailyNumber].some(v => v && (!/^\d+$/.test(v) || +v < 1 || +v > 2147483647))
+      ? 'Informe um número diário e um ID interno válidos nos campos preenchidos.'
       : !draft.fields.length &&
           (draft.required.length ||
             draft.excluded.length ||
             query
               .replace(
-                /-?(cnpj|empresa|ticket|descricao|tratativa|anotacoes|atendimento):("[^"]+"|\S+)/gi,
+                /-?(cnpj|empresa|ticket|descricao|tratativa|anotacoes|atendimento|interno|di[aá]rio):("[^"]+"|\S+)/gi,
                 '',
               )
               .replace(/\bOR\b/gi, '')
@@ -270,7 +270,8 @@ export default function AdvancedFilters({
               [Users, 'company', 'Razão social', 'Digite a razão social'],
               [Hash, 'ticket', 'Número do ticket', 'Ex.: 12345'],
               [FileSearch, 'description', 'Descrição do atendimento', 'Trecho da descrição'],
-              [Hash, 'number', 'Número interno do atendimento', 'Ex.: 248'],
+              [Hash, 'dailyNumber', 'Número diário', 'Ex.: 3'],
+              [Hash, 'number', 'ID interno global', 'Ex.: 3980'],
             ].map(([icon, key, title, hint]) => (
               <Group key={key} icon={icon} title={title} className="md:col-span-2">
                 <input
@@ -281,7 +282,7 @@ export default function AdvancedFilters({
                   maxLength={100}
                   onChange={(e) => set(key, e.target.value)}
                 />
-                {key !== 'number' &&
+                {!['number', 'dailyNumber'].includes(key) &&
                   select(
                     key + 'Match',
                     'Correspondência de ' + title,
@@ -293,6 +294,11 @@ export default function AdvancedFilters({
                   )}
               </Group>
             ))}
+            <p className="md:col-span-6 text-sm text-[var(--muted)]">
+              Use <code>diario:3</code> para o terceiro atendimento de cada dia e tipo,{' '}
+              <code>interno:3980</code> ou <code>atendimento:3980</code> para o ID global e{' '}
+              <code>ticket:12345</code> para o número do ticket.
+            </p>
             <Group icon={SearchCheck} title="Modo de busca" className="md:col-span-6">
               <p className="text-xs text-[var(--muted)] mb-2">
                 {

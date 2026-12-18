@@ -61,6 +61,7 @@ function validate(body) {
     company: '',
     description: '',
     number: '',
+    dailyNumber: '',
   };
   for (const [k, list] of Object.entries(options)) f[k] = list[0];
   for (const [k, v] of Object.entries(filters)) {
@@ -80,7 +81,8 @@ function validate(body) {
       f[k] = v.trim();
     }
   }
-  if ((f.cnpj && !doc(f.cnpj)) || (f.ticket && !ticket(f.ticket)) || (f.number && !number(f.number)))
+  if ((f.cnpj && !doc(f.cnpj)) || (f.ticket && !ticket(f.ticket)) ||
+      ['number', 'dailyNumber'].some((k) => f[k] && !number(f[k])))
     fail();
   if (
     f.period === 'custom' &&

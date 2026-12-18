@@ -38,7 +38,7 @@ export default function DeleteAttendance({ selection, onDismiss, onConfirm }) {
           </span>
           <div className="border-l border-slate-300 pl-4">
             <strong className="text-xl block mb-1">
-              {bulk ? count + ' registro' + (count === 1 ? '' : 's') : 'Nº ' + row.number}
+              {bulk ? count + ' registro' + (count === 1 ? '' : 's') : `Nº ${row.dailyNumber} · ID interno ${row.number}`}
             </strong>
             <span className="bg-[var(--soft)] text-[var(--teal)] rounded-lg px-3 py-1 font-semibold text-sm">
               {phone ? (bulk ? 'Ligações' : 'Ligação') : bulk ? 'Tickets' : 'Ticket'}
@@ -61,7 +61,7 @@ export default function DeleteAttendance({ selection, onDismiss, onConfirm }) {
             <div className="text-[var(--muted)]">
               {bulk ? 'Registros desta data e tipo' : 'Descrição'}
             </div>
-            {bulk ? rows.map((r) => 'Nº ' + r.number).join(', ') : row.descricao || 'Sem descrição'}
+            {bulk ? rows.map((r) => 'Nº ' + r.dailyNumber).join(', ') : row.descricao || 'Sem descrição'}
             {!bulk && row.companyName && <p>{row.companyName}</p>}
             {!bulk && row.ticket && row.ticket !== '#' && <p>Ticket {row.ticket}</p>}
           </div>

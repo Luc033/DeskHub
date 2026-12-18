@@ -25,7 +25,7 @@ function snippet(row, { groups, f, query }) {
   const order = ['ticket', 'cnpj', 'companyName', 'descricao', 'tratativa', 'notes'];
   for (const { field, value } of targets) {
     for (const k of field ? [field] : order.filter((k) => f.fields.includes(k))) {
-      if (!row[k] || k === 'number') continue;
+      if (!row[k] || typeof row[k] !== 'string') continue;
       const text = row[k].normalize('NFC').trim().replace(/\s+/g, ' ');
       let v = fold(value),
         i = fold(text).indexOf(v);
@@ -49,7 +49,7 @@ function snippet(row, { groups, f, query }) {
   if (row.score === 30) {
     for (const t of terms)
       for (const k of t.field ? [t.field] : f.fields) {
-        if (!row[k] || ['number', 'ticket', 'cnpj'].includes(k)) continue;
+        if (!row[k] || typeof row[k] !== 'string' || ['ticket', 'cnpj'].includes(k)) continue;
         const text = row[k],
           v = fold(t.value);
         for (const m of text.matchAll(/\p{L}+/gu)) {

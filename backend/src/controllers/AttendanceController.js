@@ -1,4 +1,5 @@
 const prisma = require('../lib/prisma');
+const dailyNumber = require('../lib/dailyNumber');
 
 const { normalizeCNPJ } = require('../lib/cnpj/validate');
 const attach = require('../lib/cnpj/attach');
@@ -105,16 +106,14 @@ module.exports = {
           return res.sendStatus(400);
         const rows = await prisma.$queryRaw`WITH days AS (
           SELECT ${day}::date AS date UNION SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date
-        ) SELECT a.* FROM days d JOIN "Attendance" a ON
+        ) SELECT a.*, ${dailyNumber} FROM days d JOIN "Attendance" a ON
         a."openedAt">=(d.date::timestamp AT TIME ZONE 'America/Sao_Paulo' AT TIME ZONE 'UTC')
         AND a."openedAt"<((d.date+1)::timestamp AT TIME ZONE 'America/Sao_Paulo' AT TIME ZONE 'UTC')
-        WHERE a."userId"=${req.userId} ORDER BY a."openedAt" DESC,a.id DESC`;
+        WHERE a."userId"=${req.userId} ORDER BY a."openedAt" DESC,a.number DESC,a.id DESC`;
         return res.json(rows);
       }
-      const attendances = await prisma.attendance.findMany({
-        where: { userId: req.userId },
-        orderBy: { openedAt: 'desc' },
-      });
+      const attendances = await prisma.$queryRaw`SELECT a.*, ${dailyNumber} FROM "Attendance" a
+        WHERE a."userId"=${req.userId} ORDER BY a."openedAt" DESC,a.number DESC,a.id DESC`;
       return res.json(attendances);
     } catch (error) {
       console.error(error);

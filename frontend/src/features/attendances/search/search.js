@@ -51,6 +51,7 @@ export const defaults = {
   descriptionMatch: 'contains',
   description: '',
   number: '',
+  dailyNumber: '',
   fields: Object.keys(fields).filter((k) => k !== 'notes'),
   sort: 'relevance',
 };
@@ -70,7 +71,8 @@ export function chips(f) {
     ['status', 'Status', statuses[f.status]],
     ['company', 'Razão social' + (f.companyMatch === 'exact' ? ' exata' : ''), f.company.trim()],
     ['description', 'Descrição', f.description.trim()],
-    ['number', 'Nº interno', f.number.trim()],
+    ['dailyNumber', 'Nº diário', f.dailyNumber.trim()],
+    ['number', 'ID interno', f.number.trim()],
     ['ticket', 'Ticket' + (f.ticketMatch === 'partial' ? ' parcial' : ''), f.ticket.trim()],
     ['cnpj', 'CNPJ' + (f.cnpjMatch === 'partial' ? ' parcial' : ''), f.cnpj.trim()],
     ['required', 'Obrigatórias', f.required.join(', ')],

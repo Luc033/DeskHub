@@ -137,6 +137,7 @@ test('editores e consulta cadastral no formulário real', async (t) => {
   await set(1366, 768);
   await click('Atendimentos');
   await p.waitForSelector('.dh-collapsed');
+  await verifyDailyCards(p, id, click);
   await click('Novo');
   await p.waitForSelector(text);
   await shot('01-vazio');
@@ -290,8 +291,8 @@ test('editores e consulta cadastral no formulário real', async (t) => {
   assert.equal(row.tratativa, saved.tratativa);
   assert.equal(row.notes, saved.notes);
   assert.equal(row.cnpjSnapshotId, saved.cnpjSnapshotId);
-  await p.waitForSelector('[aria-label="Excluir atendimento ' + row.number + '"]');
-  await p.$eval('[aria-label="Excluir atendimento ' + row.number + '"]', (b) =>
+  await p.waitForSelector('[aria-label="Excluir atendimento de ID interno ' + row.number + '"]');
+  await p.$eval('[aria-label="Excluir atendimento de ID interno ' + row.number + '"]', (b) =>
     b.parentElement.parentElement.click(),
   );
   await p.waitForSelector(info);
@@ -323,7 +324,7 @@ test('editores e consulta cadastral no formulário real', async (t) => {
   await wait(1550);
   const pending = await db.attendance.findFirstOrThrow({ where: { userId: id, tratativa: 'Pendente' } });
   assert.equal(pending.cnpjSnapshotId, null);
-  await p.$eval('[aria-label="Excluir atendimento ' + pending.number + '"]', (b) =>
+  await p.$eval('[aria-label="Excluir atendimento de ID interno ' + pending.number + '"]', (b) =>
     b.parentElement.parentElement.click(),
   );
   await p.waitForSelector('[aria-label="Consultar cadastro"]');
@@ -341,3 +342,40 @@ test('editores e consulta cadastral no formulário real', async (t) => {
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
 });
+
+async function verifyDailyCards(page, userId, click) {
+  const input = '[aria-label="Data dos atendimentos"]';
+  const today = await page.$eval(input, el => el.value);
+  const setDay = day => page.$eval(input, (el, value) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value);
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }, day);
+  const rows = [];
+  for (const [type, time] of [['phone', '02:57'], ['ticket', '02:58'], ['phone', '02:59'], ['phone', '03:00']]) {
+    rows.push(await db.attendance.create({
+      data: { userId, type, descricao: 'numeracaoteste', openedAt: new Date(`2025-01-01T${time}Z`) },
+    }));
+  }
+  const expectCards = async (selector, expected) => {
+    await page.waitForFunction((css, labels) => {
+      const cards = [...document.querySelectorAll(css)];
+      return cards.length === labels.length && cards.every((card, i) => card.textContent.includes(labels[i]));
+    }, {}, selector, expected.map(([index, n]) => `Nº ${n}ID interno ${rows[index].number}`));
+  };
+  await setDay('2024-12-31');
+  await expectCards('.dh h4', [[2, 2], [0, 1]]);
+  await click('Tickets');
+  await expectCards('.dh h4', [[1, 1]]);
+  await click('Ligações');
+  await expectCards('.dh h4', [[2, 2], [0, 1]]);
+  await page.click('[aria-label="Pesquisar atendimentos"]');
+  await page.type('[aria-label="Pesquisa histórica"]', 'numeracaoteste');
+  await expectCards('.dh-results h3', [[3, 1], [2, 2], [1, 1], [0, 1]]);
+  const dates = await page.$$eval('.dh-results article', cards => cards.map(c => c.innerText));
+  assert.match(dates[0], /01\/01\/2025/);
+  assert.match(dates[1], /31\/12\/2024/);
+  await click('Encerrar pesquisa');
+  await setDay(today);
+  await page.waitForSelector('.dh h4', { hidden: true });
+  await db.attendance.deleteMany({ where: { userId, id: { in: rows.map(r => r.id) } } });
+}

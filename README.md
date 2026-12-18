@@ -1,6 +1,6 @@
 # 🚀 DeskHub Pro
 
-![Version](https://img.shields.io/badge/version-3.4.0-emerald.svg)
+![Version](https://img.shields.io/badge/version-3.4.1-emerald.svg)
 ![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?style=flat&logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat&logo=postgresql&logoColor=white)
@@ -81,7 +81,15 @@ Leia o [guia para atualizar da 3.3.3](docs/ATUALIZAR-3.3.4.md). A 3.3.4 precisa 
 
 Em **Atendimentos**, abra a lupa. A consulta cobre o histórico pessoal de ligações e tickets, independentemente da aba e data diárias. Os campos iniciais são tratativa, descrição, razão social, CNPJ e ticket. Anotações são opcionais. Enter antecipa a busca. **Encerrar pesquisa** ou Escape no campo retorna à lista diária. **Limpar filtros** conserva a consulta.
 
-Use **Filtros avançados** para combinar período por abertura ou finalização em São Paulo, tipo, status, categorias atuais ou antigas, CNPJ, empresa, descrição, ticket, número interno e termos obrigatórios ou excluídos. Confirme em **Aplicar filtros**. Exemplo de consulta com operador, alternativa e exclusão global — `descricao:"ICMS diferido" OR DIFAL -devolução`.
+Use **Filtros avançados** para combinar período por abertura ou finalização em São Paulo, tipo, status, categorias atuais ou antigas, CNPJ, empresa, descrição, ticket, número diário, ID interno e termos obrigatórios ou excluídos. Confirme em **Aplicar filtros**. Exemplo de consulta com operador, alternativa e exclusão global — `descricao:"ICMS diferido" OR DIFAL -devolução`.
+
+O **Nº diário** começa em 1 para cada usuário, dia de abertura em São Paulo e tipo de atendimento. A ordem segue o horário de criação, com desempate pelo número interno e pelo UUID. Filtros, ordem e paginação preservam a posição. Uma exclusão fecha a lacuna apenas na sequência afetada.
+
+| Pesquisa | Resultado |
+|---|---|
+| `diario:3` | Terceira ligação e terceiro ticket de cada dia, quando existentes |
+| `interno:3980` ou `atendimento:3980` | Atendimento com o identificador sequencial global 3980 |
+| `ticket:0012` | Atendimento com número de ticket 0012 |
 
 | Modo | Regra |
 |---|---|

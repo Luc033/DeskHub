@@ -562,7 +562,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     }
     await checkFinalizedLayout();
     const openedNumber = await page.$eval('.dh-results h3', (h) =>
-      Number(h.textContent.match(/\d+/)[0]),
+      Number(h.textContent.match(/ID interno (\d+)/)[1]),
     );
     const openedRow = await prisma.attendance.findFirstOrThrow({
       where: { userId: a, number: openedNumber },
@@ -574,7 +574,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await click('Limpar filtros');
     assert.equal(await page.$eval(search, (el) => el.value), 'rejeicao 225');
     await click('Encerrar pesquisa');
-    const trash = '[aria-label="Excluir atendimento ' + disposable.number + '"]';
+    const trash = '[aria-label="Excluir atendimento de ID interno ' + disposable.number + '"]';
     await page.waitForSelector(trash);
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
     await click('Excluir todos');
