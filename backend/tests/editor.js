@@ -240,11 +240,11 @@ module.exports = async function checkEditor(page, ctrl, url, browser, chromium =
   assert.equal(await page.$eval('.dh-link', (el) => el.textContent), 'Título');
   assert.equal(await page.$eval('.dh-bold', (el) => el.textContent), 'Forte');
   await page.click('.dh-link');
-  const dialog = 'dialog[aria-label="Editar link"]';
+  const dialog = 'dialog[aria-label="Editar hiperlink"]';
   await page.waitForSelector(dialog);
   if (chromium) {
     const target = browser.waitForTarget((t) => t.url() === url + '/?a=1&b=2', { timeout: 5000 });
-    await page.click(dialog + ' button:first-child');
+    await page.click(dialog + ' footer button:first-child');
     const tab = await (await target).page();
     assert.equal(await tab.evaluate(() => window.opener), null);
     await tab.close();
@@ -262,16 +262,16 @@ module.exports = async function checkEditor(page, ctrl, url, browser, chromium =
     );
   }
   await field(1, 'javascript:alert(1)');
-  assert.equal(await page.$eval(dialog + ' button:first-child', (b) => b.disabled), true);
+  assert.equal(await page.$eval(dialog + ' footer button:first-child', (b) => b.disabled), true);
   await field(1, url + '/new');
   await field(0, 'Editado');
-  await page.click(dialog + ' button:last-child');
+  await page.click(dialog + ' footer button:last-child');
   await page.waitForFunction(() => document.querySelector('.dh-link')?.textContent === 'Editado');
   await ctrl('z');
   await page.waitForFunction(() => document.querySelector('.dh-link')?.textContent === 'Título');
   await page.click('.dh-link');
   await page.waitForSelector(dialog);
-  await page.click(dialog + ' button:nth-child(2)');
+  await page.click(dialog + ' footer button:nth-child(2)');
   await page.waitForSelector('.dh-link', { hidden: true });
   assert.ok(await page.$$eval('.dh-bold', (els) => els.some((e) => e.textContent.includes('Título'))));
   await ctrl('z');

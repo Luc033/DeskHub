@@ -138,7 +138,8 @@ export function formatting(openLink) {
               t.kind === 'link' && t.from === Number(link.dataset.linkStart),
           );
         if (!token) return false;
-        const { left, bottom } = link.getBoundingClientRect();
+        const { left, bottom, top } = link.getBoundingClientRect();
+        const { doc, selection } = view.state;
         const { clientX, clientY } = event;
         // Permitir seleção por arrasto sem abrir o formulário.
         window.addEventListener(
@@ -148,7 +149,7 @@ export function formatting(openLink) {
               Math.hypot(up.clientX - clientX, up.clientY - clientY) < 5 &&
               view.dom.isConnected
             )
-              openLink({ ...token, view, left, bottom, doc: view.state.doc });
+              openLink({ ...token, view, left, bottom, top, doc, selection, anchor:link });
           },
           { once: true },
         );

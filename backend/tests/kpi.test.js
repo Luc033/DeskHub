@@ -166,7 +166,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
   await browser.defaultBrowserContext().overridePermissions(url, ['clipboard-read', 'clipboard-write']);
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 950 });
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(Number(process.env.DESKHUB_UI_TIMEOUT || 5000));
   page.on('pageerror', (err) => console.error(err.message));
   await page.emulateTimezone('Asia/Tokyo');
   await page.evaluateOnNewDocument((value) => {
@@ -966,8 +966,8 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       });
       try {
         const other = await fx.newPage();
-        other.setDefaultTimeout(7500);
-        await other.setViewport({ width: 1360, height: 920 });
+        other.setDefaultTimeout(Number(process.env.DESKHUB_UI_TIMEOUT || 7500));
+        await require('./viewport')(other,1360,920);
         await other.goto(url);
         await other.evaluate((value) => {
           localStorage.setItem('deskhub_token', value);

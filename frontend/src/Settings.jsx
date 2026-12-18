@@ -1,4 +1,5 @@
 import KpiSettings from "./KpiSettings";
+import DescriptionShortcutSettings from "./features/attendances/description/DescriptionShortcutSettings";
 import { Target } from "lucide-react";
 import { useState, useEffect, useContext, useRef } from "react";
 import {
@@ -648,6 +649,7 @@ export default function Settings({navigate,onGuard}) {
                 <Save size={16} /> Salvar Preferências
               </button>
             </form>
+            <DescriptionShortcutSettings />
           </div>
         )}
 

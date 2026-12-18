@@ -141,6 +141,24 @@ test('editores e consulta cadastral no formulário real', async (t) => {
   await click('Novo');
   await p.waitForSelector(text);
   await shot('01-vazio');
+  const implicit = await p.evaluate(() => {
+    let submits = 0;
+    const form = document.querySelector('#attendance-form');
+    const controller = new AbortController();
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      submits++;
+    }, {capture:true,signal:controller.signal});
+    window.readImplicit = () => { controller.abort(); return submits; };
+    return [...form.querySelectorAll('input')].filter(el => el.type === 'text').map(el => el.placeholder);
+  });
+  for (const placeholder of implicit) {
+    await p.focus('#attendance-form input[placeholder="' + placeholder + '"]');
+    await p.keyboard.press('Enter');
+  }
+  assert.equal(implicit.length,3);
+  assert.equal(await p.evaluate(() => window.readImplicit()), 0, 'Enter não deve enviar o atendimento');
   assert.ok(await p.$eval(copy, (b) => b.disabled));
   await p.focus(field);
   await p.keyboard.type('00345');
@@ -203,7 +221,7 @@ test('editores e consulta cadastral no formulário real', async (t) => {
   await action('Itálico', 'anotações');
   assert.equal((await form()).notes, '*Cadastro*');
   await press('k');
-  await p.waitForSelector('dialog[aria-label="Editar link"]');
+  await p.waitForSelector('dialog[aria-label="Inserir hiperlink"]');
 
   await p.$$eval('dialog input', (fields) => fields[1].focus());
   await p.keyboard.type('https://example.invalid/(teste)');

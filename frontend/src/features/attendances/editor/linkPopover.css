@@ -1,0 +1,129 @@
+dialog.dh-hyperlink {
+  --surface: #fff;
+  --head: #f8fafc;
+  --edge: #b5c3d4;
+  --ink: #1e293b;
+  --accent: #175676;
+  --danger: #c52424;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 360px;
+  max-width: calc(100vw - 16px);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  box-shadow: 0 12px 36px #0f172a33;
+  padding: 0;
+  font-size: 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.dark dialog.dh-hyperlink {
+  --surface: #1e293b;
+  --head: #0f172a;
+  --edge: #64748b;
+  --ink: #f1f5f9;
+  --accent: #1fa697;
+  --danger: #f87171;
+}
+.dh-hyperlink::backdrop {
+  background: transparent;
+}
+.dh-hyperlink header,
+.dh-hyperlink footer,
+.dh-hyperlink button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dh-hyperlink header {
+  background: var(--head);
+  border-bottom: 1px solid var(--edge);
+  padding: 10px 16px;
+}
+.dh-hyperlink header button {
+  margin-left: auto;
+}
+.dh-hyperlink > div {
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+.dh-hyperlink label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+  font-size: 13px;
+  min-width: 0;
+}
+.dh-hyperlink input {
+  background: var(--head);
+  font-weight: 400;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 0 10px;
+  height: 40px;
+  width: 100%;
+  min-width: 0;
+}
+.dh-hyperlink :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.dh-hyperlink footer {
+  padding: 12px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--edge);
+  justify-content: flex-end;
+}
+.dh-hyperlink button {
+  padding: 7px 8px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 12px;
+}
+.dh-hyperlink footer button:first-child {
+  margin-right: auto;
+}
+.dh-hyperlink button:hover:enabled {
+  background: var(--head);
+}
+.dh-hyperlink .remove,
+.dh-hyperlink p {
+  color: var(--danger);
+}
+.dh-hyperlink p:empty {
+  display: none;
+}
+.dh-hyperlink button.save {
+  background: var(--accent);
+  color: white;
+  padding-inline: 14px;
+}
+.dark .dh-hyperlink button.save {
+  color: #0f172a;
+}
+.dh-hyperlink button.save:hover:enabled {
+  background: var(--accent);
+  filter: brightness(1.1);
+}
+.dh-hyperlink button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.dh-hyperlink {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  dialog.dh-hyperlink[open] {
+    opacity: 1;
+  }
+  @starting-style {
+    dialog.dh-hyperlink[open] {
+      opacity: 0;
+    }
+  }
+}

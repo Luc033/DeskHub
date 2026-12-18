@@ -1,0 +1,228 @@
+import { useRef, useState } from 'react';
+import { Zap, Pencil, Trash2, Plus } from 'lucide-react';
+import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import PanelDialog from '../../../shared/components/PanelDialog';
+import useDescriptionShortcuts from './useDescriptionShortcuts';
+import { groups, types, digits, occupied, firstFree, ordered, keyLabel } from './descriptionShortcuts';
+import './description.css';
+
+function ShortcutForm({ initial, rows, save, dismiss }) {
+  const [draft, set] = useState(initial);
+  const [error, report] = useState('');
+  const [busy, lock] = useState(false);
+  const pending = useRef(false);
+  const others = rows.filter((r) => r.id !== draft.id);
+  const taken = (n) => occupied(others, draft.modifier, n);
+  const field = (key) => ({
+    value: draft[key],
+    onChange: (e) => {
+      const value = e.target.value;
+      set({ ...draft, [key]: key === 'digit' ? Number(value) : value });
+      report('');
+    },
+  });
+  async function submit(e) {
+    e.preventDefault();
+    if (pending.current || taken(draft.digit)) return;
+    pending.current = true;
+    lock(true);
+    try {
+      await save(draft);
+      dismiss();
+    } catch (err) {
+      report(err.message);
+    } finally {
+      pending.current = false;
+      lock(false);
+    }
+  }
+  return (
+    <PanelDialog
+      icon={Zap}
+      title={draft.id ? 'Editar atalho' : 'Novo atalho'}
+      description="A descrição substitui o texto do campo, sem incluir o prefixo."
+      busy={busy}
+      onDismiss={dismiss}
+    >
+      {(close) => (
+        <form onSubmit={submit} className="mt-4">
+          <fieldset disabled={busy} className="grid grid-cols-2 gap-4 text-sm">
+            <label className="col-span-2">
+              Nome
+              <input
+                data-initial
+                className="dh-input w-full"
+                required
+                maxLength={80}
+                {...field('name')}
+              />
+            </label>
+            <label className="col-span-2">
+              Descrição
+              <input className="dh-input w-full" required maxLength={500} {...field('description')} />
+            </label>
+            {['type', 'modifier'].map((k) => (
+              <label key={k} className={k === 'type' ? 'col-span-2' : ''}>
+                {k === 'type' ? 'Disponibilidade' : 'Grupo'}
+                <select className="dh-input w-full" {...field(k)}>
+                  {Object.entries(k === 'type' ? types : groups).map(([v, label]) => (
+                    <option key={v} value={v}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            <label>
+              Tecla numérica
+              <select className="dh-input w-full" {...field('digit')}>
+                {digits.map((n) => (
+                  <option key={n} value={n} disabled={taken(n)}>
+                    Num {n}
+                    {taken(n) ? ' · ocupada' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="col-span-2 flex gap-2">
+              <input
+                type="checkbox"
+                checked={draft.active}
+                onChange={(e) => set({ ...draft, active: e.target.checked })}
+              />
+              Ativo
+            </label>
+          </fieldset>
+          {(error || taken(draft.digit)) && (
+            <p role="alert" className="text-red-600 dark:text-red-300">
+              {error || 'Esta posição está ocupada.'}
+            </p>
+          )}
+          <div className="dh-actions">
+            <button className="dh-btn" type="button" onClick={close}>
+              Cancelar
+            </button>
+            <button
+              className="dh-btn dh-primary"
+              disabled={busy || taken(draft.digit) || !draft.name.trim() || !draft.description.trim()}
+            >
+              Salvar atalho
+            </button>
+          </div>
+        </form>
+      )}
+    </PanelDialog>
+  );
+}
+
+export default function DescriptionShortcutSettings() {
+  const { rows, loading, error, reload, save } = useDescriptionShortcuts();
+  const [edit, setEdit] = useState(null);
+  const [remove, setRemove] = useState(null);
+  const [message, report] = useState('');
+  const [busy, lock] = useState(false);
+  const free = firstFree(rows);
+  async function toggle(row) {
+    lock(true);
+    report('');
+    try {
+      await save({ ...row, active: !row.active });
+    } catch (e) {
+      report(e.message);
+    } finally {
+      lock(false);
+    }
+  }
+  return (
+    <section className="dh ds-settings border-t border-slate-200 dark:border-slate-700 pt-6">
+      <header className="flex gap-3 items-center flex-wrap">
+        <h3 className="font-bold text-lg flex items-center gap-2">
+          <Zap size={19} />
+          Atalhos de descrição
+        </h3>
+        <span className="text-sm">{rows.length}/30</span>
+        <button
+          type="button"
+          className="dh-btn dh-primary ml-auto"
+          disabled={!free || loading || !!error || busy}
+          onClick={() => setEdit({ ...free, name: '', description: '', active: true, type: 'both' })}
+        >
+          <Plus size={16} />
+          Novo atalho
+        </button>
+      </header>
+      <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">
+        Use Alt esquerdo + D e o teclado numérico no atendimento. Atalhos inativos também reservam a
+        posição.
+      </p>
+      {!free && <p>Limite de 30 atalhos atingido. Exclua um para liberar a posição.</p>}
+      {loading && <p>Carregando…</p>}
+      {(error || message) && (
+        <p role="alert">
+          {error || message}{' '}
+          <button
+            onClick={() => {
+              report('');
+              reload();
+            }}
+          >
+            Atualizar
+          </button>
+        </p>
+      )}
+      <div className="grid xl:grid-cols-3 gap-4 mt-5">
+        {Object.entries(groups).map(([key, label]) => (
+          <section key={key} data-group={key} className="ds-group">
+            <h4 className="font-bold mb-2">
+              {label} · {ordered(rows, key).length}/10
+            </h4>
+            {ordered(rows, key).map((r) => (
+              <article
+                key={r.id}
+                className="py-3 space-y-2 border-t border-slate-200 dark:border-slate-700"
+              >
+                <kbd>{keyLabel(key, r.digit)}</kbd>
+                <div className="break-words">
+                  <strong>{r.name}</strong>
+                  <p className="text-sm text-slate-600 dark:text-slate-300">{r.description}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {types[r.type]}
+                  <button
+                    className="ml-auto underline"
+                    disabled={busy}
+                    aria-pressed={r.active}
+                    title={r.active ? 'Desativar' : 'Ativar'}
+                    onClick={() => toggle(r)}
+                  >
+                    {r.active ? 'Ativo' : 'Inativo'}
+                  </button>
+                  <button disabled={busy} aria-label={'Editar ' + r.name} onClick={() => setEdit(r)}>
+                    <Pencil size={16} />
+                  </button>
+                  <button disabled={busy} aria-label={'Excluir ' + r.name} onClick={() => setRemove(r)}>
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </article>
+            ))}
+          </section>
+        ))}
+      </div>
+      {edit && <ShortcutForm initial={edit} rows={rows} save={save} dismiss={() => setEdit(null)} />}
+      {remove && (
+        <ConfirmDialog
+          danger
+          title="Excluir atalho?"
+          description={remove.name}
+          confirmText="Excluir atalho"
+          onDismiss={() => setRemove(null)}
+          onConfirm={async () => {
+            await save(remove, true);
+            setRemove(null);
+          }}
+        />
+      )}
+    </section>
+  );
+}

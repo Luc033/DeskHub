@@ -5,6 +5,7 @@ import {run as formatCommand} from './features/attendances/editor/formatCommands
 import CompanyIdentity from './features/attendances/company/CompanyIdentity';
 import AttendanceHistory from './features/attendances/search/AttendanceHistory';
 import DeleteAttendance from './features/attendances/DeleteAttendance';
+import DescriptionShortcutPicker from './features/attendances/description/DescriptionShortcutPicker';
 import AttendanceEditor from './features/attendances/editor/AttendanceEditor';
 import EditorToolbar from './features/attendances/editor/EditorToolbar';
 import {replace} from './features/attendances/editor/editorCommands';
@@ -178,6 +179,12 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   const session = useRef(null);
   const timerRef = useRef(null);
   const manualCategory = useRef(false);
+  const descriptionInput = useRef(null);
+  const submitting = useRef(false);
+  function changeDescription(descricao) {
+    if (!manualCategory.current) setAutoCategory(true);
+    setForm(prev=>({...prev,descricao}));
+  }
   const [autoCategory,setAutoCategory] = useState(false);
   const [context,setContext]=useState({});
   const [lookup,setLookup] = useState(false);
@@ -271,7 +278,8 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     setEmojiTarget(null);setIsQuickAddOpen(false);
     setContext({id:draft.attendanceId,draftId:draft.draftId,attached:draft.attached,complement:draft.complement});
     session.current = finalized ? null : attendanceSession(draft);
-    manualCategory.current=false;
+    manualCategory.current=draft.form.category !== 'Outros';
+    setIsCategoryMenuOpen(false);
     activeEditor.current=tratativaRef;
     setActiveDropdown(null);
     close();
@@ -309,7 +317,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
 
         const data = await res.json();
 
-        if (cancelled) return;
+        if (cancelled || manualCategory.current) return;
         if (data.error) {
           showToast(`Erro: ${data.error}`);
           return;
@@ -384,10 +392,11 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   }
 
   async function finish(finalize) {
-    if (isSubmitting) return;
+    if (submitting.current || isSubmitting || (finalize && isCurrentlyFinalized)) return;
     if (finalize && !form.tratativa) return setSaveError('Preencha a tratativa final.');
     const active = session.current;
     if (!active) return setIsModalOpen(false);
+    submitting.current=true;
     clearTimeout(timerRef.current);
     setLookup(false);
     setIsSubmitting(true);
@@ -409,11 +418,14 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       }
       await reloadAttendances(selectedDate);
     } catch (err) { setSaveError(err.message + ' Confira o rascunho antes de sair.'); }
-    finally { setIsSubmitting(false); }
+    finally { submitting.current=false; setIsSubmitting(false); }
   }
   const handleOpenNew = () => start(null);
   const handleCloseModal = () => finish(false);
-  const handleFinalize = e => {e.preventDefault(); finish(true);};
+  const handleFinalize = () => {
+    if (isQuickAddOpen || emojiTarget || document.querySelector('dialog[open]')) return;
+    if (document.getElementById('attendance-form')?.reportValidity()) finish(true);
+  };
 
   const [deletion,setDeletion]=useState(null);
   async function confirmDelete(){
@@ -887,27 +899,31 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
               inert={isSubmitting}
               key={isCurrentlyFinalized ? "finalized" : "editing"}
               id="attendance-form"
-              onSubmit={handleFinalize}
+              onSubmit={e=>e.preventDefault()}
               className="flex-1 overflow-y-auto p-6 flex flex-col gap-6"
             >
               <div className="grid grid-cols-1 md:grid-cols-12 gap-5 shrink-0">
                 <div className="md:col-span-12 xl:col-span-6 relative">
-                  <label className="block text-sm font-semibold text-slate-700 mb-1 dark:text-slate-300">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 mb-1">
+                  <label htmlFor="attendance-description" className="text-sm font-semibold text-slate-700 dark:text-slate-300">
                     Descrição:{" "}
                     <span className="font-normal text-slate-500 dark:text-slate-400">
                       auxílio referente
                     </span>
                   </label>
+                  <DescriptionShortcutPicker key={context.draftId} input={descriptionInput} type={editorType}
+                    form={form} readOnly={isCurrentlyFinalized} change={changeDescription}
+                    blocked={!!(isSubmitting || popup || isCategoryMenuOpen || activeDropdown || emojiTarget || isQuickAddOpen)}
+                    finish={handleFinalize} copy={copyToClipboard} notify={showToast}/>
+                  </div>
                   <div className="relative">
                     <input
+                      id="attendance-description"
+                      ref={descriptionInput}
                       type="text"
                       readOnly={isCurrentlyFinalized}
                       value={form.descricao}
-                      onChange={e=>{
-                        if (!manualCategory.current) setAutoCategory(true);
-                        const value = e.target.value;
-                        setForm(prev=>({...prev,descricao:value}));
-                      }}
+                      onChange={e=>changeDescription(e.target.value)}
                       placeholder="erro na emissão da NF-e..."
                       className="w-full bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl outline-none focus:ring-2 focus:ring-[#175676]/20 focus:border-[#175676] transition-all text-sm pr-12 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697] dark:focus:ring-[#1FA697]/20"
                     />
@@ -1206,8 +1222,9 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                 </button>
               ) : (
                 <button
-                  type="submit"
-                  form="attendance-form"
+                  type="button"
+                  title="Finalizar atendimento — Ctrl + Shift + Enter"
+                  onClick={handleFinalize}
                   disabled={isSubmitting}
                   className="px-6 py-2.5 rounded-xl font-bold text-white bg-[#175676] hover:bg-[#12435c] flex items-center gap-2 shadow-sm transition-colors text-sm dark:bg-[#1FA697] dark:hover:bg-[#188075] disabled:opacity-60 disabled:cursor-not-allowed"
                 >

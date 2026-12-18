@@ -69,6 +69,7 @@ routes.post(
 // ==========================================================
 
 routes.use(authMiddleware);
+routes.use('/settings/description-shortcuts', require('../controllers/DescriptionShortcutController'));
 const company = require("../controllers/CnpjController");
 routes.post("/cnpj/lookup", company.limiter, company.lookup);
 routes.get("/cnpj/snapshots/:id", company.detail);
