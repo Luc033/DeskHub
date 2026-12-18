@@ -57,11 +57,11 @@ cp .env.production.example .env
 
 ```
 
-## DeskHub 3.4.0 • em homologação
+## DeskHub 3.4.0 • Hub de Emojis Inteligente
 
 O Hub reúne os emojis pessoais e 20 padrões com 47 símbolos locais. Use Emojis para inserir na Tratativa Final ou digite dois-pontos em qualquer dos editores. O Markdown original continua disponível para cópia.
 
-[Catálogo e API](docs/EMOJIS-3.4.0.md) · [Auditoria](RELEASE-3.4.0.md) · [Atualização após aprovação](docs/ATUALIZAR-3.4.0.md)
+[Catálogo e API](docs/EMOJIS-3.4.0.md) · [Auditoria](RELEASE-3.4.0.md) · [Atualização a partir da 3.3.4](docs/ATUALIZAR-3.4.0.md)
 
 ## DeskHub 3.3.4
 

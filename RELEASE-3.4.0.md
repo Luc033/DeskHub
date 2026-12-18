@@ -1,6 +1,6 @@
 # DeskHub 3.4.0 • Hub de Emojis Inteligente
 
-Candidato local em release/3.4.0-hub-emojis. Publicação suspensa. Base obrigatória v3.3.4 em b586d938fc176eb1e76f57abe4f487b3dc62fe6c. A main em 324de8f acrescenta apenas o documento. O pacote inclui HEAD.txt, commits.txt, arquivos.txt e diff-stat.txt. Nenhum push, release ou mudança de tag.
+Publicação autorizada em 18/12/2026 para o candidato 61b3560 da branch release/3.4.0-hub-emojis. As pendências de validação externa continuam abertas. Base obrigatória v3.3.4 em b586d938fc176eb1e76f57abe4f487b3dc62fe6c. A main em 324de8f acrescenta apenas o documento. O pacote inclui HEAD.txt, commits.txt, arquivos.txt e diff-stat.txt. Tags anteriores preservadas.
 
 O ZIP tem SHA-256 4efe99e72148981f795c05591c29b4e1008e7fa269a7b7252bf7e06bfcd808f5. O Markdown de 444 linhas, 57.307 bytes, 18 seções e marcador final conferido tem SHA-256 bf4320a809865f552daa6d8e9df077bbf8cdc1d054de0572c7686c693591b2a2.
 
@@ -47,7 +47,7 @@ As referências de testes de servidor ficam em backend/tests, as de cliente em f
 |17.1. Versão, histórico e SQL|Testado|Manifesto frontend e lockfile, rodapé, CHANGELOG e SQL incremental. Sem alteração de versões de dependências.|
 |17.2. Atualização local|Parcial|PowerShell 7.4.19 em Linux, análise de sintaxe e 8 cenários da função de histórico com respostas simuladas. Docker Desktop Windows e builds originais pendentes.|
 |17.3. Pacote|Testado|Bundle incremental, fonte, lista de mudanças, manifesto de hashes, guia e evidências.|
-|18. Cenário final e aprovação|Parcial|Fluxos internos exercitados. Aguardam os itens manuais abaixo e a autorização de publicação.|
+|18. Cenário final e aprovação|Parcial|Fluxos internos exercitados. Restam os itens manuais abaixo.|
 
 ## Execuções e medições
 
@@ -63,4 +63,4 @@ As referências de testes de servidor ficam em backend/tests, as de cliente em f
 1. Em clone isolado, conferir bundle, histórico e 23 migrations. Usar PostgreSQL de teste e dados fictícios. Repetir builds originais em rede com acesso aos repositórios oficiais.
 2. Conferir os cards nos dois temas e em celular. Criar um código de teste, editar em outra aba e comparar prévia, Markdown, atalhos, undo e rascunho. Confirmar troca de conta sem reaproveitamento de dados.
 3. Em ambiente de homologação do sistema externo, colar o texto bruto copiado antes e depois de editar a aparência e comparar exatamente. Exercitar duas URLs de preferências, duas lixeiras, sair legado e uma URL pessoal autorizada. Conferir também o teclado ABNT2, zoom e a extensão homologada.
-4. Finalizar e reabrir em somente leitura. Revisar dados de CNPJ, histórico, KPIs e leitura de registros antigos. Registrar os resultados e autorizar separadamente a publicação. Não aplicar a atualização no banco real antes dos testes.
+4. Finalizar e reabrir em somente leitura. Revisar dados de CNPJ, histórico, KPIs e leitura de registros antigos. Registrar os resultados antes de liberar a instalação. Não aplicar a atualização no banco real antes dos testes.

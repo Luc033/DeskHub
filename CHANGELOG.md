@@ -1,6 +1,6 @@
 # Changelog
 
-## [3.4.0] — Em homologação
+## [3.4.0] — 2026-12-18
 
 - Hub de Emojis com 20 padrões, 47 símbolos, atalhos, prévia e personalização por conta.
 - Seletor único da Tratativa Final e autocomplete nos dois editores.

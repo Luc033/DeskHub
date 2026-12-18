@@ -1,6 +1,6 @@
 # Atualização protegida de 3.3.4 para 3.4.0
 
-**Aguardar a aprovação e publicação da tag v3.4.0.** Até lá, testar apenas uma cópia isolada. O [script](../scripts/Atualizar-DeskHub-3.4.0.ps1) valida a tag remota e recusa uma origem inesperada. A homologação não requer migrar a instalação em uso.
+**Origem obrigatória v3.3.4 com 22 migrations aplicadas.** Testar primeiro em uma cópia isolada. O [script](../scripts/Atualizar-DeskHub-3.4.0.ps1) valida a tag remota e recusa uma origem inesperada. A homologação não requer migrar a instalação em uso.
 
 ## Preparação no Windows
 
