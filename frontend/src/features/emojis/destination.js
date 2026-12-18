@@ -5,5 +5,10 @@ export function destination(text) {
   const token = linkAt(code, 0);
   if (!token || token.kind !== 'image') return null;
   const tail = code.slice(token.to);
-  return !tail || (token.title === 'sair' && token.url === 'images/sign-out.png' && /^\)+$/.test(tail)) ? token.url : null;
+  return !tail ||
+    (token.title === 'sair' &&
+      token.url === 'images/sign-out.png' &&
+      /^\)+$/.test(tail))
+    ? token.url
+    : null;
 }
