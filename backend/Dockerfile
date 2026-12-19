@@ -1,4 +1,4 @@
-FROM node:24-alpine AS build
+FROM node:25-alpine AS build
 RUN apk add --no-cache openssl tini
 WORKDIR /app
 ENV PUPPETEER_SKIP_DOWNLOAD=true
