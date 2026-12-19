@@ -67,7 +67,16 @@ for (const firefox of [false, true])
       p.on('pageerror', (e) => errors.push(e.message));
       const resize = (w, h) => require('./viewport')(p, w, h);
       await resize(1440, 960);
-      await p.goto(origin, { waitUntil: 'domcontentloaded' });
+      await p.goto(origin, { waitUntil: 'load' });
+      // Reloading during a pending font request raises a page error in Firefox.
+      await p.waitForSelector('input[type=email]');
+      const loaded = await p.evaluate(async () => {
+        const weights = [400, 500, 600, 700];
+        const faces = await Promise.all(weights.map(w => document.fonts.load(w + ' 16px Inter')));
+        await document.fonts.ready;
+        return faces.map(group => group.some(face => face.status === 'loaded'));
+      });
+      assert.deepEqual(loaded, [true, true, true, true]);
       await require('./browserSession').signIn(p,origin,await require('../src/lib/sessions').issue(id));
       await p.reload({ waitUntil: 'domcontentloaded' });
       await p.evaluate(() => {
