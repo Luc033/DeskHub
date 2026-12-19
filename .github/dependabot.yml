@@ -2,13 +2,28 @@ version: 2
 updates:
   - package-ecosystem: npm
     directories: [/backend, /frontend]
+    ignore:
+      - dependency-name: prisma
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/client"
+        update-types: ["version-update:semver-major"]
+    groups:
+      prisma:
+        patterns: ["prisma", "@prisma/client"]
     schedule: {interval: weekly}
   - package-ecosystem: pip
     directory: /nfe-analyzer
     schedule: {interval: weekly}
   - package-ecosystem: github-actions
     directory: /
+    groups:
+      actions:
+        patterns: ["actions/*"]
+        update-types: ["minor", "patch"]
     schedule: {interval: monthly}
   - package-ecosystem: docker
     directories: [/backend, /frontend, /postgres, /nfe-analyzer]
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
     schedule: {interval: monthly}

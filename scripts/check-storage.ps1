@@ -1,4 +1,4 @@
-param([string]$BackupDirectory="$env:LOCALAPPDATA\DeskHub\Protected",[int]$WarningGB=20,[int]$CriticalGB=10,[int]$WarningPercent=20,[int]$CriticalPercent=10)
+param([string]$BackupDirectory="$env:LOCALAPPDATA\DeskHub\Protected",[int]$WarningGB=20,[int]$CriticalGB=10,[int]$WarningPercent=20,[int]$CriticalPercent=10,[switch]$SkipDocker)
 $targets=[ordered]@{Windows='C:\';Projeto=$PSScriptRoot;Backups=$BackupDirectory}
 foreach($item in $targets.GetEnumerator()){
  $p=$item.Value
@@ -8,6 +8,7 @@ foreach($item in $targets.GetEnumerator()){
  $status=if($gb -le $CriticalGB -or $pct -le $CriticalPercent){'Critico'}elseif($gb -le $WarningGB -or $pct -le $WarningPercent){'Atencao'}else{'Normal'}
  [pscustomobject]@{Scope=$item.Key;Disk=$drive.Name;GB=[math]::Round($gb,1);Percent=[math]::Round($pct,1);Status=$status}
 }
+if($SkipDocker){return}
 try {
  $usage=docker system df 2>$null
  if($LASTEXITCODE -ne 0){throw 'Docker'}

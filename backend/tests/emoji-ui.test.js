@@ -12,10 +12,26 @@ test('Hub real e sincronização de emojis', async (t) => {
     .use(express.json(), express.static('../frontend/dist'))
     .use('/api', require('../src/routers/routes'));
   const server = app.listen(0, '127.0.0.1');
+  const id = randomUUID();
+  let browser;
+  t.after(async () => {
+    server.close();
+    server.closeAllConnections();
+    try {
+      await browser?.close();
+    } finally {
+      try {
+        for (const model of ['attendance', 'emoji', 'dailyKpi'])
+          await db[model].deleteMany({ where: { userId: id } });
+        await db.user.deleteMany({ where: { id } });
+      } finally {
+        await db.$disconnect();
+      }
+    }
+  });
   await require('events').once(server, 'listening');
-  const id = randomUUID(),
-    origin = 'http://127.0.0.1:' + server.address().port;
-  const browser = await require('puppeteer').launch({
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  browser = await require('puppeteer').launch({
     executablePath: process.env.CHROME_BIN || '/usr/bin/chromium',
     args: process.env.CHROME_TEST_ARGS?.split(' ') ?? [],
   });
@@ -34,14 +50,7 @@ test('Hub real e sincronização de emojis', async (t) => {
       value: '![pedido](demo/item.png)',
     },
   });
-  t.after(async () => {
-    await browser.close();
-    server.close();
-    for (const model of ['attendance', 'emoji', 'dailyKpi'])
-      await db[model].deleteMany({ where: { userId: id } });
-    await db.user.delete({ where: { id } });
-    await db.$disconnect();
-  });
+
   const token = await require('../src/lib/sessions').issue(id);
   const outside = [],
     errors = [];

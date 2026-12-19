@@ -72,7 +72,9 @@ module.exports = {
       }
 
       const ua=req.get('user-agent') || '';
-      const browser=ua.match(/Edg|Firefox|Chrome|Safari/)?.[0] || 'Outro';
+      const browser = /Edg(A|iOS)?\//.test(ua) ? 'Edge' :
+        /Firefox\/|FxiOS\//.test(ua) ? 'Firefox' :
+        /Chrome\/|CriOS\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Outro';
       const os=ua.match(/Android|Windows|iPhone|iPad|Mac OS|Linux/)?.[0] || 'Outro';
       const token = await sessions.issue(user.id,user.password,browser+' / '+os);
       require('../lib/browserSession').set(res,token);

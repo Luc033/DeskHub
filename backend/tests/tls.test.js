@@ -78,7 +78,20 @@ test('HTTPS 5173, login, CSRF, duas sessões, abas, clipboard e autosave',
   await click(one,'Configuracoes');
   await click(one,'Segurança e infraestrutura');
   await one.waitForFunction(()=>document.body.innerText.includes('Esta sessão'));
-  assert.equal(await one.evaluate(()=>document.body.innerText.includes('Eventos recentes')),false);
+  await one.waitForFunction(()=>document.body.innerText.includes('Última atividade aproximada'));
+  assert.equal(await one.evaluate(()=>document.body.innerText.includes('Diagnóstico · DeskHub')),false);
+  await db.user.update({where:{id},data:{role:'admin'}});
+  await two.bringToFront();
+  await two.reload();
+  await two.waitForSelector('button .lucide-chevron-down');
+  await two.click('button .lucide-chevron-down');
+  await click(two,'Configuracoes');
+  await click(two,'Segurança e infraestrutura');
+  await two.waitForFunction(()=>document.body.innerText.includes('Últimos 30 eventos'));
+  assert.ok(await two.evaluate(()=>document.body.innerText.includes('Relatório do servidor indisponível') ||
+    document.body.innerText.includes('Backup cifrado')));
+  await db.user.update({where:{id},data:{role:'user'}});
+  await one.bringToFront();
   await click(one,'Atendimentos');await one.waitForSelector('.dh-collapsed');await click(one,'Novo');
   await one.waitForSelector('#attendance-description');
   await one.type('#attendance-description','teste seguro');

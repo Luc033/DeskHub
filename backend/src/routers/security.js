@@ -5,7 +5,7 @@ const {clear}=require('../lib/browserSession');
 router.get('/sessions',async(req,res)=>{
   const sessions=await db.authSession.findMany({
     where:{userId:req.userId,revokedAt:null,expiresAt:{gt:new Date()}},
-    select:{id:true,createdAt:true,expiresAt:true,client:true},orderBy:{createdAt:'desc'}
+    select:{id:true,createdAt:true,expiresAt:true,lastActiveAt:true,client:true},orderBy:{createdAt:'desc'}
   });
   res.json(sessions.map(s=>({...s,current:s.id===req.sessionId})));
 });
@@ -25,6 +25,7 @@ router.get('/diagnostics',requireAdmin,async(req,res)=>{
     {signal:AbortSignal.timeout(2500),redirect:'error'}).then(r=>r.ok,()=>false);
   const events=await db.securityEvent.findMany({orderBy:{createdAt:'desc'},take:30,
     select:{createdAt:true,kind:true,success:true,actor:true}});
-  res.json({backend:true,postgres:true,nfe,events});
+  const operations=await require('../lib/operations').readReport();
+  res.json({backend:true,postgres:true,nfe,events,operations});
 });
 module.exports=router;

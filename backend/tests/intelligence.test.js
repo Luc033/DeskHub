@@ -56,25 +56,35 @@ test('editores e consulta cadastral no formulário real', async (t) => {
   });
   app.use('/api', require('../src/routers/routes'));
   const server = app.listen(0, '127.0.0.1');
+  let browser;
+  t.after(async () => {
+    server.close();
+    server.closeAllConnections();
+    try {
+      await browser?.close();
+    } finally {
+      try {
+        for (const model of ['attendance', 'emoji', 'dailyKpi'])
+          await db[model].deleteMany({ where: { userId: id } });
+        await db.user.deleteMany({ where: { id } });
+      } finally {
+        await db.$disconnect();
+      }
+    }
+  });
   await require('events').once(server, 'listening');
   const url = 'http://127.0.0.1:' + server.address().port;
   await db.user.create({
     data: { id, name: 'Homologação', email: id + '@example.invalid', password: '!' },
   });
-  const browser = await require('puppeteer').launch({
-    executablePath: '/usr/bin/chromium',
+  browser = await require('puppeteer').launch({
+    executablePath: process.env.CHROME_BIN || '/usr/bin/chromium',
     args: process.env.CHROME_TEST_ARGS?.split(' ') ?? [],
   });
-  t.after(async () => {
-    await browser.close();
-    server.close();
-    await db.attendance.deleteMany({ where: { userId: id } });
-    await db.user.delete({ where: { id } });
-    await db.$disconnect();
-  });
+
   await browser.defaultBrowserContext().overridePermissions(url, ['clipboard-read', 'clipboard-write']);
   const p = await browser.newPage();
-  p.setDefaultTimeout(6500);
+  p.setDefaultTimeout(Number(process.env.DESKHUB_UI_TIMEOUT || 6500));
   const errors = [],
     external = [];
   p.on('pageerror', (e) => errors.push(e.message));

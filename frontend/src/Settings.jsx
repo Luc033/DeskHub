@@ -432,7 +432,7 @@ export default function Settings({navigate,onGuard}) {
       {/* ÁREA DE CONTEÚDO */}
       <div className="flex-1 min-w-0 w-full bg-white border border-slate-200 rounded-2xl shadow-sm p-4 lg:p-7 dark:bg-slate-800 dark:border-slate-700 min-h-[500px]">
         {/* ================= ABA: MINHA CONTA ================= */}
-        {activeTab === "securityCenter" && <SecurityPanel admin={isAdmin}/>}
+        {activeTab === "securityCenter" && <SecurityPanel key={user.id} userId={user.id} admin={isAdmin}/>}
         {activeTab === "account" && (
           <div className="space-y-6 animate-in fade-in w-full">
             <div className="flex items-center gap-4 border-b border-slate-200 pb-4 dark:border-slate-700 w-full">

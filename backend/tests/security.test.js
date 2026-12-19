@@ -79,6 +79,12 @@ test('Sessões persistentes, privilégios atuais e isolamento',async t=>{
     assert.equal(res.status,403);
   }
   const admin=await login(a), user=await login(b);
+  const [activeSession]=await api('security/sessions',user);
+  assert.ok(activeSession.current && activeSession.lastActiveAt);
+  assert.equal((await api('security/sessions',user))[0].lastActiveAt,activeSession.lastActiveAt);
+  await db.authSession.update({where:{id:activeSession.id},data:{lastActiveAt:new Date(0)}});
+  assert.ok(Date.parse((await api('security/sessions',user))[0].lastActiveAt)>0);
+  await api('security/diagnostics',user,'GET',undefined,403);
   await api('me','invalid','GET',undefined,401);
   const jwt = require('jsonwebtoken');
   const claims = jwt.decode(user);

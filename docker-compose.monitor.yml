@@ -1,0 +1,9 @@
+services:
+  backend:
+    volumes:
+      - type: bind
+        source: ${DESKHUB_REPORT_DIR:?DESKHUB_REPORT_DIR}
+        target: /run/deskhub-report
+        read_only: true
+        bind:
+          create_host_path: false

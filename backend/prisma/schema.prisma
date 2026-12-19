@@ -295,6 +295,7 @@ model SecurityEvent {
 }
 
 model AuthSession {
+  lastActiveAt DateTime?
   client String?
   id String @id @default(uuid())
   userId String
