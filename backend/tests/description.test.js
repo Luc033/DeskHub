@@ -36,7 +36,7 @@ test('Atalhos pessoais, concorrência, limite, autorização e constraints', asy
       body: JSON.stringify(body),
       headers: {
         'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + tokens.get(owner),
+        ...require('./browserSession').headers(tokens.get(owner)),
       },
     });
   assert.equal((await fetch(path)).status, 401);

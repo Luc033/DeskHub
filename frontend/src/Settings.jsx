@@ -1,3 +1,5 @@
+import {setSession, request as apiRequest} from './lib/api.js';
+import SecurityPanel from './SecurityPanel';
 import KpiSettings from "./KpiSettings";
 import DescriptionShortcutSettings from "./features/attendances/description/DescriptionShortcutSettings";
 import { Target } from "lucide-react";
@@ -78,7 +80,7 @@ export default function Settings({navigate,onGuard}) {
   // ================= FETCH INICIAL =================
   const fetchUsers = async () => {
     try {
-      const res = await fetch("/api/users");
+      const res = await apiRequest("/api/users");
       if (res.ok) setUsersList(await res.json());
     } catch (err) {
       console.error("Erro ao buscar usuários:", err);
@@ -90,7 +92,7 @@ export default function Settings({navigate,onGuard}) {
     const localTicket = localStorage.getItem("my_default_tratativa_ticket:" + user.id) || "";
     setDefaultTratativas({ phone: localPhone, ticket: localTicket });
 
-    fetch("/api/settings/system")
+    apiRequest("/api/settings/system")
       .then((res) => res.json())
       .then((data) => {
         const newTratativas = {
@@ -104,7 +106,7 @@ export default function Settings({navigate,onGuard}) {
       .catch((err) => console.error(err));
 
     if (isAdmin) {
-      fetch("/api/settings/ai")
+      apiRequest("/api/settings/ai")
         .then((res) => res.json())
         .then((data) => {
           setAiSettings({
@@ -127,7 +129,7 @@ export default function Settings({navigate,onGuard}) {
   const handleSaveAttendances = async (e) => {
     e.preventDefault();
     try {
-      const res = await fetch("/api/settings/system", {
+      const res = await apiRequest("/api/settings/system", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -155,7 +157,7 @@ export default function Settings({navigate,onGuard}) {
       if (aiSettings.openaiKey !== '') payload.openaiKey = aiSettings.openaiKey;
       if (aiSettings.groqKey !== '') payload.groqKey = aiSettings.groqKey;
 
-      const res = await fetch("/api/settings/ai", {
+      const res = await apiRequest("/api/settings/ai", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -187,7 +189,7 @@ export default function Settings({navigate,onGuard}) {
       return setProfileError("O nome não pode ficar vazio.");
 
     try {
-      const res = await fetch("/api/me/profile", {
+      const res = await apiRequest("/api/me/profile", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: profileForm.name }),
@@ -220,7 +222,7 @@ export default function Settings({navigate,onGuard}) {
       const base64String = reader.result;
 
       try {
-        const res = await fetch("/api/me/avatar", {
+        const res = await apiRequest("/api/me/avatar", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ avatar: base64String }),
@@ -267,7 +269,7 @@ export default function Settings({navigate,onGuard}) {
       );
 
     try {
-      const res = await fetch("/api/me/password", {
+      const res = await apiRequest("/api/me/password", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -279,7 +281,7 @@ export default function Settings({navigate,onGuard}) {
 
       if (!res.ok) throw new Error(data.error || "Erro ao atualizar senha.");
 
-      localStorage.removeItem('deskhub_token');
+      setSession('',true);
       window.dispatchEvent(new CustomEvent('auth:token-expired',{detail:{message:'Senha alterada. Entre novamente.'}}));
       setPasswordForm({ current: "", new: "", confirm: "" });
     } catch (err) {
@@ -307,7 +309,7 @@ export default function Settings({navigate,onGuard}) {
       );
 
     try {
-      const res = await fetch("/api/users", {
+      const res = await apiRequest("/api/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newUserForm),
@@ -332,7 +334,7 @@ export default function Settings({navigate,onGuard}) {
       return;
 
     try {
-      const res = await fetch(`/api/users/${id}`, { method: "DELETE" });
+      const res = await apiRequest(`/api/users/${id}`, { method: "DELETE" });
       if (!res.ok) {
         const data = await res.json();
         throw new Error(data.error || "Erro ao excluir usuário");
@@ -362,7 +364,7 @@ export default function Settings({navigate,onGuard}) {
     }
 
     try {
-      const res = await fetch(`/api/users/${id}/reset-password`, {
+      const res = await apiRequest(`/api/users/${id}/reset-password`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ newPassword }),
@@ -413,6 +415,10 @@ export default function Settings({navigate,onGuard}) {
           <Target size={18} /> KPI
         </button>
 
+        <button type="button" onClick={()=>navigate(()=>setActiveTab("securityCenter"))}
+          className={'flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm text-left '+(activeTab==='securityCenter'?'bg-teal-50 text-teal-800 dark:bg-slate-800 dark:text-teal-300':'text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800')}>
+          <Shield size={18} className="shrink-0"/> Segurança e infraestrutura
+        </button>
         {isAdmin && (
           <button
             onClick={() => navigate(()=>setActiveTab("system"))}
@@ -426,6 +432,7 @@ export default function Settings({navigate,onGuard}) {
       {/* ÁREA DE CONTEÚDO */}
       <div className="flex-1 min-w-0 w-full bg-white border border-slate-200 rounded-2xl shadow-sm p-4 lg:p-7 dark:bg-slate-800 dark:border-slate-700 min-h-[500px]">
         {/* ================= ABA: MINHA CONTA ================= */}
+        {activeTab === "securityCenter" && <SecurityPanel admin={isAdmin}/>}
         {activeTab === "account" && (
           <div className="space-y-6 animate-in fade-in w-full">
             <div className="flex items-center gap-4 border-b border-slate-200 pb-4 dark:border-slate-700 w-full">

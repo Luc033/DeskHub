@@ -1,3 +1,4 @@
+import {request as apiRequest} from './lib/api.js';
 import {safeUrl} from './lib/safeUrl';
 import { useState, useEffect, useMemo } from 'react';
 import {
@@ -34,7 +35,7 @@ export default function QuickLinks() {
   const fetchQuickLinks = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/quicklinks');
+      const res = await apiRequest('/api/quicklinks');
       const data = await res.json();
       setQuickLinks(Array.isArray(data) ? data : []);
     } catch (error) {
@@ -57,7 +58,7 @@ export default function QuickLinks() {
     };
 
     try {
-      const res = await fetch(
+      const res = await apiRequest(
         isEditing ? `/api/quicklinks/${form.id}` : '/api/quicklinks',
         {
           method: isEditing ? 'PUT' : 'POST',
@@ -97,7 +98,7 @@ export default function QuickLinks() {
       prev.map((q) => (q.id === item.id ? { ...q, favorite: novoValor } : q))
     );
     try {
-      const res = await fetch(`/api/quicklinks/${item.id}`, {
+      const res = await apiRequest(`/api/quicklinks/${item.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ favorite: novoValor }),
@@ -118,7 +119,7 @@ export default function QuickLinks() {
   const handleDelete = async (id) => {
     if (!window.confirm('Tem certeza que deseja excluir este link?')) return;
     try {
-      await fetch(`/api/quicklinks/${id}`, { method: 'DELETE' });
+      await apiRequest(`/api/quicklinks/${id}`, { method: 'DELETE' });
       setQuickLinks((prev) => prev.filter((q) => q.id !== id));
       showToast('Link excluido!');
     } catch (error) {

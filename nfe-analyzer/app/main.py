@@ -1,4 +1,5 @@
 import os
+from app.capacity import limited
 
 from fastapi import (
     FastAPI,
@@ -188,7 +189,8 @@ def catalog():
 # ============================================================
 
 @app.post("/nfe/normalize")
-async def normalize_single_nfe(
+@limited
+def normalize_single_nfe(
     file: UploadFile = File(...),
 ):
     file_size, _ = validate_uploaded_xml(file)
@@ -231,7 +233,8 @@ async def normalize_single_nfe(
 # ============================================================
 
 @app.post("/batch/inspect")
-async def inspect_batch(
+@limited
+def inspect_batch(
     file: UploadFile = File(...),
 ):
     file_size, limits = validate_uploaded_zip(file)
@@ -277,7 +280,8 @@ async def inspect_batch(
 # ============================================================
 
 @app.post("/batch/analyze")
-async def analyze_batch(
+@limited
+def analyze_batch(
     file: UploadFile = File(...),
     config: str = Form(...),
 ):
@@ -294,7 +298,7 @@ async def analyze_batch(
             status_code=422,
             detail={
                 "message": "Configuração de análise inválida.",
-                "errors": error.errors(),
+
             },
         ) from error
 

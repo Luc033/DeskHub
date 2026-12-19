@@ -1,3 +1,4 @@
+import {request as apiRequest} from './lib/api.js';
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, ReferenceLine
@@ -38,7 +39,7 @@ export default function Kpi() {
   useEffect(() => {
     const controller = new AbortController();
     async function load(path) {
-      const response = await fetch('/api/' + path, {signal: controller.signal});
+      const response = await apiRequest('/api/' + path, {signal: controller.signal});
       if (!response.ok) throw new Error(path);
       return response.json();
     }

@@ -1,0 +1,17 @@
+{
+  admin off
+  auto_https disable_redirects
+  skip_install_trust
+  servers {
+    protocols h1 h2
+  }
+}
+https://localhost:5173, https://127.0.0.1:5173, https://__IP__:5173 {
+  bind 127.0.0.1 __IP__
+  tls internal
+  @outside not remote_ip 127.0.0.1 __SUBNET__
+  respond @outside 403
+  reverse_proxy 127.0.0.1:15173 {
+    header_up X-DeskHub-Proxy {$DESKHUB_PROXY_KEY}
+  }
+}

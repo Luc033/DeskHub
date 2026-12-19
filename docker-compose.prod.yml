@@ -1,10 +1,35 @@
 services:
   backend:
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    pids_limit: 256
+    mem_limit: 768m
+    cpus: 2
     volumes: !reset []
     environment:
       NODE_ENV: production
       LOG_LEVEL: warn
+  nfe-analyzer:
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: ["/tmp:size=160m,mode=1777"]
+    pids_limit: 64
+    mem_limit: 1536m
+    cpus: 2
   frontend:
+    read_only: true
+    user: "101:101"
+    cap_drop: [ALL]
+    tmpfs: ["/tmp:size=32m,mode=1777","/var/cache/nginx:size=160m,uid=101,gid=101","/var/run:size=4m,uid=101,gid=101"]
+    pids_limit: 96
+    mem_limit: 384m
+    cpus: 1
+    healthcheck:
+      test: ["CMD-SHELL","wget -q -O /dev/null http://127.0.0.1:8081/live"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
     build:
       dockerfile: Dockerfile.prod
     volumes: !reset []

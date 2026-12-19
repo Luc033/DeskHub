@@ -39,7 +39,7 @@ test('Histórico, revisão concorrente e exclusão seletiva entre dias e tipos',
         method,
         headers: {
           'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + tokens.get(id),
+          ...require('./browserSession').headers(tokens.get(id)),
         },
         body: typeof body === 'string' ? body : JSON.stringify(body),
       },

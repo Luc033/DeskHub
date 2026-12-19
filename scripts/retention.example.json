@@ -1,0 +1,18 @@
+{
+  "mode": "review-only",
+  "days": {
+    "expiredSessions": 30,
+    "securityEvents": 90,
+    "localDraftReview": 7,
+    "contactSnapshotReview": 180
+  },
+  "logs": {
+    "files": 3,
+    "maxMB": 10
+  },
+  "backups": {
+    "daily": 7,
+    "weekly": 4
+  },
+  "cepCacheSeconds": 86400
+}

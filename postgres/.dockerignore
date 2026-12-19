@@ -1,2 +1,17 @@
 *
 !Dockerfile
+
+*.age
+*.age.json
+*.identity
+*.cer
+*.crt
+*.key
+*.pfx
+*.pem
+*.dump
+*.bak
+*.jwk
+**/pki/
+**/Backups/
+Caddyfile.local

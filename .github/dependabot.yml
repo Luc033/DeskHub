@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: [/backend, /frontend]
+    schedule: {interval: weekly}
+  - package-ecosystem: pip
+    directory: /nfe-analyzer
+    schedule: {interval: weekly}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: monthly}
+  - package-ecosystem: docker
+    directories: [/backend, /frontend, /postgres, /nfe-analyzer]
+    schedule: {interval: monthly}

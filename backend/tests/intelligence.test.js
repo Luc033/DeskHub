@@ -131,7 +131,7 @@ test('editores e consulta cadastral no formulário real', async (t) => {
     notes = '#anotacoes-textarea';
   const action = (name, label = 'tratativa') => p.click('[aria-label="' + name + ' — ' + label + '"]');
   const token = await require('../src/lib/sessions').issue(id);
-  await p.evaluateOnNewDocument((token) => localStorage.setItem('deskhub_token', token), token);
+  await require('./browserSession').signIn(p,url,token);
   await p.goto(url);
   await set(1366, 768);
   await click('Atendimentos');

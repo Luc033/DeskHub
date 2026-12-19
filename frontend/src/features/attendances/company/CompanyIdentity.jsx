@@ -1,3 +1,4 @@
+import {sessionMarker} from '../../../lib/api.js';
 import { useState, useRef, useEffect, useEffectEvent } from 'react';
 import { Info, RefreshCw, LoaderCircle } from 'lucide-react';
 import SolidIcon from '../editor/images/SolidIcon';
@@ -44,8 +45,8 @@ export default function CompanyIdentity({ form, context, auto, blocked, finalize
     const controller = new AbortController();
     active.current = controller;
     const signal = controller.signal;
-    const token = localStorage.getItem('deskhub_token');
-    const stale = () => signal.aborted || token !== localStorage.getItem('deskhub_token');
+    const token = sessionMarker();
+    const stale = () => signal.aborted || token !== sessionMarker();
     set({ loading: true });
     try {
       if (read) {

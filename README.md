@@ -1,6 +1,6 @@
 # 🚀 DeskHub Pro
 
-![Version](https://img.shields.io/badge/version-3.5.5-emerald.svg)
+![Version](https://img.shields.io/badge/version-3.5.6-emerald.svg)
 ![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?style=flat&logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat&logo=postgresql&logoColor=white)
@@ -51,9 +51,13 @@ O **DeskHub** é uma plataforma multi-tenant de produtividade e gestão de atend
 * Git para clonar o repositório.
 
 ### 2. Configuração de Variáveis de Ambiente
-Na raiz da instalação use os nomes de variáveis do exemplo sanitizado. Nunca publique ou envie os valores. Para iniciar a 3.5.5, siga o [guia de atualização, instalação e recuperação](docs/OPERACAO-3.5.5.md). O Compose básico atende apenas no loopback. Para o perfil privado com Caddy, use [HTTPS na porta 5173 e instalação da raiz](docs/HTTPS-LOCAL.md).
+Na raiz da instalação use os nomes de variáveis do exemplo sanitizado. Nunca publique ou envie os valores. Para iniciar a 3.5.6, siga o [guia de atualização, instalação e recuperação](docs/OPERACAO-3.5.6.md). O Compose básico atende apenas no loopback. Para o perfil privado com Caddy, use [HTTPS na porta 5173 e instalação da raiz](docs/HTTPS-LOCAL.md).
 
-## DeskHub 3.5.5 • Segurança e recuperação
+## DeskHub 3.5.6 • Segurança e sessões
+
+Leia [as notas da versão](RELEASE-3.5.6.md) e [a preparação do PostgreSQL e do HTTPS](docs/OPERACAO-3.5.6.md) antes de iniciar. O perfil 3.5.5 não basta para autenticar nesta versão.
+
+## DeskHub 3.5.5 • Segurança e recuperação (referência anterior)
 
 Consulte [a política de segurança](SECURITY.md), [as notas da versão](RELEASE-3.5.5.md) e [a auditoria](docs/AUDITORIA-3.5.5.md). A primeira atualização exige backup e uma migration de sessões. A rotação das credenciais expostas é obrigatória. O código de versões anteriores continua disponível no histórico. Use o guia atual para a implantação, inclusive quando vier de uma versão mais antiga.
 

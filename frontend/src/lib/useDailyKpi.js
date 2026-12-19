@@ -1,3 +1,4 @@
+import {sessionMarker, request as apiRequest} from './api.js';
 import { useEffect, useRef, useState } from 'react';
 import { operationalDate } from './kpi';
 
@@ -11,7 +12,7 @@ export function useDailyKpi() {
   const queue = useRef(Promise.resolve());
   const version = useRef();
   const [revision, refresh] = useState(0);
-  const session = useRef(localStorage.getItem('deskhub_token'));
+  const session = useRef(sessionMarker());
 
   useEffect(() => {
     const controller = new AbortController();
@@ -25,7 +26,7 @@ export function useDailyKpi() {
     const timer = setInterval(() => setDate(operationalDate()), 30000);
     async function load() {
       try {
-        const response = await fetch('/api/kpis', { signal: controller.signal });
+        const response = await apiRequest('/api/kpis', { signal: controller.signal });
         if (!response.ok) throw new Error();
         const row = (await response.json()).find((item) => item.date.slice(0, 10) === date);
         const minutes = row?.pausesMins ?? 0;
@@ -43,7 +44,7 @@ export function useDailyKpi() {
           setError('Falha ao consultar os indicadores de hoje. Recarregue a página.');
       }
     }
-    fetch('/api/settings/kpi', { signal: controller.signal })
+    apiRequest('/api/settings/kpi', { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => setLimit(data?.dailyPauseLimitMins))
       .catch(() => setLimit(null));
@@ -69,8 +70,8 @@ export function useDailyKpi() {
     // Somente edições explícitas. Enfileirar para não inverter cliques rápidos.
     queue.current = queue.current
       .then(async () => {
-        if (session.current !== localStorage.getItem('deskhub_token')) throw new Error();
-        const response = await fetch('/api/kpis', {
+        if (session.current !== sessionMarker()) throw new Error();
+        const response = await apiRequest('/api/kpis', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ date, base: snapshot.base, ...patch }),

@@ -1,8 +1,9 @@
+import {request as apiRequest} from './lib/api.js';
 import { createElement } from "react";
 import { useState, useEffect } from 'react';
 
 async function requestSettings(options) {
-  const response = await fetch('/api/settings/kpi', options);
+  const response = await apiRequest('/api/settings/kpi', options);
   if (!response.ok) {
     const error = await response.json().catch(() => null);
     throw Object.assign(new Error(), { code: error?.code });

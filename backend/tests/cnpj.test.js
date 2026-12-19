@@ -111,8 +111,7 @@ test('HTTP autenticado, cache compartilhado e snapshots históricos', async (t) 
       method,
       headers: {
         'Content-Type': 'application/json',
-        Authorization:
-          'Bearer ' + tokens.get(id),
+        ...require('./browserSession').headers(tokens.get(id)),
       },
       body: JSON.stringify(body),
     });

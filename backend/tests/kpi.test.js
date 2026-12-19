@@ -93,7 +93,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     fetch(url + '/api/' + route, {
       method: body ? (route === 'settings/kpi' ? 'PUT' : 'POST') : 'GET',
       body: JSON.stringify(body),
-      headers: { Authorization: 'Bearer ' + token(id), 'Content-Type': 'application/json' },
+      headers: { ...require('./browserSession').headers(token(id)), 'Content-Type': 'application/json' },
     });
   for (const route of ['attendances', 'kpis']) {
     assert.equal((await fetch(url + '/api/' + route)).status, 401);
@@ -138,7 +138,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       const update = (id) =>
         fetch(url + '/api/' + route + '/' + row.id, {
           method: 'PUT',
-          headers: { Authorization: 'Bearer ' + token(id), 'Content-Type': 'application/json' },
+          headers: { ...require('./browserSession').headers(token(id)), 'Content-Type': 'application/json' },
           body: JSON.stringify(data),
         });
       assert.equal((await update(b)).status, 404);
@@ -172,8 +172,8 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
   page.setDefaultTimeout(Number(process.env.DESKHUB_UI_TIMEOUT || 5000));
   page.on('pageerror', (err) => console.error(err.message));
   await page.emulateTimezone('Asia/Tokyo');
-  await page.evaluateOnNewDocument((value) => {
-    localStorage.setItem('deskhub_token', value);
+  await require('./browserSession').signIn(page,url,token(a));
+  await page.evaluateOnNewDocument(() => {
     localStorage.setItem('my_default_tratativa_phone', 'Legado sem proprietário');
     localStorage.setItem('my_default_tratativa_ticket', 'Legado sem proprietário');
     localStorage.setItem('my_missed_calls', '99');
@@ -404,7 +404,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     const removeBatch = (ids) =>
       fetch(url + '/api/attendances/batch', {
         method: 'DELETE',
-        headers: { Authorization: 'Bearer ' + token(a), 'Content-Type': 'application/json' },
+        headers: { ...require('./browserSession').headers(token(a)), 'Content-Type': 'application/json' },
         body: JSON.stringify({ ids, revisions: ids.map(()=>'0') }),
       });
     assert.equal((await removeBatch([disposable.id, otherUser.id])).status, 409);
@@ -700,7 +700,8 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     assert.equal(pending.form.ticket, '#123');
     assert.equal(pending.form.notes, 'interno');
     assert.equal(pending.userId, a);
-    await page.waitForFunction(() => !localStorage.getItem('deskhub_token'));
+    await page.waitForSelector('input[type=email]');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('deskhub_token')),null);
     interrupted = false;
     await page.waitForSelector('input[type=email]');
     await page.type('input[type=email]', a + '@example.invalid');
@@ -780,7 +781,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     assert.equal(await draft(), null);
     const result = await fetch(url + '/api/attendances/search', {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + token(a), 'Content-Type': 'application/json' },
+      headers: { ...require('./browserSession').headers(token(a)), 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: 'tratativa:"Grupo de Produtos"' }),
     });
     assert.ok((await result.json()).items.some((row) => row.id === stored.id));
@@ -792,7 +793,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     const edit = (id, key) =>
       fetch(url + '/api/attendances/' + key, {
         method: 'PUT',
-        headers: { Authorization: 'Bearer ' + token(id), 'Content-Type': 'application/json' },
+        headers: { ...require('./browserSession').headers(token(id)), 'Content-Type': 'application/json' },
         body: JSON.stringify({ notes: 'teste' }),
       });
     assert.equal((await edit(b, first.id)).status, 409);
@@ -803,7 +804,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       ['aba 1', 'aba 2'].map((notes) =>
         fetch(url + '/api/attendances/' + first.id, {
           method: 'PUT',
-          headers: { Authorization: 'Bearer ' + token(a), 'Content-Type': 'application/json' },
+          headers: { ...require('./browserSession').headers(token(a)), 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...base, notes, base }),
         }),
       ),
@@ -969,8 +970,8 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
         other.setDefaultTimeout(Number(process.env.DESKHUB_UI_TIMEOUT || 7500));
         await require('./viewport')(other,1360,920);
         await other.goto(url);
-        await other.evaluate((value) => {
-          localStorage.setItem('deskhub_token', value);
+        await require('./browserSession').signIn(other,url,token(b));
+        await other.evaluate(() => {
           document.documentElement.classList.add('dark');
         }, token(b));
         await other.reload();
