@@ -2,6 +2,7 @@
 
 ## O que mudou
 
+- O DeskHub serve a fonte Inter localmente e dispensa o acesso ao Google Fonts no Firefox e nos demais navegadores.
 - O painel de segurança mostra a última atividade aproximada das sessões, identifica melhor os navegadores e permite filtrar falhas nos eventos recentes.
 - Rascunhos locais com mais de sete dias recebem um aviso de revisão. Nenhum conteúdo é descartado automaticamente.
 - O monitor opcional informa o estado das cópias cifradas, testes de restauração, espaço em disco e certificados HTTPS. O administrador pode consultar o relatório sem expor credenciais ou arquivos de backup ao backend.
