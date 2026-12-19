@@ -71,12 +71,16 @@ module.exports = {
         return res.status(401).json({ error: 'Email ou senha incorretos' });
       }
 
-      const token = await sessions.issue(user.id,user.password);
+      const ua=req.get('user-agent') || '';
+      const browser=ua.match(/Edg|Firefox|Chrome|Safari/)?.[0] || 'Outro';
+      const os=ua.match(/Android|Windows|iPhone|iPad|Mac OS|Linux/)?.[0] || 'Outro';
+      const token = await sessions.issue(user.id,user.password,browser+' / '+os);
+      require('../lib/browserSession').set(res,token);
+      req.userId=user.id;
       const { password: _, ...userWithoutPassword } = user;
 
       return res.json({
-        user: userWithoutPassword,
-        token
+        user: userWithoutPassword
       });
     } catch (error) {
       logger.error('Erro no login', error);

@@ -60,14 +60,24 @@ test('Sessões persistentes, privilégios atuais e isolamento',async t=>{
   await db.user.createMany({data:[a,b].map(id=>({id,email:id+'@example.invalid',name:id,password:digest,role:id===a?'admin':'user'}))});
   async function api(route,token,method='GET',body,status=200) {
     const r=await fetch('http://127.0.0.1:'+server.address().port+'/'+route,{
-      method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)
+      method,headers:{...require('./browserSession').headers(token),'Content-Type':'application/json'},body:JSON.stringify(body)
     });
     assert.equal(r.status,status,method+' '+route+' '+r.status);
+    if(route==='login' && r.ok){
+      const cookie=r.headers.get('set-cookie');
+      assert.match(cookie,/^__Host-deskhub=.*HttpOnly; Secure; SameSite=Strict/);
+      assert.equal((await r.json()).token,undefined);
+      return {token:cookie.split(';')[0].split('=')[1]};
+    }
     if(r.headers.get('content-type')?.includes('application/json')) return r.json();
   }
   const login=async id=>(await api('login','','POST',{email:id+'@example.invalid',password})).token;
   await api('register','','POST',{},403);
   await api('login','','POST',{email:b+'@example.invalid',password:randomUUID()},401);
+  for(const wrong of [{},{Origin:'https://other.invalid','X-DeskHub-Request':'1'},{Origin:'https://localhost:5173'}]){
+    const res=await fetch('http://127.0.0.1:'+server.address().port+'/login',{method:'POST',headers:wrong});
+    assert.equal(res.status,403);
+  }
   const admin=await login(a), user=await login(b);
   await api('me','invalid','GET',undefined,401);
   const jwt = require('jsonwebtoken');

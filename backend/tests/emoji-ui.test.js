@@ -61,10 +61,7 @@ test('Hub real e sincronização de emojis', async (t) => {
       }
       return r.continue();
     });
-    await p.evaluateOnNewDocument(
-      (v) => localStorage.setItem('deskhub_token', v),
-      token,
-    );
+    await require('./browserSession').signIn(p,origin,token);
     await p.goto(origin);
     return p;
   }

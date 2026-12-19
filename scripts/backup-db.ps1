@@ -12,9 +12,10 @@ try {
   if (($path + '\').StartsWith($root + '\',[StringComparison]::OrdinalIgnoreCase)) { throw 'Escolha pasta privada fora do projeto.' }
   New-Item -ItemType Directory -Path $path -Force | Out-Null
   $file = Join-Path $path ("DeskHub_$(Get-Date -Format yyyyMMdd_HHmmss)_$id.dump")
+  if (!$env:BACKUP_DB_PASSWORD) {throw 'Forneca BACKUP_DB_PASSWORD no processo de backup'}
   $container = docker compose ps -q postgres
   if ($LASTEXITCODE -or !$container) {throw 'PostgreSQL indisponivel'}
-  $result = docker exec $container sh -ec 'umask 077; pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "$1"; pg_restore -l "$1" >/dev/null; sha256sum "$1"' sh $tmp 2>$null
+  $result = $env:BACKUP_DB_PASSWORD | docker exec -i $container sh -ec 'read -r PGPASSWORD; export PGPASSWORD; umask 077; pg_dump -h 127.0.0.1 -Fc -U deskhub_backup -d "$POSTGRES_DB" -f "$1"; pg_restore -l "$1" >/dev/null; sha256sum "$1"' sh $tmp 2>$null
   if ($LASTEXITCODE -or !$result) {throw 'Falha no dump ou catalogo'}
   docker cp "${container}:$tmp" $file
   if ($LASTEXITCODE -or (Get-Item -LiteralPath $file).Length -lt 100) {throw 'Copia incompleta'}

@@ -8,7 +8,7 @@ module.exports = {
     for(const flag of ['ALLOW_SELF_REGISTRATION','ALLOW_EXTERNAL_AI']) {
       if (!['true','false',undefined].includes(process.env[flag])) throw new Error('Opção inválida');
     }
-    for (const origin of (process.env.CORS_ORIGINS || 'http://localhost:5173').split(',')) {
+    for (const origin of (process.env.CORS_ORIGINS || 'https://localhost:5173').split(',')) {
       const parsed = new URL(origin.trim());
       if (!['https:', 'http:'].includes(parsed.protocol) || parsed.origin !== origin.trim())
         throw new Error('Origem inválida');
@@ -40,7 +40,7 @@ module.exports = {
   },
   
   getCorsConfig() {
-    const origins = (process.env.CORS_ORIGINS || 'http://localhost:5173')
+    const origins = (process.env.CORS_ORIGINS || 'https://localhost:5173')
       .split(',')
       .map(origin => origin.trim());
     

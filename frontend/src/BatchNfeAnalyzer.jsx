@@ -1,3 +1,4 @@
+import {request as apiRequest} from './lib/api.js';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -252,7 +253,7 @@ export default function BatchNfeAnalyzer({ onBack }) {
       setCatalogLoading(true);
 
       try {
-        const response = await fetch("/api/nfe/batch/catalog");
+        const response = await apiRequest("/api/nfe/batch/catalog");
 
         const data = await readJsonResponse(response);
 
@@ -440,7 +441,7 @@ export default function BatchNfeAnalyzer({ onBack }) {
       const formData = new FormData();
       formData.append("file", file);
 
-      const response = await fetch("/api/nfe/batch/inspect", {
+      const response = await apiRequest("/api/nfe/batch/inspect", {
         method: "POST",
         body: formData,
       });
@@ -834,7 +835,7 @@ export default function BatchNfeAnalyzer({ onBack }) {
 
       formData.append("config", JSON.stringify(config));
 
-      const response = await fetch("/api/nfe/batch/analyze", {
+      const response = await apiRequest("/api/nfe/batch/analyze", {
         method: "POST",
         body: formData,
       });

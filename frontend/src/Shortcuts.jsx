@@ -1,3 +1,4 @@
+import {request as apiRequest} from './lib/api.js';
 import { useState, useEffect } from 'react';
 import { Copy, Trash2, Pencil, CheckCircle2, Route, X, Save } from 'lucide-react';
 
@@ -12,7 +13,7 @@ export default function Shortcuts({ searchQuery, refreshKey }) {
   };
 
   useEffect(() => {
-    fetch(`/api/shortcuts`)
+    apiRequest(`/api/shortcuts`)
       .then(res => res.json())
       .then(data => setShortcuts(data))
       .catch(err => console.error("Erro ao buscar rotas:", err));
@@ -21,7 +22,7 @@ export default function Shortcuts({ searchQuery, refreshKey }) {
   const handleDelete = async (id) => {
     if(window.confirm("Tem certeza que deseja excluir esta rota?")) {
       try {
-        await fetch(`/api/shortcuts/${id}`, { method: 'DELETE' });
+        await apiRequest(`/api/shortcuts/${id}`, { method: 'DELETE' });
         setShortcuts(shortcuts.filter(s => s.id !== id));
         showToast('Rota excluída!');
       } catch (error) {
@@ -33,7 +34,7 @@ export default function Shortcuts({ searchQuery, refreshKey }) {
   const handleUpdate = async (e) => {
     e.preventDefault();
     try {
-      const response = await fetch(`/api/shortcuts/${editingItem.id}`, {
+      const response = await apiRequest(`/api/shortcuts/${editingItem.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

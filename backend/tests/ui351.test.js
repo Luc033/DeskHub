@@ -68,10 +68,7 @@ for (const firefox of [false, true])
       const resize = (w, h) => require('./viewport')(p, w, h);
       await resize(1440, 960);
       await p.goto(origin, { waitUntil: 'domcontentloaded' });
-      await p.evaluate(
-        (token) => localStorage.setItem('deskhub_token', token),
-        await require('../src/lib/sessions').issue(id),
-      );
+      await require('./browserSession').signIn(p,origin,await require('../src/lib/sessions').issue(id));
       await p.reload({ waitUntil: 'domcontentloaded' });
       await p.evaluate(() => {
         window.copied = [];

@@ -34,8 +34,7 @@ test('Deep Search • contrato HTTP, autorização, filtros, ranking e ciclo de 
   const tokens = await require("./sessions")(ids);
   const headers = (id) => ({
     'Content-Type': 'application/json',
-    Authorization:
-      'Bearer ' + tokens.get(id),
+    ...require('./browserSession').headers(tokens.get(id)),
   });
   const request = (body, id = user) =>
     fetch(url + '/search', { method: 'POST', headers: headers(id), body: JSON.stringify(body) });

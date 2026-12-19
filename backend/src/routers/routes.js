@@ -1,6 +1,8 @@
 const { Router } = require('express');
 
 const routes = Router();
+const browser = require('../lib/browserSession');
+routes.use(browser.protect,require('../lib/securityEvents'));
 
 const MessageController = require('../controllers/MessageController');
 const ShortcutController = require('../controllers/ShortcutController');
@@ -63,13 +65,20 @@ routes.post(
 // ==========================================================
 
 routes.use(authMiddleware);
+routes.use('/security',require('./security'));
 routes.post('/logout', async (req,res) => {
   await require('../lib/prisma').authSession.update({
     where:{id:req.sessionId},data:{revokedAt:new Date()}
   });
+  browser.clear(res);
   res.sendStatus(204);
 });
 const limit = max => rateLimit({windowMs:60000,max,keyGenerator:req=>req.userId,standardHeaders:true,legacyHeaders:false});
+const lookup = require('../lib/cep').createLookup();
+routes.get(['/cep','/cep/:cep'],limit(20), async(req,res)=>{
+  const {status,data,error}=await lookup(req.params.cep);
+  return res.status(status).json(data ?? {error});
+});
 routes.get('/settings/global',requireAdmin,SettingController.getGlobal);
 routes.put('/settings/global',requireAdmin,SettingController.updateGlobal);
 routes.use('/me/password',limit(5));
@@ -78,14 +87,8 @@ routes.post('/users',requireAdmin,AuthController.register);
 routes.use('/ai/categorize',limit(12));
 routes.use('/attendances/search',limit(90));
 routes.use('/attendances',limit(240));
-let uploads = 0;
-routes.use('/nfe',limit(20),(req,res,next)=>{
-  if (req.method !== 'POST') return next();
-  if (uploads >= 2) return res.status(429).json({error:'Aguarde a análise em andamento.'});
-  uploads++;
-  res.once('close',()=>{ uploads--; });
-  next();
-});
+const analysis = require('../lib/analysisLimit')();
+routes.use('/nfe',limit(20));
 routes.use(['/notes','/messages','/shortcuts','/alerts'],(req,res,next)=>{
   if (!['POST','PUT'].includes(req.method)) return next();
   const body=req.body;
@@ -401,8 +404,7 @@ routes.post(
 
 routes.post(
   '/nfe/normalize',
-  nfeXmlUpload,
-  NfeReaderController.normalize
+  analysis(nfeXmlUpload, NfeReaderController.normalize)
 );
 
 
@@ -417,14 +419,12 @@ routes.get(
 
 routes.post(
   '/nfe/batch/inspect',
-  nfeBatchUpload,
-  NfeBatchController.inspect
+  analysis(nfeBatchUpload, NfeBatchController.inspect)
 );
 
 routes.post(
   '/nfe/batch/analyze',
-  nfeBatchUpload,
-  NfeBatchController.analyze
+  analysis(nfeBatchUpload, NfeBatchController.analyze)
 );
 
 

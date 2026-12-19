@@ -1,3 +1,4 @@
+import {request as apiRequest} from '../../lib/api.js';
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { Context, buildCatalog, fallback } from './catalog';
 import './emoji.css';
@@ -12,7 +13,7 @@ export default function EmojiProvider({ owner, children }) {
     const request = new AbortController();
     pending.current = request;
     try {
-      const r = await fetch('/api/emojis/catalog', {
+      const r = await apiRequest('/api/emojis/catalog', {
         signal: request.signal,
         cache: 'no-store',
       });
@@ -59,7 +60,7 @@ export default function EmojiProvider({ owner, children }) {
       '/api/emojis' +
       (item ? '/' + encodeURIComponent(item.id) : '') +
       (action && action !== 'archive' ? '/' + action : '');
-    const response = await fetch(url, {
+    const response = await apiRequest(url, {
       method: action === 'archive' ? 'DELETE' : item ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: session.current.signal,

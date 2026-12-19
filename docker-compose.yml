@@ -1,3 +1,7 @@
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
 services:
 
   # ==========================================================
@@ -8,6 +12,8 @@ services:
     build: ./postgres
     image: deskhub-postgres:16.16-r1
     pull_policy: never
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
     environment:
@@ -39,6 +45,8 @@ services:
       context: ./nfe-analyzer
       dockerfile: Dockerfile
 
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
     environment:
@@ -75,10 +83,12 @@ services:
       context: ./backend
       dockerfile: Dockerfile
 
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
     environment:
-      DATABASE_URL: postgresql://${DB_USER:?DB_USER}:${DB_PASSWORD:?DB_PASSWORD}@postgres:5432/${DB_NAME:?DB_NAME}?schema=public
+      DATABASE_URL: postgresql://deskhub_app:${APP_DB_PASSWORD:?APP_DB_PASSWORD}@postgres:5432/${DB_NAME:?DB_NAME}?schema=public
       PORT: 3333
       CNPJ_PER_MINUTE: ${CNPJ_PER_MINUTE:-10}
       CNPJ_PER_DAY: ${CNPJ_PER_DAY:-200}
@@ -129,6 +139,8 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
 
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
     environment:

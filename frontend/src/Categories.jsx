@@ -1,3 +1,4 @@
+import {request as apiRequest} from './lib/api.js';
 import { useState, useEffect } from 'react';
 import { Trash2, Pencil, CheckCircle2, Tags, X, Save, PlusCircle } from 'lucide-react';
 
@@ -12,7 +13,7 @@ export default function Categories({ searchQuery, refreshKey }) {
   };
 
   useEffect(() => {
-    fetch('/api/categories')
+    apiRequest('/api/categories')
       .then(res => {
         if (!res.ok) throw new Error('Falha na API');
         return res.json();
@@ -30,7 +31,7 @@ export default function Categories({ searchQuery, refreshKey }) {
   const handleDelete = async (id) => {
     if (window.confirm('Tem certeza que deseja excluir esta categoria?')) {
       try {
-        await fetch(`/api/categories/${id}`, { method: 'DELETE' });
+        await apiRequest(`/api/categories/${id}`, { method: 'DELETE' });
         setCategories(categories.filter(c => c.id !== id));
         showToast('Categoria excluída!');
       } catch (error) {
@@ -42,7 +43,7 @@ export default function Categories({ searchQuery, refreshKey }) {
   const handleUpdate = async (e) => {
     e.preventDefault();
     try {
-      const res = await fetch(`/api/categories/${editingItem.id}`, {
+      const res = await apiRequest(`/api/categories/${editingItem.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: editingItem.name })

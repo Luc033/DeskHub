@@ -1,3 +1,4 @@
+import {request as apiRequest} from './lib/api.js';
 import React, { useState } from 'react';
 import { 
   UploadCloud, Code, FileCode, Search, ArrowRight, AlertCircle, Key, Info, 
@@ -406,7 +407,7 @@ export default function LeitorNfe() {
       const formData = new FormData();
       formData.append("file", file);
 
-      const response = await fetch(
+      const response = await apiRequest(
         "/api/nfe/normalize",
         {
           method: "POST",

@@ -1,3 +1,4 @@
+import {request as apiRequest} from './lib/api.js';
 import { useState } from 'react';
 import { History, ChevronDown, ChevronUp, CalendarCheck } from 'lucide-react';
 import ConfirmDialog from './shared/components/ConfirmDialog';
@@ -50,7 +51,7 @@ function NumberField({ label, max, value, set }) {
   );
 }
 async function request(action, data) {
-  const r = await fetch('/api/settings/kpi/history/' + action, {
+  const r = await apiRequest('/api/settings/kpi/history/' + action, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),

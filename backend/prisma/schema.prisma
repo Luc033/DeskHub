@@ -285,7 +285,17 @@ model CnpjGovernor {
   failedAt DateTime?
 }
 
+model SecurityEvent {
+  id String @id @default(uuid())
+  actor String?
+  kind String
+  success Boolean
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+}
+
 model AuthSession {
+  client String?
   id String @id @default(uuid())
   userId String
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

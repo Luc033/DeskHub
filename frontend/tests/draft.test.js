@@ -1,9 +1,11 @@
+import {setSession} from '../src/lib/api.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { attendanceSession } from '../src/lib/attendanceSession.js';
 import { readDraft, clearDraft } from '../src/lib/attendanceDraftStorage.js';
 
 test('rede interrompida e revisão mais nova durante criação', async (t) => {
+  setSession("initial");
   const store = new Map([
     ['deskhub_token', 'temporary'],
     ['deskhub_attendance_draft', '{}'],
@@ -53,6 +55,7 @@ test('rede interrompida e revisão mais nova durante criação', async (t) => {
 });
 
 test('duas abas com a mesma revisão não sobrescrevem a primeira edição', async (t) => {
+  setSession("initial");
   const store = new Map([['deskhub_token', 'temporary']]);
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
@@ -82,6 +85,7 @@ test('duas abas com a mesma revisão não sobrescrevem a primeira edição', asy
 });
 
 test('expiração durante PUT, falha na recuperação e reenvio sem novo POST', async (t) => {
+  setSession("initial");
   const store = new Map([['deskhub_token', 'session']]);
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
@@ -106,13 +110,13 @@ test('expiração durante PUT, falha na recuperação e reenvio sem novo POST', 
   current.record(form);
   const send = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 401 }));
   await assert.rejects(current.persist(), /expirada/);
-  store.set('deskhub_token', 'renewed');
+  setSession('renewed');
   await assert.rejects(current.persist(), /alterada/);
   const recovered = attendanceSession(readDraft('a'));
   send.mock.mockImplementation(async () => {
     throw new Error('offline');
   });
-  await assert.rejects(recovered.persist(), /offline/);
+  await assert.rejects(recovered.persist(), /indisponível/);
   assert.deepEqual(readDraft('a').form, form);
   send.mock.mockImplementation(async () => Response.json(form));
   await recovered.persist(true);

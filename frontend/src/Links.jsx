@@ -1,3 +1,4 @@
+import {request as apiRequest} from './lib/api.js';
 import {safeUrl} from './lib/safeUrl';
 import { useState, useEffect } from 'react';
 import { Copy, Trash2, Pencil, CheckCircle2, Link as LinkIcon, ExternalLink, X, Save } from 'lucide-react';
@@ -13,7 +14,7 @@ export default function Links({ searchQuery, refreshKey }) {
   };
 
   useEffect(() => {
-    fetch(`/api/links`)
+    apiRequest(`/api/links`)
       .then(res => res.json())
       .then(data => setLinks(data))
       .catch(err => console.error("Erro ao buscar links:", err));
@@ -22,7 +23,7 @@ export default function Links({ searchQuery, refreshKey }) {
   const handleDelete = async (id) => {
     if(window.confirm("Tem certeza que deseja excluir este link?")) {
       try {
-        await fetch(`/api/links/${id}`, { method: 'DELETE' });
+        await apiRequest(`/api/links/${id}`, { method: 'DELETE' });
         setLinks(links.filter(l => l.id !== id));
         showToast('Link excluído!');
       } catch (error) {
@@ -34,7 +35,7 @@ export default function Links({ searchQuery, refreshKey }) {
   const handleUpdate = async (e) => {
     e.preventDefault();
     try {
-      const response = await fetch(`/api/links/${editingItem.id}`, {
+      const response = await apiRequest(`/api/links/${editingItem.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

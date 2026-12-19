@@ -1,3 +1,4 @@
+import {request as apiRequest} from './lib/api.js';
 import {CardAction} from './features/attendances/Selection';
 import {useCatalog} from './features/emojis/catalog'
 import EmojiPicker from './features/emojis/EmojiPicker'
@@ -253,21 +254,21 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
   },[selectedDate]);
   useEffect(() => {
     Promise.all([
-      fetch(`/api/messages`).then((res) => res.json()),
-      fetch(`/api/shortcuts`).then((res) => res.json()),
-      fetch(`/api/links`).then((res) => res.json()),
+      apiRequest(`/api/messages`).then((res) => res.json()),
+      apiRequest(`/api/shortcuts`).then((res) => res.json()),
+      apiRequest(`/api/links`).then((res) => res.json()),
 
     ]).then(([messages, shortcuts, links]) =>
       setHubData({ messages, shortcuts, links }),
     );
 
-    fetch('/api/categories')
+    apiRequest('/api/categories')
       .then(res => res.ok ? res.json() : [])
       .then(data => { if (Array.isArray(data)) setDynamicCategories(data); })
       .catch(() => {});
 
     // Sincroniza as tratativas padrão do banco com o LocalStorage logo ao abrir a tela
-    fetch(`/api/settings/system`)
+    apiRequest(`/api/settings/system`)
       .then((res) => res.json())
       .then((data) => {
         if (data) {
@@ -317,7 +318,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     const timer = setTimeout(async () => {
       try {
         showToast("Analisando a categoria...");
-        const res = await fetch(`/api/ai/categorize`, {
+        const res = await apiRequest(`/api/ai/categorize`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: form.descricao }),
@@ -553,7 +554,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
             : type === "route"
               ? "shortcuts"
               : "links";
-        const res = await fetch(`/api/${endpoint}`);
+        const res = await apiRequest(`/api/${endpoint}`);
         const data = await res.json();
         setHubData((prev) => ({ ...prev, [endpoint]: data }));
       } catch { showToast('Falha ao carregar atalhos.'); }
@@ -599,7 +600,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     }
 
     try {
-      await fetch(`/api${endpoint}`, {
+      await apiRequest(`/api${endpoint}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -608,7 +609,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       // Recarrega a lista recém-alterada para que o popover de atalhos
       // (< / & : ) e os dropdowns da barra reflitam o novo cadastro.
       const hubKey = endpoint.replace("/", "");
-      const res = await fetch(`/api${endpoint}`);
+      const res = await apiRequest(`/api${endpoint}`);
       const data = await res.json();
       if (Array.isArray(data)) {
         setHubData((prev) => ({ ...prev, [hubKey]: data }));

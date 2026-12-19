@@ -1,3 +1,4 @@
+import {request as apiRequest} from './lib/api.js';
 import { useState, useEffect } from 'react';
 import { Copy, Trash2, Pencil, Folder, CheckCircle2, MessageSquareText, X, Save } from 'lucide-react';
 
@@ -15,7 +16,7 @@ export default function Messages({ searchQuery, refreshKey }) {
   };
 
 useEffect(() => {
-    fetch(`/api/messages`)
+    apiRequest(`/api/messages`)
       .then(res => {
         if (!res.ok) throw new Error("Falha na API");
         return res.json();
@@ -32,7 +33,7 @@ useEffect(() => {
         setMessages([]);
       });
 
-    fetch('/api/categories')
+    apiRequest('/api/categories')
       .then(res => res.ok ? res.json() : [])
       .then(data => { if (Array.isArray(data)) setCategories(data); })
       .catch(() => {});
@@ -42,7 +43,7 @@ useEffect(() => {
   const handleDelete = async (id) => {
     if(window.confirm("Tem certeza que deseja excluir esta mensagem?")) {
       try {
-        await fetch(`/api/messages/${id}`, { method: 'DELETE' });
+        await apiRequest(`/api/messages/${id}`, { method: 'DELETE' });
         setMessages(messages.filter(m => m.id !== id));
         showToast('Mensagem excluída!');
       } catch (error) {
@@ -55,7 +56,7 @@ useEffect(() => {
   const handleUpdate = async (e) => {
     e.preventDefault();
     try {
-      const response = await fetch(`/api/messages/${editingItem.id}`, {
+      const response = await apiRequest(`/api/messages/${editingItem.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

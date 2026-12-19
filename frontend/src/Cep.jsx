@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { apiCall } from './lib/api';
+import { useState, useRef, useEffect } from 'react';
 import { MapPin, Search, AlertCircle, Map } from 'lucide-react';
 
 export default function Cep() {
@@ -7,8 +8,12 @@ export default function Cep() {
   const [cepLoading, setCepLoading] = useState(false);
   const [cepError, setCepError] = useState('');
 
+  const active = useRef(null);
+  useEffect(()=>()=>active.current?.abort(),[]);
   const handleCepSearch = async (e) => {
     e.preventDefault();
+    active.current?.abort();
+    const {signal} = active.current = new AbortController();
     const cepLimpo = cepInput.replace(/\D/g, '');
     
     if (cepLimpo.length !== 8) {
@@ -22,18 +27,15 @@ export default function Cep() {
     setCepResult(null);
     
     try {
-      const resp = await fetch(`https://viacep.com.br/ws/${cepLimpo}/json/`);
-      const dados = await resp.json();
-      
-      if (dados.erro) {
-        setCepError('CEP não encontrado. Verifique os números digitados.');
-      } else {
-        setCepResult(dados);
-      }
+      const resp = await apiCall('/api/cep/'+cepLimpo,{signal});
+      const data = await resp.json();
+      if (signal.aborted) return;
+      if (resp.ok) setCepResult(data);
+      else setCepError(data.error || 'Não foi possível consultar o CEP.');
     } catch {
-      setCepError('Erro de conexão. Tente novamente mais tarde.');
-    } finally { 
-      setCepLoading(false); 
+      if (!signal.aborted) setCepError('Erro de conexão. Tente novamente mais tarde.');
+    } finally {
+      if (!signal.aborted) setCepLoading(false);
     }
   };
 
@@ -61,7 +63,7 @@ export default function Cep() {
             maxLength="9" 
             placeholder="00000-000" 
             value={cepInput} 
-            onChange={(e) => setCepInput(formatCep(e.target.value))} 
+            onChange={(e) => {active.current?.abort(); setCepLoading(false); setCepInput(formatCep(e.target.value));}}
             className="flex-1 bg-slate-50 border-2 border-slate-200 p-3.5 rounded-2xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 text-center text-xl tracking-widest font-mono text-slate-700 transition-all shadow-inner dark:bg-slate-900/50 dark:border-slate-700 dark:text-slate-200 dark:focus:border-emerald-500 dark:placeholder-slate-500" 
           />
           <button 

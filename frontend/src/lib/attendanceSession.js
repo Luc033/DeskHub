@@ -1,3 +1,4 @@
+import {sessionMarker} from './api.js';
 import { checkDraft, saveDraft, clearDraft } from './attendanceDraftStorage.js';
 import { apiCall } from './api.js';
 
@@ -8,7 +9,7 @@ export function attendanceSession(initial) {
   let base = initial.base;
   let recordError;
   let queue = Promise.resolve();
-  const token = localStorage.getItem('deskhub_token');
+  const token = sessionMarker();
 
   function record(form) {
     const next = {
@@ -31,7 +32,7 @@ export function attendanceSession(initial) {
   }
 
   async function send(path, method, body) {
-    if (!token || token !== localStorage.getItem('deskhub_token')) throw new Error('Sessão alterada.');
+    if (!token || token !== sessionMarker()) throw new Error('Sessão alterada.');
     const response = await apiCall('/api/attendances' + path, {
       method,
       headers: { 'Content-Type': 'application/json' },

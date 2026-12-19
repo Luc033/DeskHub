@@ -1,3 +1,4 @@
+import {request as apiRequest} from './lib/api.js';
 import EmojiProvider from './features/emojis/EmojiProvider'
 import EmojiForm from './features/emojis/EmojiForm'
 import PanelDialog from './shared/components/PanelDialog';
@@ -70,7 +71,7 @@ function App() {
   useEffect(() => {
     async function fetchCategories() {
       try {
-        const res = await fetch("/api/categories");
+        const res = await apiRequest("/api/categories");
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data)) setHubCategories(data);
@@ -83,7 +84,7 @@ function App() {
   }, [hubRefreshKey]);
 
   // Busca de alertas
-  const fetchAlerts = () => fetch("/api/alerts")
+  const fetchAlerts = () => apiRequest("/api/alerts")
     .then(res=>res.ok ? res.json() : null)
     .then(data=>{ if(Array.isArray(data)) setAlerts(data); })
     .catch(error=>console.error("Falha ao buscar recados:",error));
@@ -168,7 +169,7 @@ function App() {
     }
 
     try {
-      const response = await fetch("/api" + endpoint, {
+      const response = await apiRequest("/api" + endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -195,7 +196,7 @@ function App() {
     const method = isNew ? "POST" : "PUT";
     const endpoint = isNew ? "/api/alerts" : "/api/alerts/" + recadoForm.id;
     try {
-      await fetch(endpoint, {
+      await apiRequest(endpoint, {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(recadoForm),
@@ -210,7 +211,7 @@ function App() {
 
   const handleCloseAlert = async (id) => {
     try {
-      await fetch("/api/alerts/" + id, {
+      await apiRequest("/api/alerts/" + id, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: "closed" }),

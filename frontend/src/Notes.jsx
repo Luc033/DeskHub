@@ -1,3 +1,4 @@
+import {request as apiRequest} from './lib/api.js';
 import {safeUrl} from './lib/safeUrl';
 import React, { useState, useEffect, useRef } from 'react';
 import { useEditor, EditorContent } from "@tiptap/react";
@@ -160,7 +161,7 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
 
   const loadNotes = async () => {
     try {
-      const res = await fetch(`/api/notes`);
+      const res = await apiRequest(`/api/notes`);
       if (res.ok) setNotes(await res.json());
     } catch (error) { console.error("Erro ao carregar notas", error); }
   };
@@ -206,7 +207,7 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
       const method = isTempId || !noteToSave.id ? "POST" : "PUT";
       const endpoint = isTempId || !noteToSave.id ? `/api/notes` : `/api/notes/${noteToSave.id}`;
 
-      const res = await fetch(endpoint, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const res = await apiRequest(endpoint, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       if (!res.ok) throw new Error("Erro no servidor (Possível arquivo muito grande)");
       const savedData = await res.json();
       
@@ -227,7 +228,7 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
   const handleDeleteNote = async (id, e) => {
     e.stopPropagation();
     if (window.confirm("Apagar permanentemente esta página?")) {
-      await fetch(`/api/notes/${id}`, { method: "DELETE" });
+      await apiRequest(`/api/notes/${id}`, { method: "DELETE" });
       closeTab(e, id);
       loadNotes();
       showLocalToast("Registro apagado.");
@@ -269,7 +270,7 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
       const finalPath = type === 'subfolder' ? `${targetFolder}/${text}` : text;
       const payload = { title: "Página Inicial", content: "", category: finalPath, isPinned: false };
       try {
-         const res = await fetch(`/api/notes`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+         const res = await apiRequest(`/api/notes`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
          const savedData = await res.json();
          setOpenTabs(prev => [...prev, savedData]);
          setActiveTabId(savedData.id);
@@ -280,7 +281,7 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
     } else if (type === 'file') {
       const payload = { title: text, content: "", category: targetFolder, isPinned: false };
       try {
-         const res = await fetch(`/api/notes`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+         const res = await apiRequest(`/api/notes`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
          const savedData = await res.json();
          setOpenTabs(prev => [...prev, savedData]);
          setActiveTabId(savedData.id);
@@ -312,7 +313,7 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
       showLocalToast("Atualizando árvore no banco...");
       for (const note of notesToUpdate) {
         const updatedCat = note.category === oldPath ? newPath : note.category.replace(`${oldPath}/`, `${newPath}/`);
-        await fetch(`/api/notes/${note.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...note, category: updatedCat }) });
+        await apiRequest(`/api/notes/${note.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...note, category: updatedCat }) });
       }
       loadNotes();
       setOpenTabs(prev => prev.map(t => {
@@ -329,7 +330,7 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
     const noteToUpdate = notes.find(n => n.id === id);
     if (!noteToUpdate || noteToUpdate.title === newTitle) return;
     try {
-      await fetch(`/api/notes/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...noteToUpdate, title: newTitle }) });
+      await apiRequest(`/api/notes/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...noteToUpdate, title: newTitle }) });
       loadNotes();
       setOpenTabs(prev => prev.map(t => t.id === id ? { ...t, title: newTitle } : t));
       showLocalToast("Página renomeada.");
@@ -468,7 +469,7 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
     e.stopPropagation();
     if(window.confirm("Apagar permanentemente este recado?")) {
       try {
-        await fetch(`/api/alerts/${id}`, { method: 'DELETE' });
+        await apiRequest(`/api/alerts/${id}`, { method: 'DELETE' });
         showGlobalToast("Recado excluído!");
         fetchAlerts();
       } catch (err) { console.error(err); }
@@ -478,7 +479,7 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
   const setAlertStatus = async (e, id, status) => {
     e.stopPropagation();
     try {
-      await fetch(`/api/alerts/${id}`, { method: 'PUT', headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
+      await apiRequest(`/api/alerts/${id}`, { method: 'PUT', headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
       showGlobalToast(status === 'closed' ? "Recado encerrado!" : "Recado reativado!");
       fetchAlerts();
     } catch (err) { console.error(err); }

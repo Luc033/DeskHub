@@ -60,9 +60,7 @@ test('HTTP PostgreSQL • conciliação, conflito, isolamento, aliases e arquivo
         method,
         headers: {
           'Content-Type': 'application/json',
-          Authorization: id
-            ? 'Bearer ' + tokens.get(id)
-            : '',
+          ...require('./browserSession').headers(id ? tokens.get(id) : ''),
         },
         body: JSON.stringify(body),
       },
