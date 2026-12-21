@@ -428,7 +428,12 @@ for (const firefox of [false, true])
         '#00123',
       ]);
       await keys(finish);
-      await p.waitForFunction(() => document.body.innerText.includes('Falha ao salvar atendimento'));
+      const alert = '.ws-save-status[role="alert"] .ws-save-trigger';
+      await p.waitForSelector(alert);
+      await p.focus(alert);
+      await p.waitForFunction(() => document.querySelector('#save-message')?.innerText.includes('Falha ao salvar atendimento'));
+      await p.keyboard.press('Escape');
+      await p.focus('#attendance-description');
       assert.ok(await p.$('#attendance-form'));
       const draft = await p.evaluate(
         (user) => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key=>key.startsWith('deskhub:attendance-draft:v3:' + user+':')))),

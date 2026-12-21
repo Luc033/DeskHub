@@ -50,6 +50,9 @@ for (const firefox of [false, true]) {
     await require('./viewport')(page, 1280, 800);
     await page.goto('http://127.0.0.1:' + server.address().port, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[role=status] .dh-orbit');
+    // Workspace preloads its data when the session starts.
+    const history = hold('/attendances');
+    const daily = hold('/kpis');
     start(200);
     await page.waitForSelector('main .dh-placeholder');
     assert.equal(await page.evaluate(() => document.body.innerText.includes('Nenhuma mensagem encontrada.')), false);
@@ -58,8 +61,6 @@ for (const firefox of [false, true]) {
     assert.equal(await page.$('main .dh-placeholder'), null);
     await click('Tentar novamente');
     await page.waitForFunction(() => document.body.innerText.includes('Nenhuma mensagem encontrada.'));
-    const history = hold('/attendances');
-    const daily = hold('/kpis');
     await click('Atendimentos');
     await page.waitForSelector('[data-shape=attendance]');
     assert.equal(await page.$$eval('[data-shape=stat]', rows => rows.length), 4);
