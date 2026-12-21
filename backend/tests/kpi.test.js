@@ -436,6 +436,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     );
     await click('Atendimentos');
     await page.waitForSelector('.dh-collapsed');
+    await page.waitForSelector('[aria-label="Excluir atendimento de ID interno '+disposable.number+'"]');
     await page.setViewport({ width: 1920, height: 1080 });
     await capture('collapsed');
     await page.click('.dh-collapsed button');

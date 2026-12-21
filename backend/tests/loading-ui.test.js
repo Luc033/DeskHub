@@ -50,7 +50,7 @@ for (const firefox of [false, true]) {
     await require('./viewport')(page, 1280, 800);
     await page.goto('http://127.0.0.1:' + server.address().port, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('[role=status] .dh-orbit');
-    // Workspace preloads its data when the session starts.
+    // KPI data starts with the session, the daily list starts when its page opens.
     const history = hold('/attendances');
     const daily = hold('/kpis');
     start(200);

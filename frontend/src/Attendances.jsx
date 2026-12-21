@@ -170,11 +170,16 @@ export default function Attendances({visible,recovery,onConsumed,onDefer}) {
   }, [showToast]);
 
   const [loadState,setLoadState]=useState('loading');
+  const listRequest = useRef(0);
   useEffect(() => {
+    if (!visible) return;
     const ctl=new AbortController();
-    reloadAttendances(selectedDate,ctl.signal);
-    return ()=>ctl.abort();
-  },[selectedDate]);
+    const refresh = () => reloadAttendances(selectedDate,ctl.signal);
+    const sync = e => { if (e.key === 'dh:deleted') refresh(); };
+    refresh();
+    window.addEventListener('storage',sync);
+    return ()=>{ ctl.abort(); window.removeEventListener('storage',sync); };
+  },[selectedDate,visible]);
   useEffect(() => {
     apiRequest('/api/categories')
       .then(res => res.ok ? res.json() : [])
@@ -198,13 +203,14 @@ export default function Attendances({visible,recovery,onConsumed,onDefer}) {
   }, [user.id]);
 
   async function reloadAttendances(day,signal){
+    const request = ++listRequest.current;
     try{
       const response=await apiCall('/api/attendances?day='+encodeURIComponent(day),{signal});
       if(!response.ok)throw new Error();
       const rows=await response.json();
       if(!Array.isArray(rows))throw new Error();
-      if(!signal?.aborted){setAttendances(rows);setLoadState('ready')}
-    }catch{if(!signal?.aborted)setLoadState('failed')}
+      if(request===listRequest.current&&!signal?.aborted){setAttendances(rows);setLoadState('ready')}
+    }catch{if(request===listRequest.current&&!signal?.aborted)setLoadState('failed')}
   }
   const [deletion,setDeletion]=useState(null);
   async function confirmDelete(){
