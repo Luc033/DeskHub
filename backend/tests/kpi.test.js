@@ -741,6 +741,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await page.waitForSelector('#attendance-form');
     assert.deepEqual((await draft()).form, pending.form);
     await fill('input[placeholder^="erro na"]', 'Última alteração');
+    await page.waitForSelector('[data-workspace-phase="open"] [title="Copiar Descrição Completa"]');
     await page.click('[title="Copiar Descrição Completa"]');
     await page.waitForFunction(
       async () =>
