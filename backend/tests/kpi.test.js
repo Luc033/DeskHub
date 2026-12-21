@@ -697,6 +697,11 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     assert.equal(pending.userId, a);
     await page.waitForSelector('input[type=email]');
     assert.equal(await page.evaluate(()=>localStorage.getItem('deskhub_token')),null);
+    // A new browser session keeps drafts but has no open Workspace tabs.
+    const forgetTabs = () => page.evaluate(
+      (user) => sessionStorage.removeItem('dh:workspace:1:' + user), a,
+    );
+    await forgetTabs();
     interrupted = false;
     await page.waitForSelector('input[type=email]');
     await page.type('input[type=email]', a + '@example.invalid');
@@ -920,6 +925,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await fill('input[placeholder="#5412345"]', '987');
     const ticketDraft = await draft();
     assert.equal(ticketDraft.attendanceType, 'ticket');
+    await forgetTabs();
     await page.reload();
     await page.waitForSelector('dialog[open]');
     await click('Recuperar atendimento');
@@ -930,7 +936,11 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       document.execCommand = () => false;
     });
     await click('Finalizar');
+    const alert = '.ws-save-status[role="alert"] .ws-save-trigger';
+    await page.waitForSelector(alert);
+    await page.focus(alert);
     await wait('Copie a tratativa manualmente');
+    await page.keyboard.press('Escape');
     await checkFinalizedLayout();
     await page.click('[aria-label="Mostrar Markdown bruto — tratativa"]');
     assert.equal(
@@ -946,6 +956,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await click('Novo');
     await page.waitForSelector(editor);
     const discarded = await draft();
+    await forgetTabs();
     await page.reload();
     await page.waitForSelector('dialog[open]');
     await click('Descartar rascunho');
