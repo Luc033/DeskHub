@@ -1,3 +1,4 @@
+import { LoadingIndicator } from './shared/components/LoadingIndicator';
 import {request as apiRequest} from './lib/api.js';
 import { useState } from 'react';
 import { History, ChevronDown, ChevronUp, CalendarCheck } from 'lucide-react';
@@ -190,7 +191,7 @@ export default function KpiHistory({ showToast }) {
           </p>
         )}
         <button disabled={busy} className="dh-btn dh-primary">
-          <CalendarCheck size={18} />
+          {busy ? <LoadingIndicator tone="inherit" label="Salvando histórico" /> : <CalendarCheck size={18} />}
           Revisar e salvar
         </button>
       </form>

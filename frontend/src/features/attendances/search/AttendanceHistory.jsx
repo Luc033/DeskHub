@@ -1,3 +1,4 @@
+import { LoadingIndicator, Skeleton, SkeletonList } from '../../../shared/components/LoadingIndicator';
 import { useSelection } from '../useSelection';
 import { CardAction } from '../Selection';
 import '../new.css';
@@ -14,7 +15,6 @@ import {
   ArrowUpDown,
   X,
   ExternalLink,
-  LoaderCircle,
 } from 'lucide-react';
 import { defaults, fields, sorts, statuses, types, periods, chips, restrictive } from './search';
 import { useAttendanceSearch } from './useAttendanceSearch';
@@ -26,10 +26,7 @@ function Results({ search, filters, onSort, onOpen, selection }) {
       <div className="flex flex-wrap gap-4 items-center ml-auto text-sm">
         <span role="status" className="flex items-center gap-2 text-[var(--muted)]">
           {loading ? (
-            <>
-              <LoaderCircle className="animate-spin" size={18} />
-              Pesquisando…
-            </>
+            <span className="sr-only">Pesquisando atendimentos</span>
           ) : error ? (
             'Erro na pesquisa'
           ) : count === 1 ? (
@@ -67,8 +64,8 @@ function Results({ search, filters, onSort, onOpen, selection }) {
           Nenhum atendimento encontrado. Revise a pesquisa ou os filtros.
         </p>
       )}
-      <div className="dh-results grid w-full gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {loading && !items.length && [1, 2, 3].map((k) => <div key={k} className="dh-skeleton" />)}
+      <div aria-busy={loading} className="dh-results grid w-full gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {loading && !items.length && [1, 2, 3].map((k) => <Skeleton key={k} />)}
         {items.map((row) => {
           const Icon = row.type === 'phone' ? PhoneCall : Ticket;
           return (
@@ -105,7 +102,7 @@ function Results({ search, filters, onSort, onOpen, selection }) {
               </div>
               <h4 className="font-bold break-words line-clamp-2">{row.descricao || 'Sem descrição'}</h4>
               <small className="break-words empty:hidden">
-                {[row.companyName, row.cnpj, row.ticket && row.ticket !== '#' && `Ticket ${row.ticket}`]
+                {[row.clientName, row.companyName, row.cnpj, row.ticket && row.ticket !== '#' && `Ticket ${row.ticket}`]
                   .filter(Boolean)
                   .join(' · ')}
               </small>
@@ -223,7 +220,9 @@ export default function AttendanceHistory({
     return () => ctl.abort();
   }, [advanced]);
   useEffect(() => () => pending.current?.abort(), [request]);
+  const [opening, setOpening] = useState(false);
   async function detail(row, remove = false) {
+    setOpening(true);
     pending.current?.abort();
     const ctl = new AbortController();
     pending.current = ctl;
@@ -240,6 +239,8 @@ export default function AttendanceHistory({
       if (!ctl.signal.aborted) (remove ? onDelete : onOpen)(data);
     } catch {
       if (!ctl.signal.aborted) inform('Falha ao abrir atendimento. Tente novamente.');
+    } finally {
+      if (pending.current === ctl) setOpening(false);
     }
   }
   return (
@@ -307,7 +308,7 @@ export default function AttendanceHistory({
                   <X size={18} />
                 </button>
               )}
-              {search.loading && <LoaderCircle size={17} className="animate-spin" />}
+              {search.loading && <LoadingIndicator size="sm" tone="teal" label="" />}
               <button
                 className="relative px-3 border-l border-[var(--line)] text-[var(--teal)]"
                 aria-label="Filtros avançados"
@@ -364,11 +365,12 @@ export default function AttendanceHistory({
           </button>
         </div>
       ) : !active && loadState === 'loading' ? (
-        <p role="status">Carregando atendimentos…</p>
+        <SkeletonList label="Carregando atendimentos" variant="attendance" className="grid w-full gap-5 md:grid-cols-2 lg:grid-cols-3" />
       ) : active ? (
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap w-full items-center gap-3">
             <h2 className="font-bold">Resultados da pesquisa</h2>
+            {opening && <LoadingIndicator label="Abrindo atendimento" />}
             {periods[filters.period]}
             <button className="dh-btn ml-auto" onClick={clear}>
               Encerrar pesquisa

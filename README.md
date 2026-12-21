@@ -1,6 +1,6 @@
 # 🚀 DeskHub Pro
 
-![Version](https://img.shields.io/badge/version-3.5.7-emerald.svg)
+![Version](https://img.shields.io/badge/version-3.8.0-emerald.svg)
 ![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?style=flat&logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat&logo=postgresql&logoColor=white)
@@ -53,6 +53,20 @@ O **DeskHub** é uma plataforma multi-tenant de produtividade e gestão de atend
 ### 2. Configuração de Variáveis de Ambiente
 Na raiz da instalação use os nomes de variáveis do exemplo sanitizado. Nunca publique ou envie os valores. Para iniciar a 3.5.6, siga o [guia de atualização, instalação e recuperação](docs/OPERACAO-3.5.6.md). O Compose básico atende apenas no loopback. Para o perfil privado com Caddy, use [HTTPS na porta 5173 e instalação da raiz](docs/HTTPS-LOCAL.md).
 
+## DeskHub 3.8.0
+
+[Workspace e automações](RELEASE-3.8.0.md)
+
+## DeskHub 3.6.1
+
+[Recuperação de rascunhos e barras de edição](docs/RASCUNHOS-3.6.1.md)
+
+[Hub, automações, modal e diagnóstico da 3.6.1](docs/REFINAMENTOS-3.6.1.md)
+
+## DeskHub 3.6.0 • Automações e Hub
+
+[Guia de uso](docs/AUTOMACOES-3.6.0.md) · [Preparação e retorno seguro](docs/ATUALIZAR-3.6.0.md) · [Notas](RELEASE-3.6.0.md) · [Homologação e capturas](docs/VALIDACAO-3.6.0.md)
+
 ## DeskHub 3.5.7 • Segurança operacional
 
 Consulte a [validação isolada e o guia de operação da 3.5.7](docs/OPERACAO-3.5.7.md). A atualização requer backup e uma migration aditiva.
@@ -67,7 +81,7 @@ Consulte [a política de segurança](SECURITY.md), [as notas da versão](RELEASE
 
 ## DeskHub 3.5.0 • Produtividade e edição
 
-Em **Configurações → Atendimentos**, cadastre até 30 atalhos pessoais de descrição. No atendimento, abra **Atalhos** para ver as três colunas ou use Alt esquerdo + D e o teclado numérico. O Enter simples nos campos de texto mantém o atendimento aberto. Para finalizar, use **Finalizar** ou Ctrl + Shift + Enter.
+Em **Configurações → Atendimentos**, cadastre até 30 atalhos pessoais de descrição. No atendimento, abra **Atalhos** para ver as três colunas ou use **Alt + D → Num 0–9**. Solte o Alt esquerdo antes do número e conclua em até 2 segundos. Para os outros grupos, use **Shift + Num** ou **Ctrl + Shift + Num** na segunda etapa. Se o navegador focar a barra de endereço, volte ao modal e use **F2** no lugar de Alt + D. O Enter simples nos campos de texto mantém o atendimento aberto. Para finalizar, use **Finalizar** ou Ctrl + Shift + Enter.
 
 O editor de hiperlinks é compartilhado entre Tratativa Final e Anotações Internas. Abra com Ctrl + K ou pela barra de formatação.
 

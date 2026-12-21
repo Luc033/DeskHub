@@ -1,3 +1,4 @@
+import { LoadingIndicator } from '../../../shared/components/LoadingIndicator';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Zap, ChevronDown, X, Keyboard } from 'lucide-react';
 import { maskCNPJ } from '../../../lib/cnpj';
@@ -10,7 +11,7 @@ import './description.css';
 import { Keys, Help, Navigation } from './Keys';
 
 export default function DescriptionShortcutPicker({
-  input,
+  input,execute,
   type,
   form,
   change,
@@ -48,12 +49,10 @@ export default function DescriptionShortcutPicker({
   }
   function insert(item) {
     if (!item) {
-      notify(
-        error || (loading ? 'Carregando atalhos…' : 'Não há descrição disponível para esta combinação.'),
-        'warning',
-      );
+      if (!loading) notify(error || 'Não há descrição disponível para esta combinação.', 'warning');
       return;
     }
+    if(execute){close();execute('shortcut',item);return}
     remember(form.descricao ? { before: form.descricao, after: item.description } : null);
     change(item.description);
     close();
@@ -95,7 +94,7 @@ export default function DescriptionShortcutPicker({
     if (!text?.trim()) return notify(label + ' sem conteúdo para copiar.', 'warning');
     copy(text, message);
   }
-  useAttendanceKeyboardShortcuts({ blocked, open, readOnly, run, close });
+  useAttendanceKeyboardShortcuts({ input, blocked, open, readOnly, run, close });
   useLayoutEffect(() => {
     const field = input.current;
     const clear = () => remember(null);
@@ -174,7 +173,7 @@ export default function DescriptionShortcutPicker({
           <button
             type="button"
             ref={button}
-            title="Atalhos de descrição"
+            aria-label="Atalhos de descrição" title="Atalhos de descrição"
             aria-expanded={open}
             aria-controls="ds-menu"
             className="flex gap-1 items-center font-semibold text-[#175676] dark:text-teal-300"
@@ -185,8 +184,8 @@ export default function DescriptionShortcutPicker({
               toggle(true);
             }}
           >
-            <Zap size={14} />
-            Atalhos
+            {loading ? <LoadingIndicator size="xs" label="Consultando atalhos" /> : <Zap size={14} />}
+            <span className="sr-only">Atalhos</span>
             <ChevronDown size={14} />
           </button>
           <div
@@ -201,7 +200,7 @@ export default function DescriptionShortcutPicker({
               <Zap size={20} />
               <b className="text-base">Atalhos de descrição</b>
               <span>
-                {rows.length}/30 cadastrados · {items.length} disponíveis
+                {!loading && !error && `${rows.length}/30 cadastrados · ${items.length} disponíveis`}
               </span>
               <button
                 type="button"
@@ -212,12 +211,15 @@ export default function DescriptionShortcutPicker({
                 <X size={18} />
               </button>
             </header>
+            <p className="px-3 py-1 text-xs">
+              Alt + D → Num 0–9 · Solte Alt e use o grupo desejado em até 2 s. Alternativa: F2 → Num 0–9.
+            </p>
             {error ? (
               <button type="button" onClick={reload}>
                 {error} Atualizar
               </button>
             ) : loading ? (
-              <p>Carregando…</p>
+              <LoadingIndicator label="Carregando atalhos" />
             ) : (
               <div className="ds-columns" role="listbox" aria-label="Atalhos de descrição">
                 {Object.entries(groups).map(([id, label]) => {
@@ -263,7 +265,7 @@ export default function DescriptionShortcutPicker({
                               ' · ' +
                               (item ? item.name + ' · ' + item.description : hint)
                             }
-                            title={item ? item.name + ' — ' + item.description : hint}
+                            title={keyLabel(id,n) + ' · ' + (item ? item.name + ' — ' + item.description : hint)}
                             onFocus={() => {
                               setGroup(id);
                               select(options.indexOf(item));

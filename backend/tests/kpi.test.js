@@ -542,28 +542,23 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
             .filter(Boolean),
         };
       });
-      assert.deepEqual(state.fields, [true, true, true]);
+      assert.deepEqual(state.fields, [true, true, true,true]);
       assert.deepEqual(state.editors, [true, true]);
       assert.ok(state.aligned);
-      assert.deepEqual(state.disabled, [
-        'Novo',
-        'Mensagens',
-        'Emojis',
-        'Rotas',
-        'Links',
+      assert.deepEqual(state.disabled.filter(x=>x!=='CNPJ'), [
+
         'Limpar',
         'Limpar',
       ]);
     }
     await checkFinalizedLayout();
-    const openedNumber = await page.$eval('[title="Copiar ID interno"]', (button) =>
+    const openedNumber = await page.$eval('[data-internal-id]', (button) =>
       Number(button.textContent.match(/ID interno: (\d+)/)[1]),
     );
     const openedRow = await prisma.attendance.findFirstOrThrow({
       where: { userId: a, number: openedNumber },
     });
-    await page.click('[title="Copiar ID interno"]');
-    await page.waitForFunction(async number => await navigator.clipboard.readText() === String(number), {}, openedNumber);
+    assert.equal(await page.$('[title="Copiar ID interno"]'), null);
     await click('Copiar e fechar');
     await page.waitForSelector('#attendance-form', { hidden: true });
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), openedRow.tratativa);
@@ -614,8 +609,8 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     const today = (await (await api(a, 'kpis')).json()).find((row) => row.id !== before[0].id);
     assert.equal(today.missedCalls, 6);
     assert.equal(today.pausesMins, 70);
-    const draftKey = 'deskhub:attendance-draft:v2:' + a;
-    const draft = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), draftKey);
+    const draftKey = 'deskhub:attendance-draft:v3:' + a;
+    const draft = () => page.evaluate((k) => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key=>key.startsWith(k+':')))), draftKey);
     const fill = (selector, value) =>
       page.evaluate(
         (selector, value) => {
@@ -836,8 +831,10 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
       ]) {
         await ctrl('a');
         await page.waitForFunction(() => getSelection().toString() === 'base');
-        await click(name);
-        await page.waitForSelector('input[placeholder^="Pesquisar em"]');
+        const target = field==='tratativa'?'Tratativa Final':'Anotações Internas';
+        await page.click('button[aria-label="Hub — '+target+'"]')
+        await page.evaluate(label=>[...document.querySelectorAll('.dh-menu:popover-open button')].find(b=>b.textContent.trim()===label).click(),name)
+        await page.waitForSelector('.dh-menu:popover-open input')
         await page.keyboard.type('xyz');
         await page.keyboard.press('Enter');
         assert.equal((await draft()).form[field], value);
@@ -903,7 +900,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     }
     assert.equal((await draft()).form.notes, '🙂');
     await require('./editor')(page, ctrl, url, browser);
-    await click('Fechar');
+    await page.click('.ws-tab[data-active=true] button[aria-label^="Fechar aba"]');
     await page.waitForSelector(editor, { hidden: true });
     await click('Tickets');
     await click('Novo');
@@ -944,7 +941,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     assert.equal(ticket.type, 'ticket');
     assert.equal(ticket.status, 'finalized');
     assert.equal(ticket.tratativa, ticketText);
-    await click('Fechar');
+    await page.click('.ws-tab[data-active=true] button[aria-label^="Fechar aba"]');
     await page.waitForSelector(editor, { hidden: true });
     await click('Novo');
     await page.waitForSelector(editor);

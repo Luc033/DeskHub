@@ -1,10 +1,15 @@
+import { usePendingAction } from './shared/usePendingAction';
+import { ListFeedback, LoadingIndicator } from './shared/components/LoadingIndicator';
+import { useRemoteList } from './shared/useRemoteList';
 import {request as apiRequest} from './lib/api.js';
 import {safeUrl} from './lib/safeUrl';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Copy, Trash2, Pencil, CheckCircle2, Link as LinkIcon, ExternalLink, X, Save } from 'lucide-react';
 
 export default function Links({ searchQuery, refreshKey }) {
-  const [links, setLinks] = useState([]);
+  const { pending, track } = usePendingAction();
+  const list = useRemoteList('/api/links', refreshKey);
+  const { items: links, setItems: setLinks } = list;
   const [toast, setToast] = useState(null);
   const [editingItem, setEditingItem] = useState(null);
 
@@ -13,17 +18,11 @@ export default function Links({ searchQuery, refreshKey }) {
     setTimeout(() => setToast(null), 3000);
   };
 
-  useEffect(() => {
-    apiRequest(`/api/links`)
-      .then(res => res.json())
-      .then(data => setLinks(data))
-      .catch(err => console.error("Erro ao buscar links:", err));
-  }, [refreshKey]);
-
   const handleDelete = async (id) => {
     if(window.confirm("Tem certeza que deseja excluir este link?")) {
       try {
-        await apiRequest(`/api/links/${id}`, { method: 'DELETE' });
+        const deleted = await apiRequest(`/api/links/${id}`, { method: 'DELETE' });
+        if (!deleted.ok) return showToast('Falha ao excluir. Tente novamente.');
         setLinks(links.filter(l => l.id !== id));
         showToast('Link excluído!');
       } catch (error) {
@@ -40,10 +39,15 @@ export default function Links({ searchQuery, refreshKey }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: editingItem.title,
+          command: editingItem.command,
           url: editingItem.url
         })
       });
       
+      if(!response.ok){
+        const body=await response.json().catch(()=>({}))
+        return showToast(response.status===400&&body.error||'Não foi possível salvar.','error')
+      }
       const updatedLink = await response.json();
       setLinks(links.map(l => l.id === updatedLink.id ? updatedLink : l));
       setEditingItem(null);
@@ -66,6 +70,7 @@ export default function Links({ searchQuery, refreshKey }) {
 
   return (
     <div className="animate-in fade-in duration-500 ">
+      <ListFeedback list={list} label="links" />
       {toast && (
         <div className="fixed bottom-8 right-8 bg-slate-800 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 z-50 dark:bg-slate-700 dark:border dark:border-slate-600">
           <CheckCircle2 className="h-5 w-5 text-emerald-400" />
@@ -86,7 +91,10 @@ export default function Links({ searchQuery, refreshKey }) {
               </button>
             </div>
             
-            <form onSubmit={handleUpdate} className="p-6 space-y-4">
+            <form onSubmit={e => track('handleUpdate', handleUpdate)(e)} className="p-6 space-y-4">
+              <label className="block text-sm font-semibold">Comando opcional - &{editingItem.command||'exemplo'}
+                <input className="mt-1 w-full rounded-xl p-2 border border-slate-300 dark:border-slate-700" value={editingItem.command??''} onChange={e=>setEditingItem({...editingItem,command:e.target.value})}/>
+              </label>
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1.5 dark:text-slate-300">Título do Link</label>
                 <input required value={editingItem.title} onChange={e => setEditingItem({...editingItem, title: e.target.value})} className="w-full bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-sm dark:bg-slate-900/50 dark:border-slate-700 dark:text-slate-200" />
@@ -97,8 +105,7 @@ export default function Links({ searchQuery, refreshKey }) {
               </div>
               <div className="pt-4 flex justify-end gap-3">
                 <button type="button" onClick={() => setEditingItem(null)} className="px-5 py-2.5 rounded-xl font-semibold text-slate-600 hover:bg-slate-200 hover:text-slate-800 transition-colors text-sm dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-200">Cancelar</button>
-                <button type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center gap-2">
-                  <Save className="h-4 w-4" /> Atualizar
+                <button disabled={pending('handleUpdate')} aria-busy={pending('handleUpdate')} type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center gap-2">{pending('handleUpdate') ? <LoadingIndicator tone="inherit" label="Salvando" /> : <Save className="h-4 w-4" />} Atualizar
                 </button>
               </div>
             </form>
@@ -123,15 +130,15 @@ export default function Links({ searchQuery, refreshKey }) {
               <button onClick={() => handleCopy(l.url)} className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors dark:hover:bg-emerald-500/20 dark:hover:text-emerald-400" title="Copiar URL">
                 <Copy className="h-4 w-4" />
               </button>
-              <button onClick={() => handleDelete(l.id)} className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors dark:hover:bg-red-950/30 dark:hover:text-red-400" title="Eliminar">
-                <Trash2 className="h-4 w-4" />
+              <button disabled={pending('delete:' + l.id)} onClick={() => track('delete:' + l.id, handleDelete)(l.id)} className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors dark:hover:bg-red-950/30 dark:hover:text-red-400" title="Eliminar">
+                {pending('delete:' + l.id) ? <LoadingIndicator size="xs" tone="neutral" label="Excluindo" /> : <Trash2 className="h-4 w-4" />}
               </button>
             </div>
           </div>
         ))}
       </div>
 
-      {filtered.length === 0 && (
+      {list.state === "ready" && filtered.length === 0 && (
         <div className="text-center py-16 text-slate-400 bg-white border border-dashed border-slate-300 rounded-2xl mt-4 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-500">
           <ExternalLink className="h-12 w-12 mx-auto mb-3 opacity-50" />
           <p className="font-medium text-slate-500">Nenhum link encontrado.</p>

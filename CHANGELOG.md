@@ -1,5 +1,29 @@
 # Changelog
 
+## [3.8.0] — Intelligent Workspace
+
+- Abas de atendimentos, automações dinâmicas, bloco Aguardar e diagnóstico de execução.
+- [Notas da versão](RELEASE-3.8.0.md)
+
+## [3.6.1] — Candidata local
+
+- Hub rápido com comandos persistentes e proteção contra novas duplicidades.
+- Busca integrada e reconexão visual no construtor de automações.
+- Ações junto aos campos, navegação por Tab e indicador de salvamento por revisão.
+- Alertas de sessão, visibilidade de senhas, eventos paginados e diagnóstico operacional.
+- [Refinamentos e evidências](docs/REFINAMENTOS-3.6.1.md).
+
+- Atalhos de descrição em duas etapas com Alt + D ou F2, seguidos do teclado numérico em até 2 segundos.
+- Rascunhos independentes, reconciliação por atendimento e recuperação pelo sino.
+- Barras de edição com cores por editor e botão Hub sem moldura adicional.
+- [Diagnóstico e homologação](docs/RASCUNHOS-3.6.1.md). Sem alteração de banco.
+
+## [3.6.0] — Candidata local
+
+- Fluxos declarativos, simulação e variáveis vinculadas em atendimentos.
+- Nome do cliente, Hub por editor, revogação seletiva de sessões e diagnóstico administrativo.
+- Uma migration aditiva sobre a 3.5.7. Consulte as [notas](RELEASE-3.6.0.md).
+
 ## [3.5.0] — 2026-12-18
 
 - Até 30 atalhos pessoais para a descrição. O seletor apresenta os três grupos e identifica posições livres, inativas ou incompatíveis.

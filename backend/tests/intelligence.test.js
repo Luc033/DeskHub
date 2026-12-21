@@ -133,8 +133,13 @@ test('editores e consulta cadastral no formulário real', async (t) => {
     if (shift) await p.keyboard.up('Shift');
     await p.keyboard.up('Control');
   };
-  const form = () =>
-    p.evaluate((id) => JSON.parse(localStorage.getItem('deskhub:attendance-draft:v2:' + id)).form, id);
+  const form = async () => {
+    const pending=await p.evaluate((id)=>{
+      const key=Object.keys(localStorage).find(key=>key.startsWith('deskhub:attendance-draft:v3:'+id+':'))
+      return key?JSON.parse(localStorage.getItem(key)).form:null
+    },id)
+    return pending??db.attendance.findFirstOrThrow({where:{userId:id,status:'in_progress'},orderBy:{number:'desc'}})
+  }
   const field = 'input[aria-label=CNPJ]',
     copy = '[aria-label="Copiar CNPJ formatado"]';
   const text = '#tratativa-textarea',
@@ -166,7 +171,7 @@ test('editores e consulta cadastral no formulário real', async (t) => {
     await p.focus('#attendance-form input[placeholder="' + placeholder + '"]');
     await p.keyboard.press('Enter');
   }
-  assert.equal(implicit.length,3);
+  assert.equal(implicit.length,4);
   assert.equal(await p.evaluate(() => window.readImplicit()), 0, 'Enter não deve enviar o atendimento');
   assert.ok(await p.$eval(copy, (b) => b.disabled));
   await p.focus(field);
@@ -189,7 +194,7 @@ test('editores e consulta cadastral no formulário real', async (t) => {
   await p.focus(field);
   await press('a');
   await p.keyboard.type('12abc34501de35');
-  await p.waitForSelector('.lucide-loader-circle');
+  await p.waitForFunction(()=>[...document.querySelectorAll('.dh-loading[role=status]')].some(el=>el.textContent==='Consultando dados cadastrais'));
   await shot('03-consultando');
   await p.waitForSelector('[aria-label="Tentar novamente"]');
   await shot('04-erro');
@@ -245,28 +250,33 @@ test('editores e consulta cadastral no formulário real', async (t) => {
     '../../frontend/src/features/attendances/editor/images/iconRegistry.js'
   );
   assert.equal((await p.$$('[aria-label^="Inserir ícone"]')).length,0)
-  const openEmoji=()=>p.click('button[title="Inserir na Tratativa Final"]')
+
+  const openEmoji=async()=>{
+    await p.click('button[aria-label="Hub — Tratativa Final"]');
+    await p.click('.dh-menu:popover-open button:nth-child(3)');
+  }
   await p.focus(text)
-  await press('a')
+  await p.keyboard.press('End')
   await p.focus(notes)
   const initialNotes=(await form()).notes
   for (const [source, item] of iconRegistry) {
     await openEmoji();
-    await p.waitForSelector('dialog [data-item]');
-    await p.$$eval(
-      'dialog [data-item]',
-      (items, i) => items[i].click(),
-      [...iconRegistry.keys()].indexOf(source),
-    );
+    const def=require('../src/emojis/generated').defaults.find(d=>d.value==='!['+item.label+']('+source+')')
+    assert.ok(def)
+    await p.waitForSelector('.dh-menu:popover-open button b')
+    const current=await p.waitForFunction(name=>[...document.querySelectorAll('.dh-menu:popover-open button b')].find(b=>b.textContent===name)?.closest('button'),{},def.name)
+    await current.click()
+    await p.waitForSelector('.dh-menu:popover-open',{hidden:true})
+    await wait(180)
     assert.equal((await form()).tratativa, '**Atendimento fiscal**![' + item.label + '](' + source + ')');
     assert.equal((await form()).notes,initialNotes)
     await press('z');
   }
   await openEmoji();
-  await p.waitForSelector('dialog [data-item]');
-  assert.equal((await p.$$('dialog [data-item]')).length, 20);
+  await p.waitForSelector('.dh-menu:popover-open button b');
+  assert.equal((await p.$$('.dh-menu:popover-open button b')).length, 20);
   await shot('06-icones');
-  await p.type('dialog input', 'calendário');
+  await p.type('.dh-menu:popover-open input', 'calendário');
   await p.keyboard.press('Enter');
   assert.match((await form()).tratativa, /!\[calendario\]/);
   const saved = await form();
@@ -355,12 +365,12 @@ test('editores e consulta cadastral no formulário real', async (t) => {
   await p.waitForSelector(field);
   await p.focus(field);
   await p.keyboard.type('04252011000110');
-  await p.waitForSelector('.lucide-loader-circle');
+  await p.waitForFunction(()=>[...document.querySelectorAll('.dh-loading[role=status]')].some(el=>el.textContent==='Consultando dados cadastrais'));
   await p.keyboard.press('Backspace');
   await wait(1650);
   assert.equal(await p.$(info), null);
   await p.keyboard.type('0');
-  await p.waitForSelector('.lucide-loader-circle');
+  await p.waitForFunction(()=>[...document.querySelectorAll('.dh-loading[role=status]')].some(el=>el.textContent==='Consultando dados cadastrais'));
   await p.focus(text);
   await press('a');
   await p.keyboard.type('Pendente');

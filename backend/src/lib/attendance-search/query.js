@@ -4,6 +4,7 @@ const {
 const { doc, ticket, fold, synonyms } = require('./parse');
 const dailyNumber = require('../dailyNumber');
 const cols = {
+  clientName: sql`dh_fold(a."clientName")`,
   companyName: sql`s.company`,
   tratativa: sql`s.treatment`,
   notes: sql`s.notes`,
@@ -103,6 +104,7 @@ function build(user, { f, groups, negatives, query, pageSize }, offset) {
         }
         const c = cols[k];
         const parts = [literal(c, v)];
+
         if (smart && /^[a-z]{5,}$/.test(v) && !['cclasstrib', 'difal'].includes(v)) {
           parts.push(sql`${c} %> ${v}`);
           if (k !== 'companyName')
@@ -164,7 +166,7 @@ function build(user, { f, groups, negatives, query, pageSize }, offset) {
     SELECT a.id,a."openedAt",a.number,n."dailyNumber",${score} AS score
     FROM "Attendance" a JOIN numbered n ON n.id=a.id JOIN dh_search s ON s.id=a.id WHERE ${and(where)}),
  page AS (SELECT *, row_number() OVER (ORDER BY ${order}) AS pos FROM ranked ORDER BY ${order} LIMIT ${pageSize} OFFSET ${offset})
- SELECT (SELECT count(*)::int FROM ranked) AS total,p.score,p."dailyNumber",a.xmin::text AS revision,a.id,a.type,a.status,a."openedAt",a."closedAt",a.number,a.category,a.descricao,a."companyName",a.cnpj,a.ticket,a.tratativa,${has('notes') || positives.some((t) => t.field === 'notes') ? sql`a.notes` : sql`NULL::text`} AS notes
+ SELECT (SELECT count(*)::int FROM ranked) AS total,p.score,p."dailyNumber",a.xmin::text AS revision,a.id,a.type,a.status,a."openedAt",a."closedAt",a.number,a.category,a."clientName",a.descricao,a."companyName",a.cnpj,a.ticket,a.tratativa,${has('notes') || positives.some((t) => t.field === 'notes') ? sql`a.notes` : sql`NULL::text`} AS notes
  FROM (SELECT 1) seed LEFT JOIN page p ON TRUE LEFT JOIN "Attendance" a ON p.id=a.id ORDER BY p.pos`;
 }
 module.exports = build;

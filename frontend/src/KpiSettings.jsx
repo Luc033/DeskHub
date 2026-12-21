@@ -1,3 +1,4 @@
+import { Skeleton, LoadingIndicator } from './shared/components/LoadingIndicator';
 import {request as apiRequest} from './lib/api.js';
 import { createElement } from "react";
 import { useState, useEffect } from 'react';
@@ -32,7 +33,6 @@ import {
   AlertCircle,
   ChevronUp,
   ChevronDown,
-  LoaderCircle,
 } from 'lucide-react';
 import PanelDialog from './shared/components/PanelDialog';
 
@@ -125,7 +125,7 @@ export default function KpiSettings({ onGuard, showToast }) {
       setSaving(false);
     }
   }
-  const Feedback = saving ? LoaderCircle : error || dirty ? AlertCircle : CheckCircle2;
+  const Feedback = error || dirty ? AlertCircle : CheckCircle2;
   return (
     <section className="dh dh-goals space-y-6">
       <div className="flex gap-5 items-center">
@@ -157,7 +157,7 @@ export default function KpiSettings({ onGuard, showToast }) {
           <div role="status" className="dh-grid grid grid-cols-2 gap-4">
             <span className="sr-only">Carregando metas…</span>
             {goals.map(([, title]) => (
-              <div key={title} className="dh-skeleton" />
+              <Skeleton key={title} />
             ))}
           </div>
         )
@@ -276,7 +276,7 @@ export default function KpiSettings({ onGuard, showToast }) {
                       : 'text-emerald-700 dark:text-emerald-300')
               }
             >
-              <Feedback className={success ? 'dh-success' : ''} size={20} />
+              {saving ? <LoadingIndicator tone="inherit" label="" /> : <Feedback className={success ? 'dh-success' : ''} size={20} />}
               {saving
                 ? 'Salvando configurações...'
                 : error ||

@@ -1,6 +1,9 @@
+import { usePendingAction } from './shared/usePendingAction';
+import { ListFeedback, LoadingIndicator } from './shared/components/LoadingIndicator';
+import { useRemoteList } from './shared/useRemoteList';
 import {request as apiRequest} from './lib/api.js';
 import {safeUrl} from './lib/safeUrl';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import {
   Search, PlusCircle, Trash2, Pencil, CheckCircle2, ExternalLink,
   Link as LinkIcon, X, Save, Tag, Star
@@ -9,8 +12,10 @@ import {
 const emptyForm = { id: null, title: '', url: '', category: '' };
 
 export default function QuickLinks() {
-  const [quickLinks, setQuickLinks] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { pending, track } = usePendingAction();
+  const list = useRemoteList('/api/quicklinks');
+  const { items: quickLinks, setItems: setQuickLinks } = list;
+
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('Todas');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -31,21 +36,7 @@ export default function QuickLinks() {
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
-  // ===== READ: busca todos os QuickLinks do usuario logado =====
-  const fetchQuickLinks = async () => {
-    try {
-      setLoading(true);
-      const res = await apiRequest('/api/quicklinks');
-      const data = await res.json();
-      setQuickLinks(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error('Erro ao buscar QuickLinks:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
-  useEffect(() => { fetchQuickLinks(); }, []);
 
   // ===== CREATE / UPDATE: salva um novo link ou atualiza um existente =====
   const handleSubmit = async (e) => {
@@ -119,7 +110,8 @@ export default function QuickLinks() {
   const handleDelete = async (id) => {
     if (!window.confirm('Tem certeza que deseja excluir este link?')) return;
     try {
-      await apiRequest(`/api/quicklinks/${id}`, { method: 'DELETE' });
+      const deleted = await apiRequest(`/api/quicklinks/${id}`, { method: 'DELETE' });
+      if (!deleted.ok) return showToast('Falha ao excluir. Tente novamente.');
       setQuickLinks((prev) => prev.filter((q) => q.id !== id));
       showToast('Link excluido!');
     } catch (error) {
@@ -221,12 +213,8 @@ export default function QuickLinks() {
         </div>
       )}
 
-      {/* GRID DE CARDS */}
-      {loading ? (
-        <div className="text-center py-16 text-slate-400">
-          <div className="animate-spin h-8 w-8 border-4 border-emerald-500 border-t-transparent rounded-full mx-auto" />
-        </div>
-      ) : (
+      <ListFeedback list={list} label="QuickLinks" />
+      {(
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filtered.map((q) => (
             <div
@@ -248,7 +236,8 @@ export default function QuickLinks() {
                 </a>
                 <div className="flex gap-1 shrink-0 items-center">
                   <button
-                    onClick={() => handleToggleFavorite(q)}
+                    disabled={pending('favorite:' + q.id)}
+                    onClick={() => track('favorite:' + q.id, handleToggleFavorite)(q)}
                     className={
                       'p-1.5 rounded-lg transition-colors ' +
                       (q.favorite
@@ -257,7 +246,7 @@ export default function QuickLinks() {
                     }
                     title={q.favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
                   >
-                    <Star className={'h-4 w-4 ' + (q.favorite ? 'fill-amber-400' : '')} />
+                    {pending('favorite:' + q.id) ? <LoadingIndicator size="xs" tone="amber" label="Atualizando favorito" /> : <Star className={'h-4 w-4 ' + (q.favorite ? 'fill-amber-400' : '')} />}
                   </button>
                   <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                     <button
@@ -268,11 +257,11 @@ export default function QuickLinks() {
                       <Pencil className="h-4 w-4" />
                     </button>
                     <button
-                      onClick={() => handleDelete(q.id)}
+                      disabled={pending('delete:' + q.id)} onClick={() => track('delete:' + q.id, handleDelete)(q.id)}
                       className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors dark:hover:bg-red-950/30 dark:hover:text-red-400"
                       title="Excluir"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      {pending('delete:' + q.id) ? <LoadingIndicator size="xs" tone="neutral" label="Excluindo" /> : <Trash2 className="h-4 w-4" />}
                     </button>
                   </div>
                 </div>
@@ -309,7 +298,7 @@ export default function QuickLinks() {
       )}
 
       {/* ESTADO VAZIO */}
-      {!loading && filtered.length === 0 && (
+      {list.state === "ready" && filtered.length === 0 && (
         <div className="text-center py-16 text-slate-400 bg-white border border-dashed border-slate-300 rounded-2xl mt-4 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-500">
           <ExternalLink className="h-12 w-12 mx-auto mb-3 opacity-50" />
           <p className="font-medium text-slate-500 dark:text-slate-400">Nenhum link encontrado.</p>
@@ -337,7 +326,7 @@ export default function QuickLinks() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+            <form onSubmit={e => track('handleSubmit', handleSubmit)(e)} className="p-6 space-y-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1.5 dark:text-slate-300">Titulo</label>
                 <input
@@ -377,10 +366,9 @@ export default function QuickLinks() {
                   Cancelar
                 </button>
                 <button
-                  type="submit"
+                  disabled={pending('handleSubmit')} aria-busy={pending('handleSubmit')} type="submit"
                   className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center gap-2"
-                >
-                  <Save className="h-4 w-4" /> {form.id ? 'Atualizar' : 'Salvar'}
+                >{pending('handleSubmit') ? <LoadingIndicator tone="inherit" label="Salvando" /> : <Save className="h-4 w-4" />} {form.id ? 'Atualizar' : 'Salvar'}
                 </button>
               </div>
             </form>

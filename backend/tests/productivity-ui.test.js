@@ -82,9 +82,8 @@ for (const firefox of [false, true])
       p.on('pageerror', (e) => errors.push(e.message));
       const resize = (w, h) => require('./viewport')(p, w, h);
       await resize(1440, 960);
-      await p.goto(origin, { waitUntil: 'domcontentloaded' });
       await require('./browserSession').signIn(p,origin,await require('../src/lib/sessions').issue(id));
-      await p.reload({ waitUntil: 'domcontentloaded' });
+      await p.goto(origin,{ waitUntil: 'domcontentloaded' });
       await p.evaluate(() => {
         window.copied = [];
         Object.defineProperty(navigator, 'clipboard', {
@@ -335,6 +334,16 @@ for (const firefox of [false, true])
         await p.waitForFunction(() => document.body.innerText.includes('Copiado com sucesso!'));
       }
       await checkDescriptionCopy('Auxílio referente configuração de IBS e CBS');
+      await p.keyboard.press('F2');
+      assert.equal(await p.evaluate(s=>document.activeElement.matches(s),field),true);
+      await p.keyboard.press('Escape');
+      await keys(['Numpad1']);
+      assert.equal(await value(),'configuração de IBS e CBS');
+      await p.keyboard.press('F2');
+      await p.focus('#attendance-client');
+      await p.focus(field);
+      await keys(['Numpad1']);
+      assert.equal(await value(),'configuração de IBS e CBS');
       for (const [shiftKey, ctrlKey, expected] of [
         [false, false, 'emissão de NF-e'],
         [true, false, 'importação de notas de entrada'],
@@ -344,8 +353,8 @@ for (const firefox of [false, true])
           alt,
           ['KeyD', { altKey: true }],
           ['KeyD', { altKey: true }, 'keyup'],
-          ['Numpad1', { altKey: true, shiftKey, ctrlKey }],
           release,
+          ['Numpad1', { shiftKey, ctrlKey }],
         );
         assert.equal(await value(), expected);
       }
@@ -364,7 +373,7 @@ for (const firefox of [false, true])
       const formatted = 'Auxílio referente renovação do certificado digital A | referente ticket #00123';
       await checkDescriptionCopy(formatted, 'input[placeholder="#5412345"]');
       // Aguarde o autosave da edição anterior antes de observar o atalho isolado.
-      await p.waitForFunction(user => !localStorage.getItem('deskhub:attendance-draft:v2:' + user), {}, id);
+      await p.waitForFunction(user => !localStorage.getItem(Object.keys(localStorage).find(key=>key.startsWith('deskhub:attendance-draft:v3:' + user+':'))), {}, id);
       const writes = [];
       const track = req => {
         if (req.url().includes('/api/attendances') && ['PUT', 'POST', 'PATCH'].includes(req.method()))
@@ -422,7 +431,7 @@ for (const firefox of [false, true])
       await p.waitForFunction(() => document.body.innerText.includes('Falha ao salvar atendimento'));
       assert.ok(await p.$('#attendance-form'));
       const draft = await p.evaluate(
-        (user) => JSON.parse(localStorage.getItem('deskhub:attendance-draft:v2:' + user)),
+        (user) => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key=>key.startsWith('deskhub:attendance-draft:v3:' + user+':')))),
         id,
       );
       assert.equal(draft.form.descricao, await value());

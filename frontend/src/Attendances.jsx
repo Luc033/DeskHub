@@ -1,9 +1,19 @@
+import {useCallback} from 'react'
+import {useWorkspace} from './features/attendances/useWorkspace'
+import {TabBar,Dock} from './features/attendances/Workspace'
+import { useRemoteList } from './shared/useRemoteList';
+import { usePendingAction } from './shared/usePendingAction';
+import { LoadingIndicator, Skeleton } from './shared/components/LoadingIndicator';
+import Template from './automation/Template'
 import {request as apiRequest} from './lib/api.js';
 import {CardAction} from './features/attendances/Selection';
 import {useCatalog} from './features/emojis/catalog'
-import EmojiPicker from './features/emojis/EmojiPicker'
+import Picker from './automation/Picker'
+import {matches as matchesEmoji} from './features/emojis/catalog'
+import SaveStatus from './SaveStatus'
 import EmojiForm from './features/emojis/EmojiForm'
-import {run as formatCommand} from './features/attendances/editor/formatCommands'
+
+import RunStatus from './automation/RunStatus';
 import CompanyIdentity from './features/attendances/company/CompanyIdentity';
 import AttendanceHistory from './features/attendances/search/AttendanceHistory';
 import { tips } from './features/attendances/description/commands';
@@ -11,7 +21,12 @@ import DeleteAttendance from './features/attendances/DeleteAttendance';
 import DescriptionShortcutPicker from './features/attendances/description/DescriptionShortcutPicker';
 import AttendanceEditor from './features/attendances/editor/AttendanceEditor';
 import EditorToolbar from './features/attendances/editor/EditorToolbar';
-import {replace} from './features/attendances/editor/editorCommands';
+import {insert} from './automation/bindings'
+import {resolve,binding} from './automation/engine'
+import {snapshot as freeze,readMeta,withMeta,contextFor} from './automation/run'
+import useAutomation from './automation/useAutomation'
+import {EditorMenus,Manual} from './automation/Menus'
+import './automation/style.css'
 import {descriptionText,writeText} from './lib/attendanceClipboard';
 import {normalizeCNPJ,isValidCNPJ,maskCNPJ} from './lib/cnpj';
 import CnpjInput from './CnpjInput';
@@ -35,6 +50,7 @@ import {
   Route,
   Link as LinkIcon,
   Copy,
+  Undo2,
   Zap,
   Search,
   CheckSquare,
@@ -42,7 +58,7 @@ import {
 import { useAutocomplete } from "./useAutocomplete";
 import AutocompletePopover from "./AutocompletePopover";
 import { apiCall } from "./lib/api";
-import { readDraft, newDraftId } from "./lib/attendanceDraftStorage";
+import { drafts,recordId, newDraftId } from "./lib/attendanceDraftStorage";
 import { AuthContext } from "./contexts/auth";
 
 // ================= FUNÇÕES UTILITÁRIAS =================
@@ -102,126 +118,33 @@ const CATEGORY_STYLES = {
   },
 };
 
-export default function Attendances({recovery,onConsumed,onDefer}) {
+export default function Attendances({visible,recovery,onConsumed,onDefer}) {
   const {user} = useContext(AuthContext);
-  // Helper function para obter a tratativa correta baseada no tipo
-  const getDefaultTratativa = (type = "phone") => {
-    const phoneDefault = localStorage.getItem("my_default_tratativa_phone:" + user.id);
-    const ticketDefault = localStorage.getItem("my_default_tratativa_ticket:" + user.id);
-    const fallback = "Olá, tudo bem?\n\nMe chamo Lucas e conforme conversamos...";
-
-    if (type === "phone") return phoneDefault || fallback;
-    if (type === "ticket") return ticketDefault || fallback;
-    return fallback;
-  };
-
-  const defaultTratativa = getDefaultTratativa("phone");
-
   const [attendances, setAttendances] = useState([]);
   const [toast, setToast] = useState(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [closing, setClosing] = useState(null);
-  const modalBackdrop = useRef(null);
-  const [isCurrentlyFinalized,setReadOnly]=useState(false);
-  const [editorType,setEditorType]=useState('phone');
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [localTab, setLocalTab] = useState("phone");
 
   const { missedCalls, pauses, setMissedCalls, setPauses, limit, disabled, error: kpiError } = useDailyKpi();
 
-  const [form, setForm] = useState({
-    ticket: "#",
-    descricao: "",
-    cnpj: "",
-    companyName: "",
-    tratativa: defaultTratativa,
-    notes: "",
-    category: "Outros",
-  });
-
-  const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
   const [dynamicCategories, setDynamicCategories] = useState([]);
 
-  const {active:emojis}=useCatalog()
-  const [emojiTarget,setEmojiTarget]=useState(null)
-  const [hubData, setHubData] = useState({
-    messages: [],
-
-    shortcuts: [],
-    links: [],
-  });
-  const [activeDropdown, setActiveDropdown] = useState(null);
-  const [dropdownSearch, setDropdownSearch] = useState("");
-  const tratativaRef = useRef(null);
-  const notesRef = useRef(null);
-  const [preview,setPreview]=useState({tratativa:true,notes:false});
-  const [history,setHistory] = useState({});
-  const dropdownTarget = useRef(null);
-  const activeEditor = useRef(tratativaRef);
-  const {popup,listRef,confirmItem,handleChange,handleKeyDown,close} = useAutocomplete({...hubData,emojis});
-  function editorEvents(ref) {
-    return {onFocus:()=>{activeEditor.current=ref;close();},onTyping:handleChange,onKeyDown:handleKeyDown,onBlur:close};
-  }
-  function updateEditor(field,value,available) {
-    setHistory(prev=>({...prev,[field]:available}));
-    setForm(prev=>({...prev,[field]:value}));
-  }
-
-  const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
-  const [quickAddForm, setQuickAddForm] = useState({
-    type: "messages",
-    topic: "",
-    title: "",
-    content: "",
-    url: "",
-    name: "",
-    value: "",
-  });
-
+  const {active:emojis,loading:emojiLoading,error:emojiError}=useCatalog()
+  const messages = useRemoteList('/api/messages');
+  const shortcuts = useRemoteList('/api/shortcuts');
+  const links = useRemoteList('/api/links');
+  const hubLists = {messages, shortcuts, links};
+  const hubData = {messages: messages.items, shortcuts: shortcuts.items, links: links.items};
+  const hubStates = {
+    msg: messages.state, route: shortcuts.state, link: links.state,
+    emoji: emojiLoading ? 'loading' : emojiError ? 'failed' : 'ready',
+  };
   const [selectedDate, setSelectedDate] = useState(operationalDate);
-
-
-  const session = useRef(null);
-  const timerRef = useRef(null);
-  const manualCategory = useRef(false);
-  const descriptionInput = useRef(null);
-  const submitting = useRef(false);
-  function changeDescription(descricao) {
-    if (!manualCategory.current) setAutoCategory(true);
-    setForm(prev=>({...prev,descricao}));
-  }
-  const [autoCategory,setAutoCategory] = useState(false);
-  const [context,setContext]=useState({});
-  const [lookup,setLookup] = useState(false);
-  const [saveError,setSaveError] = useState('');
-
   const toastTimer=useRef();
-  const showToast = (msg,tone="success") => {
+  const showToast = useCallback((msg,tone="success") => {
     clearTimeout(toastTimer.current);
     setToast({msg,tone});
     toastTimer.current=setTimeout(() => setToast(null), 3000);
-  };
-
-  function copyDescription() {
-    return copyToClipboard(descriptionText(form.descricao, form.ticket));
-  }
-
-  async function copyToClipboard(text, success = 'Copiado com sucesso!') {
-    const copied = await writeText(text);
-    showToast(copied ? success : 'Não foi possível copiar. Selecione o texto e copie manualmente.',copied?'success':'error');
-    return copied;
-  }
-
-  // ================= COMUNICAÇÃO COM EXTENSÃO =================
-  const handleCallExtension = () => {
-    // O content script da extensão (content_deskhub.js) escuta eventos
-    // window.postMessage com type === "DESKHUB_REQUEST" na mesma janela.
-    // Não é possível acessar chrome.runtime diretamente da página React —
-    // esse objeto só existe dentro do próprio content script.
-    // A ponte correta é sempre via window.postMessage → content script.
-    window.postMessage({ type: "DESKHUB_REQUEST" }, "*");
-  };
-
+  },[]);
   // Listener para mensagens da extensão
   useEffect(() => {
     const handleExtensionMessage = (event) => {
@@ -237,14 +160,14 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
           showToast("Dados recebidos da extensão!");
 
         } else {
-          showToast(`Erro da extensão: ${data?.message}`);
+          showToast(`Erro da extensão: ${data?.message}`,"error");
         }
       }
     };
 
     window.addEventListener("message", handleExtensionMessage);
     return () => window.removeEventListener("message", handleExtensionMessage);
-  }, []);
+  }, [showToast]);
 
   const [loadState,setLoadState]=useState('loading');
   useEffect(() => {
@@ -253,15 +176,6 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
     return ()=>ctl.abort();
   },[selectedDate]);
   useEffect(() => {
-    Promise.all([
-      apiRequest(`/api/messages`).then((res) => res.json()),
-      apiRequest(`/api/shortcuts`).then((res) => res.json()),
-      apiRequest(`/api/links`).then((res) => res.json()),
-
-    ]).then(([messages, shortcuts, links]) =>
-      setHubData({ messages, shortcuts, links }),
-    );
-
     apiRequest('/api/categories')
       .then(res => res.ok ? res.json() : [])
       .then(data => { if (Array.isArray(data)) setDynamicCategories(data); })
@@ -283,70 +197,6 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       .catch((err) => console.error("Erro ao sincronizar tratativas:", err));
   }, [user.id]);
 
-  function openForm(draft, finalized = false, origin = 'recovery', number) {
-    setEmojiTarget(null);setIsQuickAddOpen(false);
-    setContext({origin,number,id:draft.attendanceId,draftId:draft.draftId,attached:draft.attached,complement:draft.complement});
-    session.current = finalized ? null : attendanceSession(draft);
-    manualCategory.current=draft.form.category !== 'Outros';
-    setIsCategoryMenuOpen(false);
-    activeEditor.current=tratativaRef;
-    setActiveDropdown(null);
-    close();
-    setHistory({});
-    setPreview({tratativa:true,notes:false});
-    setAutoCategory(false);
-    setLookup(false);
-    setSaveError('');
-    setForm(draft.form);
-    setEditorType(draft.attendanceType);
-    setReadOnly(finalized);
-    setIsModalOpen(true);
-  }
-
-  const restore = useEffectEvent(draft=>{
-    openForm(draft);
-    onConsumed();
-  });
-  useEffect(()=>{
-    if (recovery) restore(recovery);
-  },[recovery]);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!autoCategory || !isModalOpen || closing || isSubmitting || !form.descricao || form.descricao.length < 5) return;
-
-    const timer = setTimeout(async () => {
-      try {
-        showToast("Analisando a categoria...");
-        const res = await apiRequest(`/api/ai/categorize`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: form.descricao }),
-        });
-
-        const data = await res.json();
-
-        if (cancelled || manualCategory.current) return;
-        if (data.error) {
-          showToast(`Erro: ${data.error}`);
-          return;
-        }
-
-        if (CATEGORY_STYLES[data.category]) {
-          setForm((prev) => {
-            if (prev.category === data.category) return prev;
-            return { ...prev, category: data.category };
-          });
-          showToast(`${data.provider || 'IA'} classificou como: ${data.category}`);
-        }
-      } catch (e) {
-        console.error("Erro ao categorizar atendimento:", e);
-      }
-    }, 1500);
-
-    return () => { cancelled=true; clearTimeout(timer); };
-  }, [form.descricao,autoCategory,isModalOpen,isSubmitting,closing]);
-
   async function reloadAttendances(day,signal){
     try{
       const response=await apiCall('/api/attendances?day='+encodeURIComponent(day),{signal});
@@ -356,128 +206,13 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
       if(!signal?.aborted){setAttendances(rows);setLoadState('ready')}
     }catch{if(!signal?.aborted)setLoadState('failed')}
   }
-
-  const reflectAutosave = useEffectEvent(row => {
-    if (row.number != null && context.number !== row.number)
-      setContext(prev => ({...prev, number: row.number}));
-    if (!attendances.some(a => a.id === row.id)) return reloadAttendances(selectedDate);
-    setAttendances(prev => prev.map(a => a.id === row.id ? { ...a, ...row } : a));
-  });
-
-  useLayoutEffect(() => {
-    const active = session.current;
-    if (!isModalOpen || !active) return;
-    try { active.record(form); }
-    catch (err) { setSaveError(err.message); return; }
-    timerRef.current = setTimeout(async () => {
-      try {
-        const row = await active.persist();
-        if (session.current !== active) return;
-
-        await reflectAutosave(row);
-        if (session.current !== active) return;
-        setSaveError('');
-      } catch (err) {
-        if (session.current === active) setSaveError(err.message + ' Rascunho local mantido.');
-      }
-    },1500);
-    return () => clearTimeout(timerRef.current);
-  },[form,isModalOpen]);
-
-  function start(att) {
-    if (readDraft(user.id)) {
-      onDefer();
-      return showToast('Recupere ou descarte o rascunho pendente antes de continuar.');
-    }
-    const type = att?.type ?? localTab;
-    const form = {
-      ticket:att?.ticket ?? '#', descricao:att?.descricao ?? '', cnpj:att?.cnpj ?? '',
-      companyName:att?.companyName ?? '', tratativa:att ? att.tratativa ?? '' : getDefaultTratativa(type),
-      cnpjSnapshotId:att?.cnpjSnapshotId??null,
-      notes:att?.notes ?? '', category:att?.category ?? 'Outros',
-    };
-    const base = att ? Object.fromEntries(Object.keys(form).map(k=>[k,att[k]])) : null;
-    openForm({schemaVersion:2,userId:user.id,draftId:newDraftId(),revision:0,
-      attached:att?.cnpjSnapshotAttachedAt,complement:att?.cnpjComplement,
-      attendanceId:att?.id ?? null,attendanceType:type,form,base},att?.status==='finalized',att ? 'card' : 'new',att?.number);
-  }
-
-  function closeAttendance(defer = false) {
-    const backdrop = modalBackdrop.current;
-    if (!backdrop || closing) return;
-    // Se o usuário fechar durante a entrada, recolher a partir do tamanho atual.
-    const transform = getComputedStyle(backdrop.firstElementChild).transform;
-    setClosing({ defer, transform, opacity: getComputedStyle(backdrop).opacity });
-  }
-
-  const completeClose = useEffectEvent((defer) => {
-    setIsModalOpen(false);
-    setClosing(null);
-    if (defer) onDefer();
-  });
-
-  useLayoutEffect(() => {
-    if (!closing) return;
-    const panel = modalBackdrop.current.firstElementChild;
-    const exit = panel.getAnimations().find(a => a.animationName === 'attendance-collapse');
-    // Sem animação (movimento reduzido), desmontar antes do próximo quadro.
-    if (!exit) return completeClose(closing.defer);
-    let active = true;
-    const done = () => { if (active) completeClose(closing.defer); };
-    exit.finished.then(done, done);
-    return () => { active = false; };
-  }, [closing]);
-
-  async function finish(finalize) {
-    if (closing || submitting.current || isSubmitting || (finalize && isCurrentlyFinalized)) return;
-    if (finalize && !form.tratativa) return setSaveError('Preencha a tratativa final.');
-    const active = session.current;
-    if (!active) return closeAttendance();
-    submitting.current=true;
-    clearTimeout(timerRef.current);
-    setLookup(false);
-    setIsSubmitting(true);
-    try {
-      const saved = await active.persist(finalize);
-      session.current=null;
-      const copied = !finalize || await copyToClipboard(form.tratativa,'Atendimento finalizado e tratativa copiada!');
-      if (copied) {
-        closeAttendance();
-      } else {
-        setLookup(false);
-        setAutoCategory(false);
-        setActiveDropdown(null);
-        close();
-        setContext(prev=>({...prev,id:saved.id}));
-        setReadOnly(true);
-        setSaveError('Atendimento finalizado. Copie a tratativa manualmente.');
-      }
-      await reloadAttendances(selectedDate);
-    } catch (err) { setSaveError(err.message + ' Confira o rascunho antes de sair.'); }
-    finally { submitting.current=false; setIsSubmitting(false); }
-  }
-  const handleOpenNew = () => { if (!isModalOpen) start(null); };
-  const handleCloseModal = () => finish(false);
-  const handleFinalize = () => {
-    if (isQuickAddOpen || emojiTarget || document.querySelector('dialog[open]')) return;
-    if (document.getElementById('attendance-form')?.reportValidity()) finish(true);
-  };
-
-  useEffect(()=>{
-    if(!isModalOpen||isCurrentlyFinalized||!context.draftId)return;
-    const key='dh:editing:'+user.id+':'+(context.id??context.draftId)+':'+newDraftId();
-    const renew=()=>localStorage.setItem(key,String(Date.now()+120000));
-    renew();
-    const timer=setInterval(renew,30000);
-    return ()=>{clearInterval(timer);localStorage.removeItem(key)};
-  },[isModalOpen,isCurrentlyFinalized,context.id,context.draftId,user.id]);
   const [deletion,setDeletion]=useState(null);
   async function confirmDelete(){
     const ids=deletion.rows.map(row=>row.id);
-    const draft=readDraft(user.id);
+    const pendingDrafts=drafts(user.id);
     if(Object.keys(localStorage).some(k=>ids.some(id=>k.startsWith('dh:editing:'+user.id+':'+id+':'))&&Number(localStorage.getItem(k))>Date.now()))
       throw new Error('Feche a edição ativa antes de excluir.');
-    if (draft && ids.includes(draft.attendanceId ?? draft.draftId))
+    if (pendingDrafts.some(d=>ids.includes(recordId(d))))
       throw new Error('Recupere ou descarte o rascunho deste atendimento antes de excluir.');
     let res;
     try {
@@ -531,140 +266,30 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
 
 
 
-  const handleDropdownToggle = async (type) => {
-    close();
-    if(type==="emoji"){
-      setActiveDropdown(null)
-      const view=tratativaRef.current
-      if(view&&!view.state.readOnly)formatCommand(view,'image',{warn:showToast,open:data=>setEmojiTarget({...data,selection:view.state.selection.main,owner:context.draftId})})
-      return
-    }
-    if (activeDropdown === type) {
-      setActiveDropdown(null);
-      setDropdownSearch("");
-    } else {
-      const view=activeEditor.current.current;
-      dropdownTarget.current={view,selection:view.state.selection.main};
-      setActiveDropdown(type);
-      setDropdownSearch("");
-      try {
-        const endpoint =
-          type === "msg"
-            ? "messages"
-            : type === "route"
-              ? "shortcuts"
-              : "links";
-        const res = await apiRequest(`/api/${endpoint}`);
-        const data = await res.json();
-        setHubData((prev) => ({ ...prev, [endpoint]: data }));
-      } catch { showToast('Falha ao carregar atalhos.'); }
-    }
-  };
 
-  function handleInsertShortcut(content) {
-    const {view,selection}=dropdownTarget.current;
-    if(view!==activeEditor.current.current) return;
-    replace(view,content,selection.from,selection.to);
-    copyToClipboard(content,'Copiado e inserido!');
-    setActiveDropdown(null);
-    setDropdownSearch('');
-  }
-
-  const handleModalBackgroundClick = (e) => {
-    if (closing || e.target !== e.currentTarget) return;
-
-    e.preventDefault();
-    if (tratativaRef.current) tratativaRef.current.focus();
-    setActiveDropdown(null);
-    setIsCategoryMenuOpen(false);
-    handleCloseModal();
-  };
-
-  const handleQuickAddSubmit = async (e) => {
-    e.preventDefault();
-    let endpoint = "";
-    let payload = {};
-    if (quickAddForm.type === "messages") {
-      endpoint = "/messages";
-      payload = {
-        topic: quickAddForm.topic,
-        title: quickAddForm.title,
-        content: quickAddForm.content,
-      };
-    } else if (quickAddForm.type === "routes") {
-      endpoint = "/shortcuts";
-      payload = { title: quickAddForm.title, content: quickAddForm.content };
-    } else if (quickAddForm.type === "links") {
-      endpoint = "/links";
-      payload = { title: quickAddForm.title, url: quickAddForm.url };
-    }
-
-    try {
-      await apiRequest(`/api${endpoint}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      // Recarrega a lista recém-alterada para que o popover de atalhos
-      // (< / & : ) e os dropdowns da barra reflitam o novo cadastro.
-      const hubKey = endpoint.replace("/", "");
-      const res = await apiRequest(`/api${endpoint}`);
-      const data = await res.json();
-      if (Array.isArray(data)) {
-        setHubData((prev) => ({ ...prev, [hubKey]: data }));
-      }
-
-      setIsQuickAddOpen(false);
-      setQuickAddForm({
-        type: quickAddForm.type,
-        topic: "",
-        title: "",
-        content: "",
-        url: "",
-        name: "",
-        value: "",
-        command: "",
-      });
-      showToast("Adicionado ao Hub!");
-    } catch { showToast('Falha ao adicionar ao Hub.'); }
-  };
-
-  const getFilteredDropdownData = (type) => {
-    const data =
-      type === "msg"
-        ? hubData.messages
-        : type === "route"
-          ? hubData.shortcuts
-          : hubData.links;
-    if (!dropdownSearch) return data;
-    const term = dropdownSearch.toLowerCase();
-    return data.filter(
-      (item) =>
-        (item.title || item.name || "").toLowerCase().includes(term) ||
-        item.command?.toLowerCase().includes(term) ||
-        (item.content || item.value || item.url || "")
-          .toLowerCase()
-          .includes(term),
-    );
-  };
-
-  return (
-    <div className="animate-in fade-in duration-500 w-full min-w-0 max-w-[1650px] mx-auto pb-12 mt-4">
-      {toast && (
-        <div className="fixed bottom-8 right-8 bg-slate-800 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 z-[100] dark:bg-slate-800 dark:border dark:border-slate-700">
+ const w=useWorkspace(user.id,onDefer,showToast)
+ const start=row=>w.open(row,localTab)
+ const handleOpenNew=()=>start(null)
+ const restoring=useRef(!w.ready)
+ const announceWorkspace=useEffectEvent(()=>onDefer())
+ useEffect(()=>{if(w.ready&&restoring.current){restoring.current=false;announceWorkspace()}},[w.ready])
+ const restore=useEffectEvent(draft=>{w.open(null,null,draft);onConsumed()})
+ useEffect(()=>{if(recovery&&w.ready)restore(recovery)},[recovery,w.ready])
+ const shared={user,attendances,setAttendances,reloadAttendances,selectedDate,showToast,emojis,hubLists,hubData,hubStates,dynamicCategories}
+ return <>
+       {toast && (
+        <div className="fixed bottom-28 left-1/2 -translate-x-1/2 w-max max-w-[92vw] pointer-events-none break-words bg-slate-800 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 z-[100] dark:bg-slate-800 dark:border dark:border-slate-700">
           {toast.tone==="success"?<CheckCircle2 className="h-5 w-5 text-teal-400"/>:<AlertTriangle className={toast.tone==="error"?"text-red-400":"text-amber-300"}/>}
           <span role="status" className="font-medium text-sm">{toast.msg}</span>
         </div>
       )}
-      {deletion && <DeleteAttendance selection={deletion} onDismiss={()=>setDeletion(null)} onConfirm={confirmDelete}/>}
-      <AutocompletePopover
-        popup={popup}
-        listRef={listRef}
-        confirmItem={confirmItem}
-      />
 
+ {visible&&<>    <div className="animate-in fade-in duration-500 w-full min-w-0 max-w-[1650px] mx-auto pb-12 mt-4">
+      {deletion && <DeleteAttendance selection={deletion} onDismiss={()=>setDeletion(null)} onConfirm={confirmDelete}/>}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        {loadState === 'loading' ? <>
+          <Skeleton variant="stat" /><Skeleton variant="stat" />
+        </> : <>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col dark:bg-slate-800 dark:border-slate-700">
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 dark:text-slate-400">
             Ligações Atendidas
@@ -675,7 +300,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
               className="text-[#175676] dark:text-[#1FA697]"
             />
             <span className="text-2xl font-bold text-slate-800 dark:text-slate-100">
-              {todaysAttendancesCount}
+              {loadState === 'failed' ? '—' : todaysAttendancesCount}
             </span>
           </div>
         </div>
@@ -686,10 +311,14 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
           <div className="flex items-center gap-2 mt-auto">
             <Ticket size={20} className="text-[#175676] dark:text-[#1FA697]" />
             <span className="text-2xl font-bold text-slate-800 dark:text-slate-100">
-              {todaysTicketsCount}
+              {loadState === 'failed' ? '—' : todaysTicketsCount}
             </span>
           </div>
         </div>
+        </>}
+        {disabled && !kpiError ? <>
+          <Skeleton variant="stat" /><Skeleton variant="stat" />
+        </> : <>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col dark:bg-slate-800 dark:border-slate-700">
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 dark:text-slate-400">
             Ligações Perdidas
@@ -739,6 +368,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
             />
           </div>
         </div>
+        </>}
       </div>
 
       <AttendanceHistory categories={[...Object.keys(CATEGORY_STYLES),...dynamicCategories.map(c=>c.name)]} revision={attendances} onDelete={row=>setDeletion({rows:[row]})} dayRows={filteredAttendances} tab={localTab} setTab={setLocalTab}
@@ -827,22 +457,504 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
         })}
       </div>
       )}</AttendanceHistory>
-      {isModalOpen && (
+</div></>}
+ {!w.ready&&<LoadingIndicator label="Restaurando atendimentos"/>}
+ {w.tabs.map(tab=><AttendancePanel key={tab.id} tab={tab} w={w} active={!w.mini&&tab.id===w.active} {...shared}/>)}
+ {w.mini&&w.tabs.length>0&&<Dock w={w}/>}
+ </>
+}
+function AttendancePanel({tab,w,active,user,attendances,setAttendances,reloadAttendances,selectedDate,showToast,emojis,hubLists,hubData,hubStates,dynamicCategories}){
+ const pristine=useRef(null)
+ const opened=useRef(false)
+ const lastFocus=useRef(null)
+   // Helper function para obter a tratativa correta baseada no tipo
+  const getDefaultTratativa = (type = "phone") => {
+    const phoneDefault = localStorage.getItem("my_default_tratativa_phone:" + user.id);
+    const ticketDefault = localStorage.getItem("my_default_tratativa_ticket:" + user.id);
+    const fallback = "Olá, tudo bem?\n\nConforme conversamos...";
+
+    if (type === "phone") return phoneDefault || fallback;
+    if (type === "ticket") return ticketDefault || fallback;
+    return fallback;
+  };
+
+  const defaultTratativa = getDefaultTratativa("phone");
+
+  const { pending, track } = usePendingAction();
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [closing, setClosing] = useState(null);
+  const modalBackdrop = useRef(null);
+  const [isCurrentlyFinalized,setReadOnly]=useState(false);
+  const [editorType,setEditorType]=useState('phone');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [form, setForm] = useState({
+    ticket: "#",
+    descricao: "",
+    cnpj: "",
+    companyName: "",
+    tratativa: defaultTratativa,
+    notes: "",
+    category: "Outros",
+  });
+
+  const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [activeDropdown, setActiveDropdown] = useState(null);
+  const [dropdownSearch, setDropdownSearch] = useState("");
+  const tratativaRef = useRef(null);
+  const notesRef = useRef(null);
+  const [preview,setPreview]=useState({tratativa:true,notes:false});
+  const [history,setHistory] = useState({});
+  const dropdownTarget = useRef(null);
+
+
+  function editorEvents() {
+    return {onFocus:close,onTyping:handleChange,onKeyDown:handleKeyDown,onBlur:close};
+  }
+  function updateEditor(field,value,available,spans,silent) {
+    setHistory(prev=>({...prev,[field]:available}))
+    if(!silent)setForm(prev=>{
+     const m=readMeta(prev)
+     return withMeta({...prev,[field]:value},{...m,[field]:spans,manual:{...m.manual,[field]:true}})
+    })
+  }
+
+  const quickRefs=useRef(null)
+  const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+  const [quickAddForm, setQuickAddForm] = useState({
+    type: "messages",
+    topic: "",
+    title: "",
+    content: "",
+    url: "",
+    name: "",
+    value: "",
+  });
+
+  const session = useRef(null);
+  const timerRef = useRef(null);
+  const manualCategory = useRef(false);
+  const descriptionInput = useRef(null);
+  const submitting = useRef(false);
+  function changeDescription(descricao) {
+    if (!manualCategory.current) setAutoCategory(true);
+    setForm(prev=>({...prev,descricao}));
+  }
+  const [autoCategory,setAutoCategory] = useState(false);
+  const [context,setContext]=useState({});
+  const [lookup,setLookup] = useState(false);
+  const [saveError,setSaveError] = useState('');
+
+  const [menuOpen,setMenu]=useState(false)
+  const auto=useAutomation({form,setForm,session,submitting,editorType,tratativaRef,notesRef,getDefaultTratativa,notify:showToast,onDescription:()=>{if(!manualCategory.current)setAutoCategory(true)},open:isModalOpen&&active})
+  const {popup,listRef,confirmItem,handleChange,handleKeyDown,close} = useAutocomplete({...hubData,emojis,lib:auto.lib})
+  function menus(editor,label){
+   return !isCurrentlyFinalized&&<EditorMenus states={hubStates} {...{editor,label}} lib={auto.lib} query={dropdownSearch} search={setDropdownSearch} results={getFilteredDropdownData} choose={handleInsertShortcut} notify={showToast}
+    change={on=>{setMenu(on);if(!on)setActiveDropdown(null)}}
+    open={key=>{if(key==='back'){setActiveDropdown(null);return}if(key==='new'||key==='newEmoji'){if(key==='newEmoji')setQuickAddForm(p=>({...p,type:'emojis'}));setIsQuickAddOpen(true)}else handleDropdownToggle(key,editor.current)}}/>
+  }
+  function copyDescription() {
+    return copyToClipboard(descriptionText(form.descricao, form.ticket));
+  }
+
+  async function copyToClipboard(text, success = 'Copiado com sucesso!') {
+    const copied = await writeText(text);
+    showToast(copied ? success : 'Não foi possível copiar. Selecione o texto e copie manualmente.',copied?'success':'error');
+    return copied;
+  }
+
+  // ================= COMUNICAÇÃO COM EXTENSÃO =================
+  const handleCallExtension = () => {
+    // O content script da extensão (content_deskhub.js) escuta eventos
+    // window.postMessage com type === "DESKHUB_REQUEST" na mesma janela.
+    // Não é possível acessar chrome.runtime diretamente da página React —
+    // esse objeto só existe dentro do próprio content script.
+    // A ponte correta é sempre via window.postMessage → content script.
+    window.postMessage({ type: "DESKHUB_REQUEST" }, "*");
+  };
+
+  function openForm(draft, finalized = false, origin = 'recovery', number) {
+    if(!draft.form.automationMeta)draft={...draft,originalForm:draft.originalForm||draft.form,form:withMeta({...draft.form,clientName:draft.form.clientName||''},{...contextFor(user.name,draft.form.openedAt||draft.updatedAt),models:{tratativa:finalized?'':undefined}})}
+    setMenu(false)
+    setIsQuickAddOpen(false);
+    setContext({origin,number:number??draft.number,dailyNumber:draft.dailyNumber,openedAt:draft.openedAt,id:draft.attendanceId,draftId:draft.draftId,attached:draft.attached,complement:draft.complement});
+    session.current = finalized ? null : attendanceSession(draft);
+    manualCategory.current=draft.form.category !== 'Outros';
+    setIsCategoryMenuOpen(false);
+
+    setActiveDropdown(null);
+    close();
+    setHistory({});
+    setPreview({tratativa:true,notes:false});
+    setAutoCategory(false);
+    setLookup(false);
+    recovered.current=origin==='recovery';
+    retryNow.current=false;
+    setSaveError('');setSaveState('');
+    if(origin==='card'||origin==='restore'){pristine.current=draft.form;setSaveState('Salvo')}
+ setForm(draft.form);
+    setEditorType(draft.attendanceType);
+    setReadOnly(finalized);
+    auto.initialize(draft.form,draft.attendanceType,origin)
+    setIsModalOpen(true);
+  }
+
+
+ const boot=useEffectEvent(()=>{if(opened.current)return;opened.current=true;if(tab.draft)openForm(tab.draft);else start(tab.row)})
+ useEffect(()=>{boot()},[])
+   useEffect(() => {
+    let cancelled = false;
+    if (!autoCategory || !isModalOpen || closing || isSubmitting || !form.descricao || form.descricao.length < 5) return;
+
+    const timer = setTimeout(async () => {
+      try {
+        setAnalyzing(true);
+        const res = await apiRequest(`/api/ai/categorize`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: form.descricao }),
+        });
+
+        const data = await res.json();
+
+        if (cancelled || manualCategory.current) return;
+        if (data.error) {
+          showToast(`Erro: ${data.error}`,"error");
+          return;
+        }
+
+        if (CATEGORY_STYLES[data.category]) {
+          setForm((prev) => {
+            if (prev.category === data.category) return prev;
+            return { ...prev, category: data.category };
+          });
+          showToast(`${data.provider || 'IA'} classificou como: ${data.category}`);
+        }
+      } catch (e) {
+        console.error("Erro ao categorizar atendimento:", e);
+      } finally {
+        if (!cancelled) setAnalyzing(false);
+      }
+    }, 1500);
+
+    return () => { cancelled=true; clearTimeout(timer); setAnalyzing(false); };
+  }, [form.descricao,autoCategory,isModalOpen,isSubmitting,closing,showToast]);
+
+  const [saveState,setSaveState]=useState('');
+  const [retryCount,setRetryCount]=useState(0);
+  const retryNow=useRef(false);
+  const recovered=useRef(false);
+  function reviewDraft(compare = true) {
+    const local=session.current?.local();
+    if (!local || JSON.stringify(local.form)!==JSON.stringify(form)) {
+      setSaveError('Não foi possível confirmar a cópia local. Copie os dados antes de sair.');
+      return;
+    }
+    clearTimeout(timerRef.current);
+    session.current=null;
+    closeAttendance(compare ? recordId(local) : false);
+  }
+  const [finishing,setFinishing]=useState(false);
+  const reflectAutosave = useEffectEvent(row => {
+    if (row.number != null && context.number !== row.number)
+      setContext(prev => ({...prev, number: row.number, dailyNumber: row.dailyNumber??prev.dailyNumber, openedAt: row.openedAt}));
+    if (!attendances.some(a => a.id === row.id)) return reloadAttendances(selectedDate);
+    setAttendances(prev => prev.map(a => a.id === row.id ? { ...a, ...row } : a));
+  });
+
+  useLayoutEffect(() => {
+    const active = session.current;
+    if (!isModalOpen || !active || pristine.current===form) return;
+    let current=true;
+    const immediate=retryNow.current;
+    retryNow.current=false;
+    try {
+      pristine.current=null;active.record(form);setSaveError('');
+      setSaveState(recovered.current ? 'Rascunho recuperado - alterações pendentes' : 'Alterações pendentes');
+      recovered.current=false;
+    }
+    catch (err) { setSaveError(err.message); return; }
+    timerRef.current = setTimeout(async () => {
+      const sent=active.revision();
+      try {
+        setSaveState('Salvando…');
+        const row = await active.persist();
+        if (session.current !== active) return;
+
+        await reflectAutosave(row);
+        if (session.current !== active) return;
+        if(current&&sent===active.revision()&&!active.local()){setSaveError('');setSaveState('Salvo')}
+      } catch (err) {
+        if (current&&session.current === active&&sent===active.revision()) setSaveError(err.message);
+      }
+    },immediate ? 0 : 1500);
+    return () => {current=false;clearTimeout(timerRef.current)};
+  },[form,isModalOpen,retryCount]);
+
+  function start(att) {
+    const type = att?.type ?? tab.type;
+    const form = {
+      clientName:att?.clientName??'',automationMeta:att?.automationMeta||JSON.stringify({...contextFor(user.name,att?.openedAt),models:att?{}:{tratativa:getDefaultTratativa(type),notes:''}}),
+      ticket:att?.ticket ?? '#', descricao:att?.descricao ?? '', cnpj:att?.cnpj ?? '',
+      companyName:att?.companyName ?? '', tratativa:att ? att.tratativa ?? '' : getDefaultTratativa(type),
+      cnpjSnapshotId:att?.cnpjSnapshotId??null,
+      notes:att?.notes ?? '', category:att?.category ?? 'Outros',
+    };
+    const base = att ? Object.fromEntries(Object.keys(form).map(k=>[k,att[k]])) : null;
+    openForm({schemaVersion:2,userId:user.id,draftId:att?newDraftId():tab.id,revision:0,
+      serverRevision:att?.revision,dailyNumber:att?.dailyNumber,openedAt:att?.openedAt,attached:att?.cnpjSnapshotAttachedAt,complement:att?.cnpjComplement,
+      attendanceId:att?.id ?? null,attendanceType:type,form,base},att?.status==='finalized',tab.restored?'restore':att ? 'card' : 'new',att?.number);
+  }
+
+  const minimizing = active && w.phase === 'minimizing';
+  const exiting = !!closing || minimizing;
+
+  function startExit(minimize, defer = false) {
+    const backdrop = modalBackdrop.current;
+    if (!backdrop || exiting || (submitting.current && minimize)) return;
+    // Capture the current frame even if expansion has not yet completed.
+    backdrop.style.setProperty('--exit-transform',getComputedStyle(backdrop.firstElementChild).transform);
+    backdrop.style.setProperty('--exit-opacity',getComputedStyle(backdrop).opacity);
+    if (minimize) w.setPhase('minimizing');
+    else setClosing({ defer });
+  }
+  function closeAttendance(defer = false) {
+    startExit(false, defer);
+  }
+  const completeTransition = useEffectEvent(() => {
+    if (closing) {
+      const {defer} = closing;
+      setIsModalOpen(false);
+      setClosing(null);
+      w.remove([tab.id],defer===true ? context.id||context.draftId : defer||null);
+    } else if (minimizing) {
+      w.setPhase('minimized');
+    } else if (active && w.phase === 'opening') {
+      w.setPhase('open');
+    }
+  });
+  useLayoutEffect(() => {
+    if (!isModalOpen || (!closing && (!active || w.phase === 'open'))) return;
+    const panel = modalBackdrop.current.firstElementChild;
+    const name = exiting ? 'attendance-collapse' : 'attendance-expand';
+    const animation = panel.getAnimations().find(a => a.animationName === name);
+    if (!animation) return completeTransition();
+    let live = true;
+    const done = () => {
+      if (!live) return;
+      live = false;
+      completeTransition();
+    };
+    animation.finished.then(done, done);
+    return () => {live = false;};
+  }, [active, closing, exiting, isModalOpen, w.phase]);
+
+  async function finish(finalize) {
+    if (closing || submitting.current || isSubmitting || (finalize && isCurrentlyFinalized)) return;
+    if (finalize && !form.tratativa) return setSaveError('Preencha a tratativa final.');
+    const active = session.current;
+    if (!active || (!finalize && (pristine.current===form || saveState==="Salvo"&&!saveError))) return closeAttendance();
+    auto.cancel();
+    submitting.current=true;
+    clearTimeout(timerRef.current);
+    setLookup(false);
+    setFinishing(finalize);
+    setIsSubmitting(true);
+    try {
+      const frozen=finalize?freeze(form,auto.currentValues()):null
+      const saved = await active.persist(finalize,frozen);
+      session.current=null;
+      if(frozen)setForm(frozen)
+      const copied = !finalize || await copyToClipboard(readMeta(frozen).snapshot.tratativa,'Atendimento finalizado e tratativa copiada!');
+      if (copied) {
+        closeAttendance();
+      } else {
+        setLookup(false);
+        setAutoCategory(false);
+        setActiveDropdown(null);
+        close();
+        setContext(prev=>({...prev,id:saved.id}));
+        setReadOnly(true);
+        setSaveError('Atendimento finalizado. Copie a tratativa manualmente.');
+      }
+      await reloadAttendances(selectedDate);
+    } catch (err) { setSaveError(err.message + ' Confira o rascunho antes de sair.'); }
+    finally { submitting.current=false; setIsSubmitting(false); }
+  }
+  const handleCloseModal = () => finish(false);
+  const handleFinalize = () => {
+    if (isQuickAddOpen || document.querySelector('dialog[open]')) return;
+    if (document.getElementById('attendance-form')?.reportValidity()) finish(true);
+  };
+
+
+ const update=w.update
+ useLayoutEffect(()=>{
+ if(!isModalOpen)return
+ update(tab.id,{name:form.clientName,companyName:form.companyName,description:form.descricao,dailyNumber:context.dailyNumber,openedAt:context.openedAt,state:saveState,error:saveError,locked:isCurrentlyFinalized})
+ },[isModalOpen,form.clientName,form.companyName,form.descricao,context.dailyNumber,context.openedAt,saveState,saveError,isCurrentlyFinalized,tab.id,update])
+ useLayoutEffect(()=>{
+ const controls=w.controls.current
+ controls.set(tab.id,{close:()=>saveError&&!isCurrentlyFinalized?reviewDraft(false):handleCloseModal(),safe:()=>!isSubmitting&&!closing&&(isCurrentlyFinalized||pristine.current===form||saveState==='Salvo'&&!saveError||JSON.stringify(session.current?.local()?.form)===JSON.stringify(form))})
+ return ()=>{controls.delete(tab.id)}
+ })
+ useLayoutEffect(()=>{
+ if(!active||!isModalOpen)return
+ const panel=modalBackdrop.current
+ const last=lastFocus.current
+ if(last&&last.id){
+ const input=panel.querySelector('#'+CSS.escape(last.id))
+ input?.focus({preventScroll:true})
+ if(last.from!=null)input?.setSelectionRange(last.from,last.to)
+ panel.querySelector('form').scrollTop=last.scroll
+ }
+ return ()=>{const saved=lastFocus.current;if(saved)saved.scroll=panel.querySelector('form')?.scrollTop||0}
+ },[active,isModalOpen])
+   const handleDropdownToggle = (type,view) => {
+    close();
+
+    if (activeDropdown === type) {
+      setActiveDropdown(null);
+      setDropdownSearch("");
+    } else {
+      if(!view||view.state.readOnly)return;
+      dropdownTarget.current={view,selection:view.state.selection.main,doc:view.state.doc};
+      if(type==='emoji'){setActiveDropdown(type);setDropdownSearch('');return}
+      setActiveDropdown(type);
+      setDropdownSearch("");
+      hubLists[type === 'msg' ? 'messages' : type === 'route' ? 'shortcuts' : 'links'].reload();
+    }
+  };
+
+  function handleInsertShortcut(item,owner) {
+    const {view,selection,doc}=dropdownTarget.current
+    if(!view||view!==owner||view.state.doc!==doc||view.state.readOnly||!view.state.selection.main.eq(selection))return showToast('Texto ou seleção alterados. Abra o Hub novamente.','warning')
+    const content=item.content??item.url??item.value
+    const refs=binding(auto.lib,item.id,content)
+    insert(view,content,refs,selection)
+    if(item.value==null)copyToClipboard(resolve(content,refs,auto.values),'Copiado e inserido!')
+    setActiveDropdown(null);
+    setDropdownSearch('');
+  }
+
+  const handleModalBackgroundClick = (e) => {
+    if (exiting || e.target !== e.currentTarget) return;
+
+    e.preventDefault();
+    if (tratativaRef.current) tratativaRef.current.focus();
+    setActiveDropdown(null);
+    setIsCategoryMenuOpen(false);
+    handleCloseModal();
+  };
+
+  const handleQuickAddSubmit = async (e) => {
+    e.preventDefault();
+    let endpoint = "";
+    let payload = {};
+    if (quickAddForm.type === "messages") {
+      endpoint = "/messages";
+      payload = {
+        topic: quickAddForm.topic,
+        title: quickAddForm.title,
+        content: quickAddForm.content,
+      };
+    } else if (quickAddForm.type === "routes") {
+      endpoint = "/shortcuts";
+      payload = { title: quickAddForm.title, content: quickAddForm.content };
+    } else if (quickAddForm.type === "links") {
+      endpoint = "/links";
+      payload = { title: quickAddForm.title, url: quickAddForm.url };
+    }
+
+    try {
+      payload.command=quickAddForm.command?.trim()||null
+      if(payload.content&&quickRefs.current?.text===payload.content)payload.spans=quickRefs.current.spans
+      const created=await apiRequest(`/api${endpoint}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if(!created.ok){const data=await created.json().catch(()=>({}));return showToast(created.status===400&&data.error||'Falha ao adicionar ao Hub.','error')}
+      quickRefs.current=null
+      const item=await created.json()
+      const hubKey=endpoint.slice(1)
+      hubLists[hubKey].setItems(prev => [item, ...prev.filter(x=>x.id!==item.id)])
+      await auto.execute('load')
+      setIsQuickAddOpen(false);
+      setQuickAddForm({
+        type: quickAddForm.type,
+        topic: "",
+        title: "",
+        content: "",
+        url: "",
+        name: "",
+        value: "",
+        command: "",
+      });
+      showToast("Adicionado ao Hub!");
+    } catch { showToast('Falha ao adicionar ao Hub.','error'); }
+  };
+
+  const getFilteredDropdownData = (type) => {
+    if(type==='emoji')return emojis.filter(i=>matchesEmoji(i,dropdownSearch))
+    const data =
+      type === "msg"
+        ? hubData.messages
+        : type === "route"
+          ? hubData.shortcuts
+          : hubData.links;
+    if (!dropdownSearch) return data;
+    const term = dropdownSearch.toLowerCase();
+    return data.filter(
+      (item) =>
+        (item.title || item.name || "").toLowerCase().includes(term) ||
+        item.command?.toLowerCase().includes(term) ||
+        (item.content || item.value || item.url || "")
+          .toLowerCase()
+          .includes(term),
+    );
+  };
+
+
+ return <>
+ {active&&<>      <AutocompletePopover states={hubStates}
+        popup={popup}
+        listRef={listRef}
+        confirmItem={confirmItem}
+      />
+</>}
+       {isModalOpen && (
         <div
-          data-attendance-open={context.origin}
+          hidden={!active}
+ onSelectCapture={e=>{const el=e.target;if(el.id&&el.selectionStart!=null)lastFocus.current={id:el.id,from:el.selectionStart,to:el.selectionEnd}}}
+ data-workspace-phase={active ? w.phase : undefined} data-attendance-open={active?context.origin:undefined}
+ onFocusCapture={e=>{if(e.target.id)lastFocus.current={id:e.target.id,scroll:e.currentTarget.querySelector('form')?.scrollTop||0}}}
+ onBlurCapture={e=>{const el=e.target;if(el.id)lastFocus.current={id:el.id,from:el.selectionStart,to:el.selectionEnd}}}
           ref={modalBackdrop}
-          data-closing={!!closing}
-          style={closing ? { '--exit-transform': closing.transform, '--exit-opacity': closing.opacity } : undefined}
+          data-closing={exiting}
+          style={!active?{display:'none'}:undefined}
           onMouseDown={handleModalBackgroundClick}
           className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4 animate-in fade-in"
         >
           <div
-            inert={isSubmitting || !!closing}
-            className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl h-[95vh] flex flex-col animate-in slide-in-from-bottom-4 overflow-hidden dark:bg-slate-900 dark:border dark:border-slate-700"
+            inert={isSubmitting || exiting}
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-[1340px] h-[95vh] flex flex-col animate-in slide-in-from-bottom-4 overflow-hidden dark:bg-slate-900 dark:border dark:border-slate-700"
             onClick={() => setActiveDropdown(null)}
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 shrink-0 dark:bg-slate-800 dark:border-slate-800">
-              <div className="flex items-center gap-2 min-w-0 flex-1 pr-2 max-sm:flex-wrap">
+
+ {active&&<TabBar w={w} onMinimize={()=>startExit(true)}>
+              <SaveStatus state={saveState} error={saveError} finalized={isCurrentlyFinalized}
+                busy={isSubmitting} finishing={finishing} onKeep={()=>reviewDraft(false)} onResolve={()=>reviewDraft(true)}
+                onRetry={()=>{
+                  if (!session.current || closing || submitting.current) return;
+                  retryNow.current=true;
+                  setSaveError('');
+                  setRetryCount(n=>n+1);
+                }}/>
+ </TabBar>}
+             <div className="px-6 py-4 min-h-[69px] border-b border-slate-200 flex justify-between items-center bg-slate-50 shrink-0 max-md:flex-wrap max-md:px-3 max-md:py-2 max-md:gap-y-1 dark:bg-slate-800 dark:border-slate-800">
+              <div className="flex items-center gap-2 min-w-0 flex-1 pr-2 max-md:flex-wrap max-md:basis-full">
                 {isCurrentlyFinalized ? (
                   <span className="bg-[#1FA697]/10 text-[#1FA697] px-3 py-1.5 rounded-md text-sm font-bold flex items-center gap-2 shrink-0 dark:bg-[#1FA697]/20">
                     <Lock size={16} /> Finalizado
@@ -869,10 +981,11 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                       setContext(prev=>({...prev,complement:true,attached:association.attachedAt}));
                       setAttendances(rows=>rows.map(row=>row.id===context.id?{...row,cnpjSnapshotId:snapshot.snapshotId,cnpjSnapshotAttachedAt:association.attachedAt,cnpjComplement:true}:row));
                     }
-                    setForm(prev=>({...prev,cnpjSnapshotId:snapshot?.snapshotId??null,
-                      companyName:association?prev.companyName:snapshot?.companyName||prev.companyName}));
+                    const next={...form,cnpjSnapshotId:snapshot?.snapshotId??null,companyName:association?form.companyName:snapshot?.companyName||form.companyName}
+                    setForm(next)
+                    if(snapshot&&!association&&!isCurrentlyFinalized)auto.execute('lookup',null,next)
                   }}/>
-                <div className="relative ml-2 shrink-0 z-[199]">
+{active&&<>                <div className="relative ml-2 shrink-0 z-[199]">
                   <button
                     type="button"
                     onMouseDown={(e) => e.stopPropagation()}
@@ -885,7 +998,7 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                     className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-black border shadow-sm cursor-pointer transition-all hover:opacity-80 ${(CATEGORY_STYLES[form.category || "Outros"] || CATEGORY_STYLES["Outros"]).bg} ${(CATEGORY_STYLES[form.category || "Outros"] || CATEGORY_STYLES["Outros"]).text} ${(CATEGORY_STYLES[form.category || "Outros"] || CATEGORY_STYLES["Outros"]).border}`}
                     title={`Categoria: ${form.category || "Outros"}`}
                   >
-                    {(form.category || "Outros").charAt(0).toUpperCase()}
+                    {analyzing ? <LoadingIndicator size="xs" label="Analisando categoria" /> : (form.category || "Outros").charAt(0).toUpperCase()}
                   </button>
 
                   {!isCurrentlyFinalized && isCategoryMenuOpen && (
@@ -931,44 +1044,49 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                     </>
                   )}
                 </div>
-              </div>
-              <button
-                onClick={handleCloseModal}
-                disabled={isSubmitting}
-                className="text-slate-500 hover:text-slate-800 hover:bg-slate-200 px-4 py-2 rounded-xl transition-colors shrink-0 font-semibold text-sm dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <X size={16} className="inline mr-1" aria-hidden="true" />
-                Fechar
-              </button>
-            </div>
+</>}              </div>
+{active&&<><RunStatus auto={auto}/>               {auto.meta.dynamic&&!isCurrentlyFinalized&&<>
+          {auto.meta.dynamic.field&&<button type="button" className="dh-trigger" disabled={auto.status==='loading'} onClick={()=>auto.execute('confirm',auto.meta.dynamic.field)}>{auto.stale?'Vínculo pendente · ':''}Recalcular</button>}
+          <button type="button" className="dh-trigger" disabled={!auto.lib.version||auto.status==='loading'} onClick={()=>{if(window.confirm('Remover os vínculos dinâmicos e manter os valores disponíveis como texto?'))auto.detach()}}>Desvincular</button>
+        </>}
+        {auto.undo&&!isCurrentlyFinalized&&<button type="button" onClick={auto.revert} className="dh-trigger text-xs" title={auto.undo.plain?'Desfazer':'Desfazer automação'}><Undo2 size={16}/><span className="max-md:sr-only">{auto.undo.plain?'Desfazer':'Desfazer automação'}</span></button>}
+              {!isCurrentlyFinalized&&<Manual status={auto.status} lib={auto.lib} type={editorType} execute={auto.execute} change={setMenu}/>}
 
-            <form
+</>}            </div>
+{active&&<>            <form
               inert={isSubmitting}
               key={isCurrentlyFinalized ? "finalized" : "editing"}
               id="attendance-form"
+              onKeyDown={e=>{
+                if(e.key!=='Tab'||e.defaultPrevented||popup?.items.length||menuOpen||e.altKey||e.ctrlKey||e.metaKey||e.target.closest('[popover],dialog'))return;
+                const root=e.currentTarget;
+                const fields=[...root.querySelectorAll('.dh-fields input,#tratativa-textarea,#anotacoes-textarea')];
+                const tools=[...root.querySelectorAll('button:enabled,a[href]')].filter(el=>el.tabIndex>=0&&el.getClientRects().length&&!el.closest('[popover],dialog'));
+                const order=[...fields,...tools];
+                const i=order.indexOf(e.target);
+                if(i<0)return;
+                const next=order[i+(e.shiftKey?-1:1)]||(!e.shiftKey&&root.nextElementSibling?.querySelector('button:enabled'));
+                if(next){e.preventDefault();next.focus()}
+              }}
               onSubmit={e=>e.preventDefault()}
               className="flex-1 overflow-y-auto p-6 flex flex-col gap-6"
             >
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-5 shrink-0">
-                <div className="md:col-span-12 xl:col-span-6 relative">
-                  <div className="flex flex-wrap items-center justify-between gap-x-2 mb-1">
-                  <label htmlFor="attendance-description" className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                    Descrição:{" "}
-                    <span className="font-normal text-slate-500 dark:text-slate-400">
-                      auxílio referente
-                    </span>
-                  </label>
+              <div className="dh-fields">
+               <label>Nome do cliente
+                <input {...auto.events('clientName')} id="attendance-client" autoFocus={context.origin==='new'&&!lastFocus.current} type="text" placeholder="Nome da pessoa atendida" readOnly={isCurrentlyFinalized} value={form.clientName||''}
+                  onChange={e=>{const clientName=e.target.value;if(clientName.length>160)return showToast('Máximo de 160 caracteres.','warning');setForm(prev=>({...prev,clientName}))}}/>
+               </label>
+               <div><div className="dh-label"><label htmlFor="attendance-description">Descrição</label>
+               <button type="button" className="dh-trigger" aria-label="Copiar descrição completa" title="Copiar Descrição Completa" aria-keyshortcuts="Control+Alt+B Control+Alt+D" onMouseDown={e=>e.preventDefault()} onClick={copyDescription}><Copy size={14}/></button>
                   <DescriptionShortcutPicker key={context.draftId} input={descriptionInput} type={editorType}
-                    form={form} readOnly={isCurrentlyFinalized} change={changeDescription}
-                    blocked={!!(closing || isSubmitting || popup || isCategoryMenuOpen || activeDropdown || emojiTarget || isQuickAddOpen)}
-                    finish={handleFinalize} copy={copyToClipboard} copyDescription={copyDescription} notify={showToast}/>
-                  </div>
-                  <div className="relative">
+                    execute={!auto.lib.version||auto.lib.flows.some(f=>f.live?.trigger==='shortcut')?auto.execute:null} form={{...form,tratativa:auto.output('tratativa'),notes:auto.output('notes')}} readOnly={isCurrentlyFinalized} change={changeDescription}
+                    blocked={!!(w.menu || menuOpen || exiting || isSubmitting || popup || isCategoryMenuOpen || activeDropdown || isQuickAddOpen)}
+                    finish={handleFinalize} copy={copyToClipboard} copyDescription={copyDescription} notify={showToast}/></div>
                     <input
-                      id="attendance-description"
+                      id="attendance-description" aria-keyshortcuts={isCurrentlyFinalized ? undefined : "Alt+D F2"}
                       title={isCurrentlyFinalized ? undefined : tips.description}
                       ref={descriptionInput}
-                      autoFocus={context.origin === 'new'}
+                      {...auto.events('descricao')}
                       type="text"
                       readOnly={isCurrentlyFinalized}
                       value={form.descricao}
@@ -976,45 +1094,11 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                       placeholder="erro na emissão da NF-e..."
                       className="w-full bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl outline-none focus:ring-2 focus:ring-[#175676]/20 focus:border-[#175676] transition-all text-sm pr-12 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697] dark:focus:ring-[#1FA697]/20"
                     />
-                    <button
-                      type="button"
-                      onClick={copyDescription}
-                      aria-keyshortcuts="Control+Alt+B Control+Alt+D"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:bg-[#175676]/10 hover:text-[#175676] rounded-lg transition-colors dark:hover:bg-slate-700 dark:hover:text-[#1FA697]"
-                      title="Copiar Descrição Completa"
-                    >
-                      <Copy size={16} />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="md:col-span-6 xl:col-span-3">
-                  <label className="block text-sm font-semibold text-slate-700 mb-1 dark:text-slate-300">
-                    Ticket
-                  </label>
-                  <input
-                    type="text"
-                    readOnly={isCurrentlyFinalized}
-                    value={form.ticket}
-                    title={tips.ticket}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setForm((prev) => ({
-                        ...prev,
-                        ticket: val.startsWith("#") ? val : "#" + val,
-                      }));
-                    }}
-                    placeholder="#5412345"
-                    className="w-full bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl outline-none focus:ring-2 focus:ring-[#175676]/20 focus:border-[#175676] transition-all text-sm font-mono dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697] dark:focus:ring-[#1FA697]/20"
-                  />
-                </div>
-
-                <div className="md:col-span-6 xl:col-span-3">
-                  <label className="block text-sm font-semibold text-slate-700 mb-1 dark:text-slate-300">
-                    CNPJ
-                  </label>
+               </div>
+               <div><div className="dh-label"><label htmlFor="attendance-cnpj">CNPJ</label>
+               <button type="button" className="dh-trigger" disabled={!form.cnpj} title={tips.cnpj} aria-label="Copiar CNPJ formatado" onMouseDown={e=>e.preventDefault()} onClick={()=>copyToClipboard(maskCNPJ(form.cnpj),'CNPJ copiado com sucesso!')}><Copy size={14}/></button></div>
                   <div className="relative">
-                    <CnpjInput
+                    <CnpjInput id="attendance-cnpj" {...auto.events('cnpj')}
                       readOnly={isCurrentlyFinalized}
                       value={form.cnpj}
                       onChange={value=>{
@@ -1031,9 +1115,6 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                             : "border-[#1FA697] focus:ring-[#1FA697]/20 bg-[#1FA697]/10 text-[#175676] dark:bg-[#1FA697]/20 dark:border-[#1FA697]/50 dark:text-[#1FA697]"
                       }`}
                     />
-                    <button type="button" disabled={!form.cnpj} title={tips.cnpj} aria-label="Copiar CNPJ formatado"
-                      className="absolute right-9 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-500 dark:text-slate-300 disabled:opacity-30 enabled:hover:text-teal-700 enabled:hover:bg-teal-100 focus-visible:ring-2 motion-safe:transition-colors"
-                      onMouseDown={e=>e.preventDefault()} onClick={()=>copyToClipboard(maskCNPJ(form.cnpj),'CNPJ copiado com sucesso!')}><Copy size={16}/></button>
                     {form.cnpj && isValidCNPJ(form.cnpj) && (
                       <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-[#1FA697] dark:text-[#1FA697]">
                         <CheckCircle2 size={18} />
@@ -1045,135 +1126,29 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                       </div>
                     )}
                   </div>
-                </div>
-              </div>
-
-              <div
-                className="flex flex-wrap items-center gap-2 bg-slate-100 p-2.5 rounded-xl border border-slate-200 shrink-0 relative dark:bg-slate-800 dark:border-slate-700"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  disabled={isCurrentlyFinalized}
-                  onClick={() => setIsQuickAddOpen(true)}
-                  className="bg-[#175676] hover:bg-[#114058] text-white px-4 py-2 rounded-lg text-sm font-bold transition-colors flex items-center gap-1.5 shadow-sm dark:bg-[#1FA697] dark:hover:bg-[#188075]"
-                >
-                  <PlusCircle size={16} /> Novo
-                </button>
-                <div className="h-6 w-px bg-slate-300 mx-2 dark:bg-slate-600"></div>
-
-                {[
-                  {
-                    id: "msg",
-                    label: "Mensagens",
-                    icon: MessageSquare,
-                    data: hubData.messages,
-                  },
-                  {
-                    id: "emoji",
-                    label: "Emojis",
-                    icon: Smile,
-                    data: emojis,
-                  },
-                  {
-                    id: "route",
-                    label: "Rotas",
-                    icon: Route,
-                    data: hubData.shortcuts,
-                  },
-                  {
-                    id: "link",
-                    label: "Links",
-                    icon: LinkIcon,
-                    data: hubData.links,
-                  },
-                ].map((menu) => (
-                  <div key={menu.id} className="relative">
-                    <button
-                      type="button"
-                      disabled={isCurrentlyFinalized}
-                      title={menu.id==='emoji'?'Inserir na Tratativa Final':undefined}
-                      onMouseDown={e=>{if(menu.id==='emoji')e.preventDefault()}}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDropdownToggle(menu.id);
-                      }}
-                      className={`border px-4 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 shadow-sm ${activeDropdown === menu.id ? "bg-white border-[#1FA697] text-[#175676] dark:bg-slate-700 dark:border-[#1FA697] dark:text-slate-100" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"}`}
-                    >
-                      <menu.icon size={16} className="text-[#1FA697]" />{" "}
-                      {menu.label}
-                    </button>
-
-                    {activeDropdown === menu.id && (
-                      <div
-                        className="absolute top-full left-0 mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden flex flex-col max-h-80 dark:bg-slate-800 dark:border-slate-700"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="p-2 border-b border-slate-100 bg-slate-50 shrink-0 dark:bg-slate-900/50 dark:border-slate-700">
-                          <div className="relative">
-                            <Search
-                              size={14}
-                              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                            />
-                            <input
-                              type="text"
-                              autoFocus
-                              placeholder={`Pesquisar em ${menu.label}...`}
-                              value={dropdownSearch}
-                              onKeyDown={e=>{
-                                if(e.key==="Escape") {setActiveDropdown(null); activeEditor.current.current.focus();}
-                                if(e.key==="Enter") {
-                                  e.preventDefault();
-                                  const item=getFilteredDropdownData(menu.id)[0];
-                                  if(item) handleInsertShortcut(item.content || item.value || item.url);
-                                }
-                              }}
-                              onChange={(e) =>
-                                setDropdownSearch(e.target.value)
-                              }
-                              className="w-full bg-white border border-slate-200 pl-8 pr-3 py-1.5 rounded-lg text-sm outline-none focus:border-[#175676] dark:bg-slate-800 dark:border-slate-600 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                            />
-                          </div>
-                        </div>
-                        <div className="overflow-y-auto flex-1 p-1">
-                          {getFilteredDropdownData(menu.id).map((item) => {
-                            const content =
-                              item.content || item.value || item.url;
-                            const title = item.title || item.name;
-                            return (
-                              <button
-                                type="button"
-                                key={item.id}
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  handleInsertShortcut(content);
-                                }}
-                                className="w-full text-left p-3 border-b last:border-b-0 border-slate-100 hover:bg-slate-50 transition-colors group rounded-lg dark:border-slate-700 dark:hover:bg-slate-700"
-                              >
-                                <p className="font-bold text-sm text-slate-800 truncate dark:text-slate-200">
-                                  {title}
-                                </p>
-                                <p className="text-xs text-slate-500 truncate mt-0.5 group-hover:whitespace-normal group-hover:break-words dark:text-slate-400">
-                                  {content}
-                                </p>
-                              </button>
-                            );
-                          })}
-                          {getFilteredDropdownData(menu.id).length === 0 && (
-                            <p className="text-center p-4 text-xs text-slate-400">
-                              Nenhum resultado.
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ))}
+               </div>
+               <label>Ticket
+                  <input {...auto.events('ticket')}
+                    type="text"
+                    readOnly={isCurrentlyFinalized}
+                    value={form.ticket}
+                    title={tips.ticket}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setForm((prev) => ({
+                        ...prev,
+                        ticket: val.startsWith("#") ? val : "#" + val,
+                      }));
+                    }}
+                    placeholder="#5412345"
+                    className="w-full bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl outline-none focus:ring-2 focus:ring-[#175676]/20 focus:border-[#175676] transition-all text-sm font-mono dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697] dark:focus:ring-[#1FA697]/20"
+                  />
+               </label>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1 min-h-[730px] lg:min-h-[350px] grid-rows-2 lg:grid-rows-1">
                 <div className="flex flex-col h-full border border-slate-200 rounded-2xl overflow-hidden shadow-sm dark:border-slate-700">
-                  <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex flex-wrap gap-1 justify-between items-center shrink-0 dark:bg-slate-800/50 dark:border-slate-700">
+                  <div className="bg-emerald-50/70 px-4 py-3 border-b border-emerald-200 flex flex-wrap gap-1 justify-between items-center shrink-0 dark:bg-emerald-950/50 dark:border-slate-700">
                     <label className="text-sm font-bold text-slate-800 flex items-center gap-2 dark:text-slate-200">
                       <MessageSquare
                         size={18}
@@ -1181,12 +1156,13 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                       />{" "}
                       Tratativa Final
                     </label>
-                    <div className="flex flex-wrap items-center gap-1">
+                    <button type="button" className="dh-copy " title="Copiar Tratativa Final" aria-label="Copiar Tratativa Final" onMouseDown={e=>e.preventDefault()} onClick={()=>copyToClipboard(auto.output('tratativa'))}><Copy size={15}/></button>
+                    <div className="dh-editor-tools flex flex-wrap items-center gap-1">
                       <button
                         type="button"
                         disabled={isCurrentlyFinalized}
                         onClick={handleCallExtension}
-                        className="text-xs font-bold text-slate-500 hover:text-[#175676] hover:bg-slate-200 px-2 py-1.5 rounded-lg transition-colors flex items-center gap-1 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                        className="text-xs font-bold"
                         title="Conectar com Extensão"
                       >
                         <svg
@@ -1215,14 +1191,15 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                           </defs>
                         </svg>
                       </button>
+                      {menus(tratativaRef,'Tratativa Final')}
                       <EditorToolbar readOnly={isCurrentlyFinalized} label="tratativa" editorRef={tratativaRef} preview={preview.tratativa} togglePreview={()=>setPreview(prev=>({...prev,tratativa:!prev.tratativa}))} available={history.tratativa}
-                        reset={()=>getDefaultTratativa(editorType)} />
+                        reset={()=>getDefaultTratativa(editorType)} resetRefs={value=>binding(auto.lib,'tratativa-'+editorType,value)} />
                     </div>
                   </div>
                   <AttendanceEditor readOnly={isCurrentlyFinalized} id="tratativa-textarea" label="Tratativa Final" editorRef={tratativaRef}
                     preview={preview.tratativa} initialValue={form.tratativa} hint="Descreva o atendimento..."
-                    onChange={(value,h)=>updateEditor('tratativa',value,h)}
-                    {...editorEvents(tratativaRef)} />
+                    notify={showToast} values={auto.values} currentValues={auto.currentValues} spans={auto.meta.tratativa} onChange={(...args)=>updateEditor('tratativa',...args)}
+                    {...editorEvents()} />
                 </div>
 
                 <div className="flex flex-col h-full bg-amber-50/50 border border-amber-200 rounded-2xl overflow-hidden shadow-sm dark:bg-[#F2C94C]/10 dark:border-[#C9A02A]/40">
@@ -1234,43 +1211,25 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                       />{" "}
                       Anotações Internas
                     </label>
-                    <EditorToolbar readOnly={isCurrentlyFinalized} label="anotações" editorRef={notesRef} preview={preview.notes} togglePreview={()=>setPreview(prev=>({...prev,notes:!prev.notes}))} available={history.notes} reset={()=>''} />
+                    <button type="button" className="dh-copy dh-gold" title="Copiar Anotações Internas" aria-label="Copiar Anotações Internas" onMouseDown={e=>e.preventDefault()} onClick={()=>copyToClipboard(auto.output('notes'))}><Copy size={15}/></button>
+                    <div className="dh-amber dh-editor-tools flex items-center flex-wrap">{menus(notesRef,'Anotações Internas')}                    <EditorToolbar readOnly={isCurrentlyFinalized} label="anotações" editorRef={notesRef} preview={preview.notes} togglePreview={()=>setPreview(prev=>({...prev,notes:!prev.notes}))} available={history.notes} reset={()=>''} /></div>
                   </div>
                   <AttendanceEditor readOnly={isCurrentlyFinalized} id="anotacoes-textarea" label="Anotações Internas" editorRef={notesRef}
-                    {...editorEvents(notesRef)} preview={preview.notes} initialValue={form.notes} hint="Notas privadas..."
-                    onChange={(value,h)=>updateEditor('notes',value,h)} />
+                    {...editorEvents()} preview={preview.notes} initialValue={form.notes} hint="Notas privadas..."
+                    notify={showToast} values={auto.values} currentValues={auto.currentValues} spans={auto.meta.notes} onChange={(...args)=>updateEditor('notes',...args)} />
                 </div>
               </div>
             </form>
 
             <div className="px-4 sm:px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-3 shrink-0 dark:bg-slate-800/50 dark:border-slate-800">
               {context.number != null && (
-                <button type="button" title="Copiar ID interno" aria-label={`Copiar ID interno ${context.number}`}
-                  className="mr-auto flex items-center gap-1.5 whitespace-nowrap py-2 text-xs tabular-nums text-slate-500 hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-300"
-                  onMouseDown={e=>e.preventDefault()}
-                  onClick={()=>copyToClipboard(String(context.number),'ID interno copiado!')}>
-                  ID interno: {context.number} <Copy size={14} aria-hidden="true" />
-                </button>
-              )}
-              {saveError && <p role="alert" className="text-red-500 text-sm mr-auto">{saveError}</p>}
-              {saveError && !isCurrentlyFinalized && (
-                <button type="button" disabled={isSubmitting} className="text-sm underline dark:text-white"
-                  onClick={()=>{
-                    const current=readDraft(user.id);
-                    if (!current || JSON.stringify(current.form)!==JSON.stringify(form)) {
-                      setSaveError('Não foi possível confirmar a cópia local. Copie os dados antes de sair.');
-                      return;
-                    }
-                    clearTimeout(timerRef.current);
-                    session.current=null;
-                    closeAttendance(true);
-                  }}>Manter rascunho e sair</button>
+                <span data-internal-id className="mr-auto whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">ID interno: {context.number}</span>
               )}
               {isCurrentlyFinalized ? (
                 <button
                   type="button"
                   onClick={async () => {
-                    if (await copyToClipboard(form.tratativa, "Copiado e fechado!")) closeAttendance();
+                    if (await copyToClipboard(auto.output('tratativa'), "Copiado e fechado!")) closeAttendance();
                   }}
                   className="px-6 py-2.5 rounded-xl font-bold text-white bg-[#1FA697] hover:bg-[#188075] flex items-center gap-2 shadow-sm transition-colors text-sm dark:bg-[#175676] dark:hover:bg-[#114058]"
                 >
@@ -1282,24 +1241,23 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                   title={tips.finish}
                   onClick={handleFinalize}
                   disabled={isSubmitting}
-                  className="px-6 py-2.5 rounded-xl font-bold text-white bg-[#175676] hover:bg-[#12435c] flex items-center gap-2 shadow-sm transition-colors text-sm dark:bg-[#1FA697] dark:hover:bg-[#188075] disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="px-6 py-2.5 rounded-xl font-bold text-white bg-[#007975] hover:bg-[#006957] flex items-center gap-2 shadow-sm transition-colors text-sm dark:bg-[#1FA697] dark:hover:bg-[#188075] disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <CheckCircle size={18} /> {isSubmitting ? "Finalizando..." : "Finalizar"}
+                  <CheckCircle size={18} /> {isSubmitting && finishing ? "Finalizando..." : "Finalizar"}
                 </button>
               )}
             </div>
-          </div>
+</>}          </div>
         </div>
       )}
 
       {/* QUICK ADD MODAL */}
-      {isModalOpen && !isCurrentlyFinalized && emojiTarget && emojiTarget.owner===context.draftId &&
-        <EmojiPicker target={emojiTarget} editorRef={tratativaRef} onClose={()=>setEmojiTarget(null)}/>}
+
       {isModalOpen && !isCurrentlyFinalized && isQuickAddOpen && quickAddForm.type==="emojis" &&
         <EmojiForm onClose={saved=>{setIsQuickAddOpen(false);setQuickAddForm(prev=>({...prev,type:"messages"}));if(saved)showToast("Emoji cadastrado.")}}/>}
       {isQuickAddOpen && quickAddForm.type!=="emojis" && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col animate-in slide-in-from-bottom-4 dark:bg-slate-900 dark:border dark:border-slate-700">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[94dvh] overflow-hidden flex flex-col animate-in slide-in-from-bottom-4 dark:bg-slate-900 dark:border dark:border-slate-700">
             <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50 dark:border-slate-800">
               <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2 dark:text-slate-200">
                 <PlusCircle className="text-[#175676] dark:text-[#1FA697]" />{" "}
@@ -1312,159 +1270,22 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
                 <X size={20} />
               </button>
             </div>
-            <form onSubmit={handleQuickAddSubmit} className="p-6 space-y-4">
-              <select
-                value={quickAddForm.type}
-                onChange={(e) =>
-                  setQuickAddForm((prev) => ({ ...prev, type: e.target.value }))
-                }
-                className="w-full bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl outline-none focus:border-[#175676] font-medium dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-              >
-                <option value="messages">Mensagem</option>
-                <option value="routes">Rota</option>
-                <option value="links">Link</option>
-                <option value="emojis">Emoji</option>
-              </select>
-              {quickAddForm.type === "messages" && (
-                <div className="space-y-3">
-                  <select
-                    required
-                    value={quickAddForm.topic}
-                    onChange={(e) =>
-                      setQuickAddForm((prev) => ({
-                        ...prev,
-                        topic: e.target.value,
-                      }))
-                    }
-                    className="w-full bg-slate-50 border px-4 py-2.5 rounded-xl outline-none focus:border-[#175676] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                  >
-                    <option value="">Selecione uma categoria...</option>
-                    {dynamicCategories.map((cat) => (
-                      <option key={cat.id} value={cat.name}>{cat.name}</option>
-                    ))}
-                  </select>
-                  <input
-                    placeholder="Comando (opcional, ex: bomdia)"                    
-                    value={quickAddForm.command || ""}
-                    onChange={(e) =>
-                      setQuickAddForm((prev) => ({
-                        ...prev,
-                        command: e.target.value,
-                      }))
-                    }
-                    className="w-full bg-slate-50 border px-4 py-2.5 rounded-xl outline-none focus:border-[#175676] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                  />
-                  <input
-                    required
-                    placeholder="Título"
-                    value={quickAddForm.title}
-                    onChange={(e) =>
-                      setQuickAddForm((prev) => ({
-                        ...prev,
-                        title: e.target.value,
-                      }))
-                    }
-                    className="w-full bg-slate-50 border px-4 py-2.5 rounded-xl outline-none focus:border-[#175676] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                  />
-                  <textarea
-                    required
-                    placeholder="Conteúdo"
-                    rows="3"
-                    value={quickAddForm.content}
-                    onChange={(e) =>
-                      setQuickAddForm((prev) => ({
-                        ...prev,
-                        content: e.target.value,
-                      }))
-                    }
-                    className="w-full bg-slate-50 border px-4 py-3 rounded-xl outline-none focus:border-[#175676] resize-y dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                  ></textarea>
-                </div>
-              )}
-              {quickAddForm.type === "routes" && (
-                <div className="space-y-3">
-                  <input
-                    placeholder="Comando (opcional, ex: bomdia)"
-                    value={quickAddForm.command || ""}
-                    onChange={(e) =>
-                      setQuickAddForm((prev) => ({
-                        ...prev,
-                        command: e.target.value,
-                      }))
-                    }
-                    className="w-full bg-slate-50 border px-4 py-2.5 rounded-xl outline-none focus:border-[#175676] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                  />
-                  <input
-                    required
-                    placeholder="Título"
-                    value={quickAddForm.title}
-                    onChange={(e) =>
-                      setQuickAddForm((prev) => ({
-                        ...prev,
-                        title: e.target.value,
-                      }))
-                    }
-                    className="w-full bg-slate-50 border px-4 py-2.5 rounded-xl outline-none focus:border-[#175676] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                  />
-                  <input
-                    required
-                    placeholder="Caminho exato"
-                    value={quickAddForm.content}
-                    onChange={(e) =>
-                      setQuickAddForm((prev) => ({
-                        ...prev,
-                        content: e.target.value,
-                      }))
-                    }
-                    className="w-full bg-slate-50 border px-4 py-2.5 rounded-xl outline-none focus:border-[#175676] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                  />
-                </div>
-              )}
-              {quickAddForm.type === "links" && (
-                <div className="space-y-3">
-                  <input
-                    placeholder="Comando (opcional, ex: bomdia)"
-                    value={quickAddForm.command || ""}
-                    onChange={(e) =>
-                      setQuickAddForm((prev) => ({
-                        ...prev,
-                        command: e.target.value,
-                      }))
-                    }
-                    className="w-full bg-slate-50 border px-4 py-2.5 rounded-xl outline-none focus:border-[#175676] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                  />
-                  <input
-                    required
-                    placeholder="Título"
-                    value={quickAddForm.title}
-                    onChange={(e) =>
-                      setQuickAddForm((prev) => ({
-                        ...prev,
-                        title: e.target.value,
-                      }))
-                    }
-                    className="w-full bg-slate-50 border px-4 py-2.5 rounded-xl outline-none focus:border-[#175676] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                  />
-                  <input
-                    required
-                    type="url"
-                    placeholder="URL"
-                    value={quickAddForm.url}
-                    onChange={(e) =>
-                      setQuickAddForm((prev) => ({
-                        ...prev,
-                        url: e.target.value,
-                      }))
-                    }
-                    className="w-full bg-slate-50 border px-4 py-2.5 rounded-xl outline-none focus:border-[#175676] dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                  />
-                </div>
-              )}
+            <form onSubmit={e => track('handleQuickAddSubmit', handleQuickAddSubmit)(e)} className="dh-quick p-6 space-y-3 overflow-y-auto">
+              <Picker label="Tipo" value={quickAddForm.type} items={Object.entries({messages:'Mensagem',routes:'Rota',links:'Link',emojis:'Emoji'}).map(([id,title])=>({id,title}))} on={type=>setQuickAddForm(p=>({...p,type}))}/>
+              {quickAddForm.type==='messages'&&<Picker required label="Categoria" value={quickAddForm.topic} items={dynamicCategories.map(c=>({id:c.name,title:c.name}))} on={topic=>setQuickAddForm(p=>({...p,topic}))}/>}
+              <label>Comando opcional - {{messages:'/',routes:'<',links:'&'}[quickAddForm.type]}{quickAddForm.command||'exemplo'}
+                <input placeholder="Comando (opcional, ex: bomdia)" value={quickAddForm.command||''} onChange={e=>setQuickAddForm(p=>({...p,command:e.target.value}))}/>
+              </label>
+              <label>Título<input required placeholder="Título" value={quickAddForm.title} onChange={e=>setQuickAddForm(p=>({...p,title:e.target.value}))}/></label>
+              {quickAddForm.type==='links'?<label>URL<input required type="url" placeholder="URL" value={quickAddForm.url} onChange={e=>setQuickAddForm(p=>({...p,url:e.target.value}))}/></label>:<>
+              <strong className="text-sm">Conteúdo</strong>
+                  <Template id="new" value={quickAddForm.content} on={content=>setQuickAddForm(p=>({...p,content}))} register={(_,data)=>{quickRefs.current=data}}/>
+              </>}
               <div className="pt-2 flex justify-end gap-3">
                 <button
-                  type="submit"
+                  disabled={pending('handleQuickAddSubmit')} aria-busy={pending('handleQuickAddSubmit')} type="submit"
                   className="bg-[#175676] hover:bg-[#12435c] text-white px-6 py-2.5 rounded-xl font-bold dark:bg-[#1FA697] dark:hover:bg-[#188075]"
-                >
+                >{pending('handleQuickAddSubmit') && <LoadingIndicator tone="inherit" label="Salvando" />}
                   Salvar
                 </button>
               </div>
@@ -1472,7 +1293,5 @@ export default function Attendances({recovery,onConsumed,onDefer}) {
           </div>
         </div>
       )}
-
-    </div>
-  );
+</>
 }

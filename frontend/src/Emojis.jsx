@@ -1,3 +1,4 @@
+import { LoadingIndicator } from './shared/components/LoadingIndicator';
 import { useState } from 'react';
 import {
   Copy,
@@ -13,7 +14,7 @@ import { matches, useCatalog } from './features/emojis/catalog';
 import EmojiForm from './features/emojis/EmojiForm';
 import Symbol, { Notice } from './features/emojis/Symbol';
 export default function Emojis({ searchQuery, toast }) {
-  const { items, save, version, loading } = useCatalog();
+  const { items, save, version, loading, error } = useCatalog();
   const [editing, edit] = useState(null),
     [confirm, setConfirm] = useState(null),
     [busy, setBusy] = useState(false),
@@ -59,7 +60,7 @@ export default function Emojis({ searchQuery, toast }) {
         ))}
       </div>
       <Notice />
-      {!visible.length && !loading && (
+      {!visible.length && !loading && !error && (
         <p>
           {searchQuery
             ? 'Nenhum resultado para esta pesquisa.'
@@ -172,6 +173,7 @@ export default function Emojis({ searchQuery, toast }) {
                 Cancelar
               </button>
               <button className="em-primary" disabled={busy} onClick={apply}>
+                {busy && <LoadingIndicator tone="inherit" label="Atualizando emoji" />}
                 {confirm.label}
               </button>
             </div>

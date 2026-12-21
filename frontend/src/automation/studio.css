@@ -1,0 +1,580 @@
+.dh-config .dh-wait { display:grid; gap:12px; min-width:0; }
+.dh-wait h4,.dh-wait p { display:flex; align-items:center; gap:8px; }
+.dh-wait h4 svg { padding:6px; width:32px; height:32px; color:#d97706; border-radius:9px; background:#f59e0b1a; }
+.dh-wait p { padding:12px; border-radius:9px; background:var(--box); color:var(--ink); }
+.dh-wait p svg { flex:none; }
+.dh-wait label { min-width:0; }
+.dh-studio-heading,
+.dh-tabs,
+.dh-tabs button,
+.dh-studio button,
+.dh-board header,
+.dh-entry,
+.dh-studio h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.dh-studio-heading {
+  padding: 8px 0 15px;
+  gap: 14px;
+  background: linear-gradient(155deg, transparent 58%, #28edbf14 82%, #28edbf22 82%);
+}
+.dh-studio-heading > svg {
+  width: 48px;
+  height: 48px;
+  padding: 9px;
+  color: #059669;
+  background: #00dfaf1a;
+  border-radius: 13px;
+}
+.dh-studio-heading h2 {
+  font-size: 23px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+.dh-studio-heading p {
+  font-size: 13px;
+}
+.dh-tabs {
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+.dh-tabs button,
+.dh-studio button {
+  justify-content: center;
+  padding: 6px 9px;
+  border-radius: 8px;
+  font-weight: 600;
+  border: 1px solid #92a5b02b;
+  box-shadow: 0 2px 3px #06273408;
+}
+.dh-tabs button {
+  gap: 10px;
+  padding: 8px 16px;
+  font-size: 14px;
+}
+.dh-tabs button svg,
+.dh-studio svg {
+  color: #06996c;
+  flex-shrink: 0;
+}
+.dh-tabs button[aria-pressed='true'],
+.dh-tabs button:hover,
+.dh-studio button:hover,
+.dh-studio .tint,
+.dh-entry[data-current='true'] {
+  background-color: #d8faf0;
+  color: #10372d;
+  border-color: #10b98166;
+}
+.dh-studio {
+  --box: #fff;
+  --ink: #122330;
+  --line: #dee6ec;
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.dark .dh-studio {
+  --box: #182436;
+  --ink: #edf6ff;
+  --line: #35425a;
+}
+.dh-builder {
+  display: flex;
+  gap: 8px;
+  height: clamp(465px, calc(100dvh - 300px), 1040px);
+}
+.dh-box {
+  background: var(--box);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 3px 12px #0d274007;
+  padding: 11px;
+  overflow: auto;
+  min-width: 0;
+}
+.dh-list {
+  width: 20%;
+}
+.dh-palette {
+  width: 16%;
+}
+.dh-config {
+  width: 28%;
+  max-width: 425px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.dh-scroll {
+  overflow: auto;
+  flex: 1;
+  padding-right: 4px;
+}
+.dh-board {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+.dh-board header {
+  padding: 10px;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.dh-board header b {
+  font-size: 15px;
+  margin-right: auto;
+}
+.dh-board header button {
+  padding: 6px;
+  font-size: 12px;
+}
+.dh-studio h3 {
+  font-weight: 750;
+  font-size: 15px;
+  margin: 10px 0;
+}
+.dh-studio :is(input:not([type='checkbox']), select, textarea) {
+  width: 100%;
+  background: #8192ad0d;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  font-weight: 400;
+  color: inherit;
+  min-width: 0;
+  font-size: 13px;
+}
+.dh-studio select option {
+  background: var(--box);
+  color: var(--ink);
+}
+.dh-studio label {
+  display: grid;
+  gap: 4px;
+  font-weight: 650;
+  margin: 10px 0;
+}
+.dh-studio label:has(input[type='checkbox']) {
+  display: flex;
+}
+.dh-studio .dh-board header select {
+  width: auto;
+  padding: 5px;
+}
+.dh-studio pre,
+.dh-studio small {
+  white-space: pre-wrap;
+  font: inherit;
+  font-size: 12px;
+  display: block;
+  overflow-wrap: anywhere;
+}
+.dh-studio pre,
+.dh-studio .dh-palette small,
+.dh-vars small {
+  display: inline-block;
+  background: #0dc58a14;
+  padding: 5px;
+  border-radius: 6px;
+  margin: 2px;
+}
+.dh-studio pre {
+  display: block;
+}
+.dh-entry,
+.dh-row {
+  padding: 9px;
+  margin: 10px 0;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.dh-entry > button:first-child {
+  flex: 1;
+  text-align: left;
+  display: block;
+  border: none;
+  padding: 1px;
+  box-shadow: none;
+}
+.dh-studio .switch {
+  padding: 3px;
+  background: #aab4bf;
+  border: 0;
+  border-radius: 14px;
+  width: 33px;
+  flex-shrink: 0;
+  justify-content: start;
+}
+.dh-studio .switch:after {
+  content: '';
+  border-radius: 50%;
+  background: white;
+  width: 13px;
+  height: 13px;
+}
+.dh-studio .switch[aria-checked='true'] {
+  background: #04b980;
+  justify-content: end;
+}
+.dh-studio button:disabled {
+  opacity: 0.5;
+}
+.dh-studio .primary {
+  background: linear-gradient(#10bf91, #008862);
+  color: white;
+  margin-top: 6px;
+}
+.dh-studio .primary svg {
+  color: white;
+}
+.dh-studio .dh-palette button,
+.dh-vars button {
+  width: 100%;
+  justify-content: flex-start;
+  font-size: 12px;
+  margin-bottom: 4px;
+  text-align: left;
+}
+.dh-map {
+  flex: 1;
+  overflow: auto;
+  cursor: grab;
+  background-image: radial-gradient(#94a3b844 1px, transparent 1px);
+  background-attachment: local;
+}
+.dh-map .dh-node {
+  position: absolute;
+  width: 188px;
+  height: 54px;
+  font-size: 12px;
+  background-color: var(--box);
+  color: var(--ink);
+  border: 1px solid #65a99c;
+  box-shadow: 0 2px 5px #234b521a;
+}
+.dh-map .dh-node.tint {
+  background: #d9faf1;
+  color: #073d2e;
+}
+.dh-node span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.dh-map .dh-node[aria-pressed='true'] {
+  outline: 2px solid #10b981;
+  outline-offset: 2px;
+}
+.dh-map .fault,
+.dh-problems button,
+.dh-studio [role='alert'] {
+  color: #dc4343;
+  border-color: #dc4343;
+}
+.dh-problems {
+  padding: 8px;
+  max-height: 140px;
+  overflow: auto;
+}
+.dh-vars {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 16px;
+}
+@media (max-width: 1450px) {
+  .dh-builder {
+    display: grid;
+    grid-template-columns: 21% minmax(0, 1fr) 28%;
+    grid-template-rows: 40% 1fr;
+  }
+  .dh-builder > .dh-box {
+    width: auto;
+  }
+  .dh-list {
+    grid-area: 1/1;
+  }
+  .dh-palette {
+    grid-area: 2/1;
+  }
+  .dh-board {
+    grid-area: 1/2/3/3;
+  }
+  .dh-config {
+    grid-area: 1/3/3/4;
+  }
+  .dh-builder:not(:has(.dh-config)) .dh-board {
+    grid-column-end: 4;
+  }
+  .dh-builder:not(:has(.dh-list, .dh-palette)) .dh-board {
+    grid-column-start: 1;
+  }
+}
+@media (max-width: 1140px) {
+  .dh-builder,
+  .dh-vars {
+    display: block;
+    height: auto;
+  }
+  .dh-builder > .dh-box {
+    max-height: 390px;
+    max-width: none;
+    margin-bottom: 12px;
+  }
+  .dh-builder .dh-board {
+    height: 570px;
+    max-height: none;
+  }
+  .dh-builder .dh-config {
+    max-height: 570px;
+  }
+  .dh-builder .dh-palette {
+    max-height: 170px;
+  }
+}
+
+.dh-studio .warning {
+  color: #b45309;
+  border-color: #f59e0b;
+}
+
+.dh-builder .dh-strip {
+  width: 28px;
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+}
+.dh-studio button.dh-fold,
+.dh-studio .dh-node-actions button,
+.dh-studio .dh-connect button {
+  color: #75839a;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 3px;
+  display: inline-flex;
+  width: auto;
+}
+.dh-studio button.dh-fold:hover,
+.dh-studio .dh-node-actions button:hover,
+.dh-studio .dh-connect button:hover {
+  color: #0d9488;
+  background: #14b8a612;
+}
+.dh-config > header {
+  flex: none;
+}
+.dh-config .dh-scroll {
+  min-height: 0;
+}
+.dh-config h4,
+.dh-config label:has([data-key='no']),
+.dh-config label:has([data-key='next']) {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-weight: 700;
+}
+.dh-studio :is(input:not([type='checkbox']), textarea, select) {
+  background: var(--box);
+  color: var(--ink);
+}
+.dh-studio :is(input, textarea, select):hover {
+  border-color: #94a3b8;
+}
+.dh-studio :focus-visible {
+  outline: 2px solid #14b8a6;
+  outline-offset: 1px;
+}
+.dh-studio :is(input, textarea, select):disabled {
+  opacity: 0.55;
+  background: #94a3b824;
+}
+.dh-studio :is(input, textarea)[readonly] {
+  background: #94a3b813;
+}
+.dh-studio [aria-invalid='true'] {
+  border-color: #ef4444;
+}
+.dh-studio :is(input[type='checkbox'], input[type='radio']) {
+  accent-color: #0d9488;
+}
+.dh-node-actions,
+.dh-connect {
+  display: flex;
+  position: absolute;
+  z-index: 2;
+}
+.dh-node-actions {
+  transform: translateX(-100%);
+  background: var(--box);
+  border-radius: 7px;
+}
+.dh-connect {
+  width: 188px;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.dh-connect button {
+  pointer-events: auto;
+}
+.dh-node-actions svg,
+.dh-connect svg {
+  width: 15px;
+  height: 15px;
+}
+.dh-rewire {
+  font-size: 13px;
+  padding: 6px 12px;
+  background: #14b8a61a;
+}
+.dh-map .dh-node[data-target='true'] {
+  outline: 2px dashed #14b8a6;
+}
+@media (min-width: 1141px) and (max-width: 1450px) {
+  .dh-builder {
+    grid-template-columns: var(--left, 21%) minmax(0, 1fr) var(--right, 28%);
+  }
+  .dh-builder:has(.dh-strip.dh-config) {
+    --right: 28px;
+  }
+  .dh-builder:has(.dh-strip.dh-list):has(.dh-strip.dh-palette) {
+    --left: 28px;
+  }
+  .dh-builder:has(.dh-strip.dh-list):has(.dh-box.dh-palette) {
+    grid-template-rows: 28px 1fr;
+  }
+  .dh-builder:has(.dh-strip.dh-palette):has(.dh-box.dh-list) {
+    grid-template-rows: 1fr 28px;
+  }
+}
+
+.dh-studio button.dh-choice,
+.dh-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.dh-studio button.dh-choice {
+  width: 100%;
+  background: var(--box);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.dh-choice > span:first-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.dh-choice-list {
+  background: white;
+  color: #192f44;
+  border: 1px solid #94a3b84a;
+  border-radius: 12px;
+  padding: 5px;
+  box-shadow: 0 12px 30px #0e344533;
+  font-size: 13px;
+  z-index: 10000;
+  min-width: var(--radix-select-trigger-width);
+  max-width: min(420px, 92vw);
+  max-height: min(340px, var(--radix-select-content-available-height));
+  overflow: auto;
+}
+.dark .dh-choice-list {
+  background: #172536;
+  color: #ecf5ff;
+}
+.dh-option {
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+.dh-option[data-state='checked'],
+.dh-option[data-highlighted],
+.dh-studio button.dh-choice:hover {
+  background: #1fa6971c;
+  outline: none;
+}
+.dh-option[data-highlighted] {
+  box-shadow: inset 0 0 0 1px #1fa697;
+}
+.dh-board header label:has(.dh-choice) {
+  font-size: 0;
+  margin: 0;
+}
+.dh-board header button.dh-choice {
+  font-size: 12px;
+  width: 79px;
+  padding: 5px;
+}
+.dh-formula,
+.dh-result,
+.dh-studio [role='alert'] {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.dh-formula code {
+  background: #1fa69721;
+  color: var(--teal, #007975);
+  padding: 2px 4px;
+  border-radius: 5px;
+}
+.dh-result summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.dh-studio [role='alert'] {
+  background: #ef444414;
+  border-color: #ef44446b;
+}
+.dh-studio input[type='checkbox'] {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid #8298a8;
+  border-radius: 4px;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.dh-studio input[type='checkbox']:checked {
+  background: var(--teal, #007975);
+  box-shadow: inset 0 0 0 3px var(--box);
+}
+
+.dh-result {
+  border-left: 3px solid var(--teal);
+  background: #1fa69708;
+}
+.dh-result[data-state='skipped'] {
+  border-left-color: #8494aa;
+}
+.dh-result:is([data-state='fallback'], [data-state='absent']) {
+  border-left-color: #d69815;
+}
+.dh-result[data-state='error'] {
+  border-left-color: #dc4545;
+}
+.dh-studio .dh-node-actions {
+  background: transparent;
+}
+.dh-studio :is(button, input, textarea):disabled {
+  cursor: not-allowed;
+}
+.dark .dh-formula code {
+  color: #8ae7d3;
+}

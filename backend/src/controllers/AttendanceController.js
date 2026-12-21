@@ -1,10 +1,13 @@
+const withDailyNumber = require('../lib/withDailyNumber');
 const { Prisma } = require('@prisma/client');
 const prisma = require('../lib/prisma');
 const dailyNumber = require('../lib/dailyNumber');
 
 const { normalizeCNPJ } = require('../lib/cnpj/validate');
 const attach = require('../lib/cnpj/attach');
+const validMeta=require('../lib/attendanceMeta');
 const fields = [
+  'clientName','automationMeta',
   'ticket',
   'descricao',
   'category',
@@ -29,7 +32,7 @@ function change(finalize) {
     const where = { id: req.params.id, userId: req.userId, status: 'in_progress', type };
     if (
       base &&
-      fields.some((k) => k !== 'cnpjSnapshotId' && base[k] !== null && typeof base[k] !== 'string')
+      fields.some((k) => k !== 'cnpjSnapshotId' && !(['clientName','automationMeta'].includes(k)&&base[k]===undefined) && base[k] !== null && typeof base[k] !== 'string')
     )
       return res.sendStatus(400);
     try {
@@ -37,6 +40,7 @@ function change(finalize) {
         const [row] =
           await tx.$queryRaw`SELECT * FROM "Attendance" WHERE id=${where.id} AND "userId"=${req.userId} AND status='in_progress' FOR UPDATE`;
         if (!row || (type && type !== row.type)) return null;
+        if(!validMeta(data,row,finalize))return 'metadata';
         if (base) {
           // Uma repetição só é idempotente quando o formulário completo já coincide.
           // Clientes v2 antigos omitem a referência. Não podem apagar um vínculo novo.
@@ -49,16 +53,28 @@ function change(finalize) {
                     normalizeCNPJ(data.cnpj ?? row.cnpj) === normalizeCNPJ(row.cnpj) &&
                     data.cnpj !== null)
                 );
+              if(['clientName','automationMeta'].includes(k)&&values[k]===undefined)return row[k]===null;
               return row[k] === values[k];
             });
           if (!matches(base) && !matches(data)) return null;
         }
         if (!(await attach(tx, req.userId, data, row))) return false;
-        return tx.attendance.update({
+        const updated = await tx.attendance.update({
           where,
           data: finalize ? { ...data, status: 'finalized', closedAt: new Date() } : data,
         });
+        if(base) {
+          const [version]=await tx.$queryRaw`SELECT xmin::text AS rev FROM "Attendance" WHERE id=${where.id}`;
+          updated.runRevision=version.rev;
+        }
+        return updated;
       });
+      if(result?.runRevision){
+        require('../routers/automationRuntime').ownSave(req,result.id,result.runRevision);
+        result.revision=result.runRevision;
+        delete result.runRevision;
+      }
+      if(result==='metadata')return res.sendStatus(400);
       if (result === false) return res.status(400).json({ code: 'INVALID_SNAPSHOT' });
       return result ? res.json(result) : conflict(res);
     } catch (err) {
@@ -78,18 +94,19 @@ module.exports = {
       return res.sendStatus(400);
     if (Object.values(pick(req.body)).some((v) => v !== null && typeof v !== 'string'))
       return res.sendStatus(400);
+    if(!validMeta(req.body))return res.sendStatus(400);
     const data = { ...pick(req.body), type, userId: req.userId, id: draftId, status: 'in_progress' };
     try {
       const row = await prisma.$transaction(async (tx) =>
         (await attach(tx, req.userId, data)) ? tx.attendance.create({ data }) : null,
       );
-      return row ? res.status(201).json(row) : res.status(400).json({ code: 'INVALID_SNAPSHOT' });
+      return row ? res.status(201).json(await withDailyNumber(row, req.userId)) : res.status(400).json({ code: 'INVALID_SNAPSHOT' });
     } catch (err) {
       if (!draftId || err.code !== 'P2002') throw err;
       const row = await prisma.attendance.findFirst({
         where: { id: draftId, userId: req.userId, type, status: 'in_progress' },
       });
-      return row ? res.json(row) : conflict(res);
+      return row ? res.json(await withDailyNumber(row, req.userId)) : conflict(res);
     }
   },
 

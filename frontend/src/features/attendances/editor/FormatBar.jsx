@@ -43,7 +43,7 @@ export default function FormatBar({ editorRef, label }) {
             v.focus();
             v.dom.dispatchEvent(new CustomEvent('dh-format', { detail: kind }));
           }}
-          className="p-1.5 rounded-md hover:bg-teal-100 dark:hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-teal-500 motion-safe:transition-colors aria-pressed:bg-teal-700 aria-pressed:text-white aria-[pressed=mixed]:bg-teal-200 aria-[pressed=mixed]:text-teal-900"
+          className="motion-safe:transition-colors"
         >
           {createElement(Icon, { size: 16 })}
         </button>

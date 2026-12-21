@@ -1,7 +1,9 @@
+import {variables,spans,silent} from '../../../automation/bindings'
+import {createPortal} from 'react-dom'
 import { useCatalog } from '../../emojis/catalog';
 
 import { run, shortcut } from './formatCommands';
-import { Compartment, EditorState } from '@codemirror/state';
+import { Compartment, EditorState, StateEffect } from '@codemirror/state';
 import { formatting, visualsField, setVisuals } from './formattingDecorations';
 import LinkEditorPopover from './LinkEditorPopover';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -43,6 +45,8 @@ export default function AttendanceEditor({
   const [link, setLink] = useState(null);
   const [warning, setWarning] = useState('');
 
+  const [tip,setTip]=useState(null);
+  const initialRefs=useRef(callbacks.spans);
   const host = useRef(null);
   const initial = useRef(initialValue);
   const initialMode = useRef(preview);
@@ -56,11 +60,11 @@ export default function AttendanceEditor({
       return run(view, kind, { warn: setWarning, open: setLink });
     }
     const toolbar = (e) => command(e.detail);
-    const view = new EditorView({
+    const config = {
       parent: host.current,
       doc: initial.current,
       extensions: [
-        theme,
+        theme,variables(initialRefs.current,handlers,setTip),
         visualsField,
         presentation.of(initialMode.current ? formatting(setLink) : []),
         EditorState.readOnly.of(readOnly),
@@ -101,7 +105,7 @@ export default function AttendanceEditor({
           : EditorView.updateListener.of((update) => {
               if (update.docChanged || update.selectionSet)
                 update.view.dom.dispatchEvent(new Event('dh-selection'));
-              if (!update.docChanged) {
+              if (!update.docChanged && update.state.field(spans)===update.startState.field(spans)) {
                 if (
                   update.selectionSet &&
                   !update.state.selection.eq(update.startState.selection)
@@ -112,7 +116,7 @@ export default function AttendanceEditor({
               handlers.current.onChange(update.state.doc.toString(), {
                 undo: undoDepth(update.state) > 0,
                 redo: redoDepth(update.state) > 0,
-              });
+              },update.state.field(spans),update.transactions.some(tr=>tr.annotation(silent)));
               if (
                 update.transactions.some(
                   (tr) =>
@@ -126,12 +130,19 @@ export default function AttendanceEditor({
               } else handlers.current.onBlur?.();
             }),
       ],
-    });
+    };
+    const saved = editorRef.current;
+    const state = saved?.detached && saved.state.readOnly===readOnly && saved.state.doc.toString()===initial.current
+      ? saved.state.update({effects:StateEffect.reconfigure.of(config.extensions)}).state : null;
+    const view=new EditorView(state?{state,parent:host.current}:config)
+    if(state)view.scrollDOM.scrollTop=saved.top
     view.dom.addEventListener('dh-format', toolbar);
     editorRef.current = view;
     return () => {
       view.dom.removeEventListener('dh-format', toolbar);
-      editorRef.current = null;
+      editorRef.current = {detached:true,state:view.state,top:view.scrollDOM.scrollTop,
+        dispatch(spec){this.state=this.state.update(spec).state}
+      };
       view.destroy();
     };
   }, [editorRef, id, label, hint, readOnly]);
@@ -152,6 +163,7 @@ export default function AttendanceEditor({
   }, [visuals, editorRef, id, label, hint, readOnly]);
   return (
     <>
+      {tip&&createPortal(<div role="tooltip" style={{top:tip.top,left:tip.left}} className="fixed z-[9999] max-w-60 max-h-16 overflow-auto pointer-events-none px-3 py-2 shadow-lg border rounded-xl bg-white dark:bg-slate-900 text-sm break-words">{callbacks.values[tip.id]||<span className="text-red-600 dark:text-red-300">⚠ Variável sem valor</span>}</div>,document.body)}
       {warning && (
         <button
           type="button"

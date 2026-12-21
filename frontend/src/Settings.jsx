@@ -1,4 +1,12 @@
+import { usePendingAction } from './shared/usePendingAction';
+import { LoadingIndicator, SkeletonList } from './shared/components/LoadingIndicator';
+import {PasswordInput} from './FormFeedback';
+import Template from './automation/Template'
+
+import {lazy,Suspense} from 'react'
+const Studio=lazy(()=>import('./automation/Studio'))
 import {setSession, request as apiRequest} from './lib/api.js';
+import './automation/studio.css'
 import SecurityPanel from './SecurityPanel';
 import KpiSettings from "./KpiSettings";
 import DescriptionShortcutSettings from "./features/attendances/description/DescriptionShortcutSettings";
@@ -28,7 +36,10 @@ export default function Settings({navigate,onGuard}) {
   const { user } = useContext(AuthContext);
   const isAdmin = user?.role?.toLowerCase() === "admin";
 
+  const { pending, track } = usePendingAction();
   const [activeTab, setActiveTab] = useState("account");
+  const [preset,bind]=useState(null),templates=useRef({})
+  function automate(p){bind(p);setActiveTab('studio')}
   const [accountSubTab, setAccountSubTab] = useState("profile");
   const [toast, setToast] = useState(null);
 
@@ -75,14 +86,22 @@ export default function Settings({navigate,onGuard}) {
     role: "user",
   });
 
+  const [usersState, setUsersState] = useState('loading');
+  const [preferences, setPreferences] = useState('loading');
+  const [aiState, setAiState] = useState('loading');
   const [usersList, setUsersList] = useState([]);
 
   // ================= FETCH INICIAL =================
   const fetchUsers = async () => {
     try {
       const res = await apiRequest("/api/users");
-      if (res.ok) setUsersList(await res.json());
+      if (!res.ok) throw Error();
+      const rows = await res.json();
+      if (!Array.isArray(rows)) throw Error();
+      setUsersList(rows);
+      setUsersState('ready');
     } catch (err) {
+      setUsersState('failed');
       console.error("Erro ao buscar usuários:", err);
     }
   };
@@ -93,22 +112,24 @@ export default function Settings({navigate,onGuard}) {
     setDefaultTratativas({ phone: localPhone, ticket: localTicket });
 
     apiRequest("/api/settings/system")
-      .then((res) => res.json())
+      .then((res) => { if (!res.ok) throw Error(); return res.json(); })
       .then((data) => {
         const newTratativas = {
           phone: data.defaultTratativaPhone ?? localPhone,
           ticket: data.defaultTratativaTicket ?? localTicket,
         };
+        setPreferences('ready');
         setDefaultTratativas(newTratativas);
         localStorage.setItem("my_default_tratativa_phone:" + user.id, newTratativas.phone);
         localStorage.setItem("my_default_tratativa_ticket:" + user.id, newTratativas.ticket);
       })
-      .catch((err) => console.error(err));
+      .catch(() => setPreferences('failed'));
 
     if (isAdmin) {
       apiRequest("/api/settings/ai")
-        .then((res) => res.json())
+        .then((res) => { if (!res.ok) throw Error(); return res.json(); })
         .then((data) => {
+          setAiState('ready');
           setAiSettings({
             geminiKey: "",
             openaiKey: "",
@@ -119,7 +140,7 @@ export default function Settings({navigate,onGuard}) {
             systemPrompt: data.systemPrompt || "",
           });
         })
-        .catch((err) => console.error(err));
+        .catch(() => setAiState('failed'));
 
       fetchUsers();
     }
@@ -134,12 +155,13 @@ export default function Settings({navigate,onGuard}) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           defaultTratativaPhone: defaultTratativas.phone,
-          defaultTratativaTicket: defaultTratativas.ticket,
+          defaultTratativaTicket: defaultTratativas.ticket,templates:templates.current,
         }),
       });
       if (res.ok) {
         localStorage.setItem("my_default_tratativa_phone:" + user.id, defaultTratativas.phone);
         localStorage.setItem("my_default_tratativa_ticket:" + user.id, defaultTratativas.ticket);
+        templates.current={}
         showToast("Tratativas padrão salvas!");
       } else showToast("Não foi possível salvar as tratativas. Confira o limite de 2.000 caracteres.");
     } catch {
@@ -380,16 +402,16 @@ export default function Settings({navigate,onGuard}) {
   };
 
   return (
-    <div className="flex flex-col md:flex-row gap-8 animate-in fade-in duration-500 w-full max-w-[1400px] mx-auto mt-4 px-4 sm:px-6">
+    <div className="flex flex-col md:flex-row gap-4 animate-in fade-in duration-500 w-full max-w-[1980px] mx-auto mt-4 px-4 sm:px-6">
       {toast && (
-        <div className="fixed bottom-8 right-8 bg-slate-800 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 z-[100] dark:bg-slate-800 dark:border dark:border-slate-700">
+        <div className="fixed bottom-28 left-1/2 -translate-x-1/2 w-max max-w-[92vw] pointer-events-none break-words bg-slate-800 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 z-[100] dark:bg-slate-800 dark:border dark:border-slate-700">
           <CheckCircle2 className="h-5 w-5 text-[#1FA697]" />
           <span className="font-medium text-sm">{toast}</span>
         </div>
       )}
 
       {/* SIDEBAR DE NAVEGAÇÃO */}
-      <div className="w-full md:w-64 md:min-w-[250px] shrink-0 flex flex-col gap-2">
+      <div className="w-full md:w-[208px] shrink-0 flex flex-col gap-2">
         <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 px-2 dark:text-slate-500">
           Configurações
         </h2>
@@ -415,6 +437,7 @@ export default function Settings({navigate,onGuard}) {
           <Target size={18} /> KPI
         </button>
 
+        <button type="button" onClick={()=>navigate(()=>automate(null))} className={`flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition-all ${activeTab === "studio" ? "bg-teal-50 text-teal-800 shadow-sm border border-teal-100 dark:bg-slate-800 dark:border-slate-700 dark:text-[#1FA697]" : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-200"}`}><Bot size={18}/>Automações e Hub</button>
         <button type="button" onClick={()=>navigate(()=>setActiveTab("securityCenter"))}
           className={'flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm text-left '+(activeTab==='securityCenter'?'bg-teal-50 text-teal-800 dark:bg-slate-800 dark:text-teal-300':'text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800')}>
           <Shield size={18} className="shrink-0"/> Segurança e infraestrutura
@@ -430,8 +453,9 @@ export default function Settings({navigate,onGuard}) {
       </div>
 
       {/* ÁREA DE CONTEÚDO */}
-      <div className="flex-1 min-w-0 w-full bg-white border border-slate-200 rounded-2xl shadow-sm p-4 lg:p-7 dark:bg-slate-800 dark:border-slate-700 min-h-[500px]">
+      <div className="flex-1 min-w-0 w-full bg-white border border-slate-200 rounded-2xl shadow-sm p-3 lg:p-4 dark:bg-slate-800 dark:border-slate-700 min-h-[500px]">
         {/* ================= ABA: MINHA CONTA ================= */}
+        {activeTab==='studio'&&<Suspense fallback={<LoadingIndicator block size="lg" label="Abrindo Automação e Hub" />}><Studio initial={preset} {...{navigate,onGuard,showToast}}/></Suspense>}
         {activeTab === "securityCenter" && <SecurityPanel key={user.id} userId={user.id} admin={isAdmin}/>}
         {activeTab === "account" && (
           <div className="space-y-6 animate-in fade-in w-full">
@@ -458,7 +482,7 @@ export default function Settings({navigate,onGuard}) {
 
             {accountSubTab === "profile" && (
               <form
-                onSubmit={handleSaveProfile}
+                onSubmit={e => track('handleSaveProfile', handleSaveProfile)(e)}
                 className="space-y-5 max-w-lg animate-in slide-in-from-right-4"
               >
                 {profileError && (
@@ -529,17 +553,16 @@ export default function Settings({navigate,onGuard}) {
                   </p>
                 </div>
                 <button
-                  type="submit"
+                  disabled={pending('handleSaveProfile')} aria-busy={pending('handleSaveProfile')} type="submit"
                   className="bg-[#175676] hover:bg-[#114058] text-white px-8 py-3 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center gap-2 dark:bg-[#1FA697] dark:hover:bg-[#188075]"
-                >
-                  <Save size={16} /> Salvar Perfil
+                >{pending('handleSaveProfile') ? <LoadingIndicator tone="inherit" label="Salvando" /> : <Save size={16} />} Salvar Perfil
                 </button>
               </form>
             )}
 
             {accountSubTab === "security" && (
               <form
-                onSubmit={handleSavePassword}
+                onSubmit={e => track('handleSavePassword', handleSavePassword)(e)}
                 className="space-y-5 max-w-lg animate-in slide-in-from-left-4"
               >
                 {passwordError && (
@@ -549,11 +572,10 @@ export default function Settings({navigate,onGuard}) {
                 )}
 
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1.5 dark:text-slate-300">
+                  <label htmlFor="account-current" className="block text-sm font-semibold text-slate-700 mb-1.5 dark:text-slate-300">
                     Senha Atual
                   </label>
-                  <input
-                    type="password"
+                  <PasswordInput id="account-current" autoComplete="current-password"
                     required
                     value={passwordForm.current}
                     onChange={(e) =>
@@ -566,11 +588,10 @@ export default function Settings({navigate,onGuard}) {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1.5 dark:text-slate-300">
+                  <label htmlFor="account-new" className="block text-sm font-semibold text-slate-700 mb-1.5 dark:text-slate-300">
                     Nova Senha
                   </label>
-                  <input
-                    type="password"
+                  <PasswordInput id="account-new" autoComplete="new-password"
                     required
                     value={passwordForm.new}
                     onChange={(e) =>
@@ -580,11 +601,10 @@ export default function Settings({navigate,onGuard}) {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1.5 dark:text-slate-300">
+                  <label htmlFor="account-confirm" className="block text-sm font-semibold text-slate-700 mb-1.5 dark:text-slate-300">
                     Confirmar Nova Senha
                   </label>
-                  <input
-                    type="password"
+                  <PasswordInput id="account-confirm" autoComplete="new-password"
                     required
                     value={passwordForm.confirm}
                     onChange={(e) =>
@@ -597,10 +617,9 @@ export default function Settings({navigate,onGuard}) {
                   />
                 </div>
                 <button
-                  type="submit"
+                  disabled={pending('handleSavePassword')} aria-busy={pending('handleSavePassword')} type="submit"
                   className="bg-[#175676] hover:bg-[#114058] text-white px-8 py-3 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center gap-2 dark:bg-[#1FA697] dark:hover:bg-[#188075]"
-                >
-                  <Key size={16} /> Atualizar Senha
+                >{pending('handleSavePassword') ? <LoadingIndicator tone="inherit" label="Salvando" /> : <Key size={16} />} Atualizar Senha
                 </button>
               </form>
             )}
@@ -618,8 +637,10 @@ export default function Settings({navigate,onGuard}) {
                 Configure tratativas específicas para cada tipo de atendimento.
               </p>
             </div>
-            <form
-              onSubmit={handleSaveAttendances}
+            {preferences === 'loading' ? <SkeletonList variant="panel" count={1} label="Carregando preferências" /> : <>
+              {preferences === 'failed' && <p role="alert">Falha ao consultar preferências. Confira os campos antes de salvar.</p>}
+              <form
+              onSubmit={e => track('handleSaveAttendances', handleSaveAttendances)(e)}
               className="space-y-8 w-full max-w-4xl"
             >
               <div className="space-y-3">
@@ -627,13 +648,7 @@ export default function Settings({navigate,onGuard}) {
                   <PhoneCall size={16} className="text-blue-600 dark:text-blue-400" />
                   Tratativa Padrão - Ligações
                 </label>
-                <textarea
-                  rows="10"
-                  value={defaultTratativas.phone}
-                  onChange={(e) => setDefaultTratativas({ ...defaultTratativas, phone: e.target.value })}
-                  placeholder="Digite a tratativa padrão para atendimentos por ligação..."
-                  className="w-full bg-slate-50 border border-slate-200 px-4 py-4 rounded-xl outline-none focus:ring-2 focus:ring-[#175676]/20 focus:border-[#175676] transition-all text-sm resize-y leading-relaxed dark:bg-slate-900/50 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                ></textarea>
+                <Template id="tratativa-phone" register={(key,data)=>{templates.current[key]=data}} value={defaultTratativas.phone} on={v=>setDefaultTratativas({...defaultTratativas,phone:v})}/>
               </div>
 
               <div className="space-y-3">
@@ -641,23 +656,16 @@ export default function Settings({navigate,onGuard}) {
                   <Ticket size={16} className="text-purple-600 dark:text-purple-400" />
                   Tratativa Padrão - Tickets
                 </label>
-                <textarea
-                  rows="10"
-                  value={defaultTratativas.ticket}
-                  onChange={(e) => setDefaultTratativas({ ...defaultTratativas, ticket: e.target.value })}
-                  placeholder="Digite a tratativa padrão para atendimentos por ticket..."
-                  className="w-full bg-slate-50 border border-slate-200 px-4 py-4 rounded-xl outline-none focus:ring-2 focus:ring-[#175676]/20 focus:border-[#175676] transition-all text-sm resize-y leading-relaxed dark:bg-slate-900/50 dark:border-slate-700 dark:text-slate-200 dark:focus:border-[#1FA697]"
-                ></textarea>
+                <Template id="tratativa-ticket" register={(key,data)=>{templates.current[key]=data}} value={defaultTratativas.ticket} on={v=>setDefaultTratativas({...defaultTratativas,ticket:v})}/>
               </div>
 
               <button
-                type="submit"
+                disabled={pending('handleSaveAttendances')} aria-busy={pending('handleSaveAttendances')} type="submit"
                 className="bg-[#175676] hover:bg-[#114058] text-white px-8 py-3 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center gap-2 dark:bg-[#1FA697] dark:hover:bg-[#188075]"
-              >
-                <Save size={16} /> Salvar Preferências
+              >{pending('handleSaveAttendances') ? <LoadingIndicator tone="inherit" label="Salvando" /> : <Save size={16} />} Salvar Preferências
               </button>
-            </form>
-            <DescriptionShortcutSettings showToast={showToast} />
+            </form></>}
+            <DescriptionShortcutSettings automate={automate} showToast={showToast} />
           </div>
         )}
 
@@ -677,8 +685,10 @@ export default function Settings({navigate,onGuard}) {
               <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
                 Prioridade: <strong>Gemini</strong> → <strong>ChatGPT</strong> → <strong>Llama (Groq)</strong>. Se o Gemini estiver indisponível, o sistema tenta automaticamente o próximo provider.
               </p>
+              {aiState === 'loading' ? <SkeletonList variant="panel" count={1} label="Carregando configurações de IA" /> : <>
+              {aiState === 'failed' && <p role="alert">Falha ao consultar configurações de IA. Confira os campos antes de salvar.</p>}
               <form
-                onSubmit={handleSaveAiSettings}
+                onSubmit={e => track('handleSaveAiSettings', handleSaveAiSettings)(e)}
                 className="space-y-5 w-full"
               >
                 {/* Gemini */}
@@ -743,12 +753,12 @@ export default function Settings({navigate,onGuard}) {
                   className="w-full bg-slate-50 border border-slate-200 px-4 py-4 rounded-xl outline-none dark:bg-slate-900/50 dark:border-slate-700 dark:text-slate-200"
                 ></textarea>
                 <button
-                  type="submit"
+                  disabled={pending('handleSaveAiSettings')} aria-busy={pending('handleSaveAiSettings')} type="submit"
                   className="bg-[#6A2C70] hover:bg-[#4a1e4e] text-white px-8 py-3 rounded-xl text-sm font-bold shadow-sm dark:bg-[#6A2C70]/50 dark:text-[#d8a1de] dark:border dark:border-[#d8a1de]/30 dark:hover:bg-[#6A2C70]"
-                >
+                >{pending('handleSaveAiSettings') && <LoadingIndicator tone="inherit" label="Salvando" />}
                   Atualizar IA
                 </button>
-              </form>
+              </form></>}
             </section>
 
             {/* Secção: Gestão de Usuários */}
@@ -767,7 +777,7 @@ export default function Settings({navigate,onGuard}) {
               )}
 
               <form
-                onSubmit={handleCreateUser}
+                onSubmit={e => track('handleCreateUser', handleCreateUser)(e)}
                 className="grid grid-cols-1 md:grid-cols-2 gap-5 w-full bg-slate-50 p-6 rounded-2xl border border-slate-200 dark:bg-slate-900/30 dark:border-slate-700"
               >
                 <input
@@ -823,10 +833,9 @@ export default function Settings({navigate,onGuard}) {
 
                 <div className="md:col-span-2 pt-2 flex justify-end">
                   <button
-                    type="submit"
+                    disabled={pending('handleCreateUser')} aria-busy={pending('handleCreateUser')} type="submit"
                     className="bg-[#175676] hover:bg-[#114058] text-white px-8 py-3 rounded-xl text-sm font-bold shadow-sm flex items-center gap-2 dark:bg-[#1FA697] dark:hover:bg-[#188075]"
-                  >
-                    <UserPlus size={18} /> Cadastrar Usuário
+                  >{pending('handleCreateUser') ? <LoadingIndicator tone="inherit" label="Salvando" /> : <UserPlus size={18} />} Cadastrar Usuário
                   </button>
                 </div>
               </form>
@@ -889,7 +898,10 @@ export default function Settings({navigate,onGuard}) {
                         </td>
                       </tr>
                     ))}
-                    {usersList.length === 0 && (
+                    {usersState !== 'ready' && <tr><td colSpan="4">
+                      {usersState === 'loading' ? <SkeletonList variant="row" label="Carregando usuários" /> : <span role="alert">Falha ao consultar usuários.</span>}
+                    </td></tr>}
+                    {usersState === 'ready' && usersList.length === 0 && (
                       <tr>
                         <td
                           colSpan="4"

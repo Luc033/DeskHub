@@ -1,3 +1,4 @@
+import { LoadingIndicator } from '../../shared/components/LoadingIndicator';
 import { useState, useRef, useLayoutEffect } from 'react';
 import { Smile, X, Search, Save } from 'lucide-react';
 import PanelDialog from '../../shared/components/PanelDialog';
@@ -232,7 +233,7 @@ export default function EmojiForm({ item, onClose }) {
                     key={k}
                     data-symbol={k}
                     aria-pressed={previewIcon === k}
-                    title={group + ' • ' + title}
+                    title={group + ' - ' + title}
                     aria-label={title}
                     onClick={() =>
                       setAppearance({ ...appearance, previewIcon: k })
@@ -317,7 +318,7 @@ export default function EmojiForm({ item, onClose }) {
             Cancelar
           </button>
           <button className="em-primary" disabled={busy || !version}>
-            <Save size={16} />
+            {busy ? <LoadingIndicator tone="inherit" label="" /> : <Save size={16} />}
             {busy ? 'Salvando…' : item ? 'Atualizar' : 'Salvar'}
           </button>
         </footer>

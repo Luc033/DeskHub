@@ -333,17 +333,6 @@
     opacity: 1;
   }
 }
-@keyframes dh-pulse {
-  50% {
-    opacity: 0.45;
-  }
-}
-.dh-skeleton {
-  animation: dh-pulse 1.3s infinite;
-  background: var(--edge);
-  height: 154px;
-  border-radius: 16px;
-}
 .dh-success {
   animation: dh-enter 0.25s;
 }

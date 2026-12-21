@@ -1,3 +1,4 @@
+import { Skeleton, SkeletonList } from './shared/components/LoadingIndicator';
 import {request as apiRequest} from './lib/api.js';
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
@@ -45,7 +46,7 @@ export default function Kpi() {
     }
     Promise.all([load('attendances'), load('kpis'), load('settings/kpi')])
       .then(([att, kpis, goals]) => {
-        if (!controller.signal.aborted) setData({records:indexHistory(att, kpis), goals});
+        if (!controller.signal.aborted) { setData({records:indexHistory(att, kpis), goals}); setError(false); }
       })
       .catch(() => { if (!controller.signal.aborted) setError(true); });
     const sync = e => { if (['dh:kpis','dh:deleted'].includes(e.key)) retry(n => n+1); };
@@ -54,7 +55,13 @@ export default function Kpi() {
   }, [attempt]);
 
   if (error) return <div role="alert" className="p-6 text-red-500">Falha ao carregar os KPIs. <button className="underline" onClick={() => { setError(false); retry(n => n+1); }}>Tentar novamente</button></div>;
-  if (!data) return <p role="status" className="p-6 dark:text-white">Carregando KPIs…</p>;
+  if (!data) return <div className="w-full p-6 max-w-7xl mx-auto space-y-6" role="status">
+    <span className="sr-only">Carregando KPIs</span>
+    <Skeleton variant="stat" />
+    <Skeleton variant="panel" />
+    <SkeletonList label="" count={4} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" />
+    <SkeletonList label="" count={2} variant="panel" className="grid lg:grid-cols-2 gap-6" />
+  </div>;
 
   return <Dashboard {...{anoAtual, mesAtual, semanaAtual, today, selectedYear, selectedMonth, week, viewMode,
     setSelectedYear, setSelectedMonth, setSelectedWeek, setViewMode, ...data}} />;

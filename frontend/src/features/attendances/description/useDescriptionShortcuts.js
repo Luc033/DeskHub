@@ -55,6 +55,7 @@ export default function useDescriptionShortcuts(enabled = true) {
       remove ? undefined : { name, description, active, modifier, digit, type },
     );
     setRows((prev) => [...prev.filter((r) => r.id !== id), ...(remove ? [] : [result])]);
+    return result;
   }
   return { rows, loading, error, reload, save };
 }

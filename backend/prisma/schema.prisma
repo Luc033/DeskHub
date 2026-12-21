@@ -10,6 +10,7 @@ datasource db {
 // ================= USUÁRIOS E SEGURANÇA =================
 
 model User {
+  studio AutomationStudio?
   sessions AuthSession[]
   descriptionShortcuts DescriptionShortcut[]
   emojiVisuals EmojiVisual[]
@@ -138,6 +139,8 @@ model Emoji {
 }
 
 model Attendance {
+  clientName String? @db.VarChar(160)
+  automationMeta String? @db.Text
   cnpjSnapshotId String? @db.Uuid
   cnpjSnapshotAttachedAt DateTime?
   cnpjComplement Boolean?
@@ -304,4 +307,12 @@ model AuthSession {
   expiresAt DateTime
   revokedAt DateTime?
   @@index([userId, expiresAt])
+}
+
+model AutomationStudio {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  revision Int @default(1)
+  configuration Json
+  updatedAt DateTime @updatedAt
 }

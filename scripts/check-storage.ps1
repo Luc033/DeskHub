@@ -6,7 +6,7 @@ foreach($item in $targets.GetEnumerator()){
  $gb=$drive.AvailableFreeSpace/1GB
  $pct=100*$drive.AvailableFreeSpace/$drive.TotalSize
  $status=if($gb -le $CriticalGB -or $pct -le $CriticalPercent){'Critico'}elseif($gb -le $WarningGB -or $pct -le $WarningPercent){'Atencao'}else{'Normal'}
- [pscustomobject]@{Scope=$item.Key;Disk=$drive.Name;GB=[math]::Round($gb,1);Percent=[math]::Round($pct,1);Status=$status}
+ [pscustomobject]@{Scope=$item.Key;Disk=$drive.Name;Capacity=[math]::Round($drive.TotalSize/1GB,1);GB=[math]::Round($gb,1);Percent=[math]::Round($pct,1);Status=$status}
 }
 if($SkipDocker){return}
 try {

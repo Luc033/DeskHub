@@ -1,11 +1,13 @@
+import { LoadingIndicator } from './shared/components/LoadingIndicator';
 import Symbol from './features/emojis/Symbol';
 import {triggers} from './lib/attendanceTriggers';
 
-export default function AutocompletePopover({ popup, listRef, confirmItem }) {
+export default function AutocompletePopover({ popup, listRef, confirmItem, states }) {
   if (!popup) return null;
 
   const meta  = triggers[popup.trigger];
   const Icon  = meta.icon;
+  const state = states?.[({ messages:'msg', shortcuts:'route', links:'link', emojis:'emoji' })[meta.dataKey]];
   const label = meta.label || 'Itens';
   const color = meta.color || 'text-slate-500 dark:text-slate-400';
 
@@ -51,7 +53,8 @@ export default function AutocompletePopover({ popup, listRef, confirmItem }) {
       >
         {popup.items.length === 0 ? (
           <li className="px-4 py-5 text-sm text-slate-400 text-center italic select-none dark:text-slate-500">
-            Nenhum comando encontrado
+            {state === 'loading' ? <LoadingIndicator label="Consultando comandos" /> :
+              state === 'failed' ? 'Catálogo indisponível' : 'Nenhum comando encontrado'}
           </li>
         ) : (
           popup.items.map((item, idx) => {

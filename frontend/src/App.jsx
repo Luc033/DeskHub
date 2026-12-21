@@ -1,10 +1,16 @@
+import { useRemoteList } from './shared/useRemoteList';
+import { usePendingAction } from './shared/usePendingAction';
+import { LoadingIndicator } from './shared/components/LoadingIndicator';
+import Template from './automation/Template'
+import HubIcon from './HubIcon'
 import {request as apiRequest} from './lib/api.js';
 import EmojiProvider from './features/emojis/EmojiProvider'
 import EmojiForm from './features/emojis/EmojiForm'
 import PanelDialog from './shared/components/PanelDialog';
 import {version} from '../package.json';
-import RecoveryDialog from './features/attendances/RecoveryDialog';
-import { readDraft, clearDraft } from './lib/attendanceDraftStorage';
+import {useRecovery} from './features/attendances/RecoveryHook';
+import RecoveryCenter from './features/attendances/RecoveryCenter';
+
 import { useState, useEffect, useRef, useContext } from "react";
 import {
   Headphones, LineChart, Settings, MapPin, FileText,
@@ -32,9 +38,10 @@ import { AuthContext } from "./contexts/auth";
 function App() {
   const { user, logout } = useContext(AuthContext);
 
-  const [pending,setPending] = useState(()=>readDraft(user.id));
+  const center=useRecovery(user.id)
+  function launch(){setIsNotificationsOpen(false);navigate(()=>{center.select(null);center.show(true)})}
+  const { pending, track } = usePendingAction();
   const [recovery,setRecovery] = useState(null);
-  const [deferred,setDeferred] = useState(false);
   const [activeMainTab, setActiveMainTab] = useState("hub");
   const [guard, setGuard] = useState('');
   const [leave, setLeave] = useState(null);
@@ -56,44 +63,21 @@ function App() {
   const profileDropdownRef = useRef(null);
   const notificationsDropdownRef = useRef(null);
 
-  const [alerts, setAlerts] = useState([]);
+  const {items: alerts, state: alertState, reload: fetchAlerts} = useRemoteList('/api/alerts');
   const [selectedNotification, setSelectedNotification] = useState(null);
   const [isRecadoModalOpen, setIsRecadoModalOpen] = useState(false);
   const [recadoForm, setRecadoForm] = useState({ id: null, title: "", description: "", type: "informativo" });
 
+  const template=useRef(null)
   const [hubForm, setHubForm] = useState({
     type: "messages", topic: "", title: "", content: "", url: "", name: "", value: "",
   });
 
-  const [hubCategories, setHubCategories] = useState([]);
-
-  // Busca de categorias
+  const {items: hubCategories, state: categoriesState} = useRemoteList('/api/categories',hubRefreshKey);
   useEffect(() => {
-    async function fetchCategories() {
-      try {
-        const res = await apiRequest("/api/categories");
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data)) setHubCategories(data);
-        }
-      } catch (error) {
-        console.error("Falha ao buscar categorias:", error);
-      }
-    }
-    fetchCategories();
-  }, [hubRefreshKey]);
-
-  // Busca de alertas
-  const fetchAlerts = () => apiRequest("/api/alerts")
-    .then(res=>res.ok ? res.json() : null)
-    .then(data=>{ if(Array.isArray(data)) setAlerts(data); })
-    .catch(error=>console.error("Falha ao buscar recados:",error));
-
-  useEffect(() => {
-    fetchAlerts();
     const interval = setInterval(fetchAlerts, 60000);
     return () => clearInterval(interval);
-  }, []);
+  }, [fetchAlerts]);
 
   // Ticker do footer
   const activeAlerts = alerts.filter((a) => a.status === "active");
@@ -156,10 +140,10 @@ function App() {
 
     if (hubForm.type === "messages") {
       endpoint = "/messages";
-      payload = { topic: hubForm.topic, title: hubForm.title, content: hubForm.content };
+      payload = { topic: hubForm.topic, title: hubForm.title, content: hubForm.content,spans:template.current?.text===hubForm.content?template.current.spans:undefined };
     } else if (hubForm.type === "routes") {
       endpoint = "/shortcuts";
-      payload = { title: hubForm.title, content: hubForm.content };
+      payload = { title: hubForm.title, content: hubForm.content,spans:template.current?.text===hubForm.content?template.current.spans:undefined };
     } else if (hubForm.type === "links") {
       endpoint = "/links";
       payload = { title: hubForm.title, url: hubForm.url };
@@ -225,11 +209,7 @@ function App() {
   };
 
   // Helpers
-  const HubIcon = () => (
-    <div className="flex items-center justify-center bg-emerald-600 rounded-md w-5 h-5 shadow-sm border border-emerald-500 shrink-0">
-      <span className="text-[11px] font-black text-white">H</span>
-    </div>
-  );
+
 
   const navigation = [
     { name: "Hub", key: "hub", icon: HubIcon },
@@ -270,22 +250,11 @@ function App() {
   return (
     <div className="flex flex-col h-screen w-screen bg-slate-50 text-slate-950 relative transition-colors duration-300 dark:bg-slate-950 dark:text-slate-100">
 
-      {leave && <PanelDialog title="Descartar alterações?" icon={AlertTriangle} description="As alterações não salvas nas metas serão perdidas." onDismiss={()=>setLeave(null)}>
+      {leave && <PanelDialog title="Descartar alterações?" icon={AlertTriangle} description="As alterações não salvas serão perdidas." onDismiss={()=>setLeave(null)}>
         {close=><div className="dh-actions"><button className="dh-btn" onClick={close}>Cancelar</button>
         <button className="dh-btn dh-delete" onClick={()=>{setLeave(null);leave()}}>Descartar alterações</button></div>}
       </PanelDialog>}
-      {pending && !deferred && <RecoveryDialog draft={pending}
-        onDismiss={()=>setDeferred(true)}
-        onDiscard={()=>{if(!clearDraft(pending)) throw new Error('Rascunho alterado. Recarregue a página.'); setPending(null);}}
-        onConfirm={()=>{
-          const current=readDraft(user.id);
-          if(!current || current.draftId!==pending.draftId || current.revision!==pending.revision)
-            throw new Error('O rascunho foi alterado em outra aba. Recarregue a página.');
-          setRecovery(current);
-          setPending(null);
-          setActiveMainTab('atendimentos');
-        }}/>}
-      {pending && deferred && <button className="bg-amber-100 text-slate-900 p-2" onClick={()=>navigate(()=>setDeferred(false))}>Recuperar atendimento</button>}
+      <RecoveryCenter center={center} launch={launch} recover={draft=>{setRecovery(draft);setActiveMainTab('atendimentos')}}/>
       {/* TOAST GLOBAL */}
       {globalToast && (
         <div className="fixed top-20 right-8 bg-slate-800 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 z-[200] animate-in fade-in slide-in-from-top-5 dark:bg-slate-700 dark:border dark:border-slate-600">
@@ -345,7 +314,7 @@ function App() {
                 <X size={20} />
               </button>
             </div>
-            <form onSubmit={handleRecadoSubmit} id="recado-form" className="p-6 space-y-4">
+            <form onSubmit={e => track('handleRecadoSubmit', handleRecadoSubmit)(e)} id="recado-form" className="p-6 space-y-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Tipo de Recado</label>
                 <div className="grid grid-cols-3 gap-2">
@@ -372,7 +341,7 @@ function App() {
             </form>
             <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex justify-end gap-3">
               <button onClick={() => setIsRecadoModalOpen(false)} className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 rounded-lg text-sm font-bold transition-colors">Cancelar</button>
-              <button type="submit" form="recado-form" className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-bold transition-colors shadow-sm flex items-center gap-2"><CheckCircle2 size={16} /> Salvar</button>
+              <button disabled={pending('handleRecadoSubmit')} aria-busy={pending('handleRecadoSubmit')} type="submit" form="recado-form" className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-bold transition-colors shadow-sm flex items-center gap-2">{pending('handleRecadoSubmit') ? <LoadingIndicator tone="inherit" label="Salvando" /> : <CheckCircle2 size={16} />} Salvar</button>
             </div>
           </div>
         </div>
@@ -392,11 +361,12 @@ function App() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <form onSubmit={handleHubSubmit} className="p-6 space-y-4">
+            <form onSubmit={e => track('handleHubSubmit', handleHubSubmit)(e)} className="p-6 space-y-4">
               {hubForm.type === "messages" && (
                 <>
                   <div>
-                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Categoria / Topico</label>
+                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Categoria / Topico {categoriesState === 'loading' && <LoadingIndicator size="xs" label="Consultando categorias" />}</label>
+                    {categoriesState === 'failed' && <p role="alert">Categorias indisponíveis.</p>}
                     <select required value={hubForm.topic} onChange={(e) => setHubForm((p) => ({ ...p, topic: e.target.value }))} className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-4 py-2.5 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-sm dark:text-slate-200">
                       <option value="">Selecione uma categoria...</option>
                       {hubCategories.map((cat) => (
@@ -410,7 +380,7 @@ function App() {
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Conteudo</label>
-                    <textarea required rows="4" placeholder="Cole ou escreva a mensagem aqui..." value={hubForm.content} onChange={(e) => setHubForm((p) => ({ ...p, content: e.target.value }))} className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-4 py-3 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-sm resize-y dark:text-slate-200" />
+<Template id="new" value={hubForm.content} on={content=>setHubForm(p=>({...p,content}))} register={(_,data)=>{template.current=data}}/>
                   </div>
                 </>
               )}
@@ -422,7 +392,7 @@ function App() {
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Caminho Exato</label>
-                    <input required placeholder="Ex: C:\Users\empresa\Documentos" value={hubForm.content} onChange={(e) => setHubForm((p) => ({ ...p, content: e.target.value }))} className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-4 py-2.5 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-sm font-mono dark:text-slate-200" />
+<Template id="new" value={hubForm.content} on={content=>setHubForm(p=>({...p,content}))} register={(_,data)=>{template.current=data}}/>
                   </div>
                 </>
               )}
@@ -448,8 +418,7 @@ function App() {
               )}
               <div className="pt-4 flex justify-end gap-3">
                 <button type="button" onClick={() => setIsHubModalOpen(false)} className="px-5 py-2.5 rounded-xl font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-sm">Cancelar</button>
-                <button type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center gap-2">
-                  <PlusCircle className="h-4 w-4" /> Salvar
+                <button disabled={pending('handleHubSubmit')} aria-busy={pending('handleHubSubmit')} type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center gap-2">{pending('handleHubSubmit') ? <LoadingIndicator tone="inherit" label="Salvando" /> : <PlusCircle className="h-4 w-4" />} Salvar
                 </button>
               </div>
             </form>
@@ -472,7 +441,7 @@ function App() {
                 className={"h-full px-4 flex items-center gap-2 border-b-2 transition-all text-sm font-semibold " + (activeMainTab === item.key ? "border-emerald-600 text-emerald-700 bg-emerald-50/50 dark:text-emerald-400 dark:bg-emerald-950/20" : "border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800/50")}
               >
                 {item.key === "hub" ? <HubIcon /> : <item.icon className={"h-4 w-4 " + (activeMainTab === item.key ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500")} strokeWidth={2.5} />}
-                {item.name}
+                {item.key==='hub'?<span className="sr-only">Hub</span>:item.name}
               </button>
             ))}
           </nav>
@@ -481,15 +450,15 @@ function App() {
         <div className="flex items-center gap-4 relative">
           {/* Notificacoes */}
           <div className="relative" ref={notificationsDropdownRef}>
-            <button onClick={() => setIsNotificationsOpen(!isNotificationsOpen)} className="p-2 rounded-full hover:bg-slate-100 transition-colors text-slate-500 relative dark:text-slate-400 dark:hover:bg-slate-800">
+            <button aria-label="Notificações" onClick={() => setIsNotificationsOpen(!isNotificationsOpen)} className="p-2 rounded-full hover:bg-slate-100 transition-colors text-slate-500 relative dark:text-slate-400 dark:hover:bg-slate-800">
               <Bell size={20} />
-              {activeAlerts.length > 0 && <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 border-2 border-white rounded-full dark:border-slate-900" />}
+              {(center.items.length>0||activeAlerts.length > 0) && <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 border-2 border-white rounded-full dark:border-slate-900" />}
             </button>
             {isNotificationsOpen && (
               <div className="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 overflow-hidden flex flex-col animate-in fade-in slide-in-from-top-2 dark:bg-slate-900 dark:border-slate-700">
                 <div className="px-4 py-3 border-b border-slate-100 bg-slate-50 dark:bg-slate-800/50 dark:border-slate-800 flex justify-between items-center">
-                  <p className="text-sm font-bold text-slate-800 dark:text-slate-200">Avisos Ativos</p>
-                  <span className="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full dark:bg-emerald-500/20 dark:text-emerald-400">{activeAlerts.length}</span>
+                  <div>{center.items.length>0&&<button className="text-sm font-semibold text-amber-700 dark:text-amber-300" onClick={launch}>Recuperar atendimentos ({center.items.length})</button>}</div><p className="text-sm font-bold text-slate-800 dark:text-slate-200">Avisos Ativos</p>
+                  <span className="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full dark:bg-emerald-500/20 dark:text-emerald-400">{alertState === 'loading' && !alerts.length ? <LoadingIndicator size="xs" label="Consultando avisos" /> : alertState === 'failed' ? '—' : activeAlerts.length}</span>
                 </div>
                 <div className="max-h-80 overflow-y-auto p-2 space-y-1">
                   {activeAlerts.map((al) => (
@@ -501,7 +470,8 @@ function App() {
                       </div>
                     </div>
                   ))}
-                  {activeAlerts.length === 0 && <p className="text-center text-xs text-slate-400 py-6">Nenhum aviso no momento.</p>}
+                  {alertState === 'failed' && <p role="alert">Falha ao atualizar avisos.</p>}
+                  {alertState === 'ready' && activeAlerts.length === 0 && <p className="text-center text-xs text-slate-400 py-6">Nenhum aviso no momento.</p>}
                 </div>
               </div>
             )}
@@ -587,7 +557,7 @@ function App() {
             <button
               onClick={() => {
                 setHubForm({ type: activeHubSubTab, topic: "", title: "", content: "", url: "", name: "", value: "" });
-                setIsHubModalOpen(true);
+                template.current=null;setIsHubModalOpen(true);
               }}
               className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center gap-2 shrink-0"
             >
@@ -604,13 +574,13 @@ function App() {
           {activeMainTab === "hub" && activeHubSubTab === "categories" && <Categories searchQuery={hubSearchQuery} refreshKey={hubRefreshKey} />}
           {activeMainTab === "quicklinks" && <QuickLinks />}
           {activeMainTab === "cep" && <Cep />}
-          {activeMainTab === "atendimentos" && <Attendances key={user.id} recovery={recovery} onConsumed={()=>setRecovery(null)}
-            onDefer={()=>{setPending(readDraft(user.id));setDeferred(true);}} />}
+          {<Attendances visible={activeMainTab==="atendimentos"} key={user.id} recovery={recovery} onConsumed={()=>setRecovery(null)}
+            onDefer={center.reload} />}
           {activeMainTab === "settings" && <SettingsPage navigate={navigate} onGuard={setGuard} />}
           {activeMainTab === "leitor" && <LeitorNfe />}
           {activeMainTab === "notes" && (
             <Notes
-              alerts={alerts}
+              alerts={alerts} alertState={alertState}
               fetchAlerts={fetchAlerts}
               setSelectedNotification={setSelectedNotification}
               setIsRecadoModalOpen={setIsRecadoModalOpen}
@@ -632,7 +602,8 @@ function App() {
             <Terminal size={14} className="text-emerald-400 dark:text-emerald-500" />
           </div>
           <div className="flex-1 px-4 h-full flex items-center font-mono text-[11px] font-medium tracking-tight text-slate-300 dark:text-slate-400">
-            {displayedAlert ? (
+            {!displayedAlert && alertState === 'loading' ? <LoadingIndicator size="xs" tone="mint" label="Consultando avisos" /> :
+             !displayedAlert && alertState === 'failed' ? <span>Avisos indisponíveis.</span> : displayedAlert ? (
               <div
                 key={displayedAlert.id}
                 className="flex items-center gap-3 animate-in fade-in slide-in-from-bottom-2 cursor-pointer"

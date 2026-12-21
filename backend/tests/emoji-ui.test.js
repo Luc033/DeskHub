@@ -174,7 +174,7 @@ test('Hub real e sincronização de emojis', async (t) => {
   await click('Novo', q);
   const editor = '#tratativa-textarea',
     notes = '#anotacoes-textarea',
-    picker = 'button[title="Inserir na Tratativa Final"]';
+    picker = 'button[aria-label="Hub — Tratativa Final"]';
   const ctrl = async (k) => {
     await q.keyboard.down('Control');
     await q.keyboard.press(k);
@@ -183,7 +183,7 @@ test('Hub real e sincronização de emojis', async (t) => {
   const draft = () =>
     q.evaluate(
       (id) =>
-        JSON.parse(localStorage.getItem('deskhub:attendance-draft:v2:' + id)),
+        JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key=>key.startsWith('deskhub:attendance-draft:v3:' + id+':')))),
       id,
     );
   await q.waitForSelector(editor);
@@ -193,7 +193,8 @@ test('Hub real e sincronização de emojis', async (t) => {
   await q.keyboard.press('Home');
   await q.keyboard.press('ArrowRight');
   await q.click(picker);
-  await q.waitForSelector('.em-picker');
+  await q.click('.dh-menu:popover-open button:nth-child(3)');
+  await q.waitForSelector('.dh-menu:popover-open:has(input[aria-label="Buscar no Hub"])');
   await shot('08-seletor', q);
   await click('Cadastrar novo emoji', q);
   await q.waitForSelector('dialog[aria-label="Novo emoji"] textarea');
@@ -202,18 +203,20 @@ test('Hub real e sincronização de emojis', async (t) => {
   await shot('09-cadastro-atendimento', q);
   await click('Salvar', q);
   await q.waitForSelector('dialog[aria-label="Novo emoji"]', { hidden: true });
+  await q.click(picker);
+  await q.click('.dh-menu:popover-open button:nth-child(3)');
   await q.waitForFunction(() =>
-    document.querySelector('.em-picker')?.innerText.includes('Novo atalho'),
+    document.querySelector('.dh-menu:popover-open:has(input[aria-label="Buscar no Hub"])')?.innerText.includes('Novo atalho'),
   );
   // Autosave may already have acknowledged and removed the local draft.
   const current =
     (await draft())?.form ??
     (await db.attendance.findFirstOrThrow({ where: { userId: id } }));
   assert.equal(current.tratativa, 'Acesse aqui');
-  await q.click('.em-picker input');
+  await q.click('.dh-menu:popover-open:has(input[aria-label="Buscar no Hub"]) input');
   await q.keyboard.type('entrega', { delay: 30 });
   await q.keyboard.press('Enter');
-  await q.waitForSelector('.em-picker', { hidden: true });
+  await q.waitForSelector('.dh-menu:popover-open:has(input[aria-label="Buscar no Hub"])', { hidden: true });
   assert.equal((await draft()).form.tratativa, 'A' + raw + 'cesse aqui');
   await ctrl('z');
   await ctrl('a');
@@ -230,7 +233,7 @@ test('Hub real e sincronização de emojis', async (t) => {
   await q.click('[aria-label="Mostrar prévia formatada — tratativa"]');
   await delay(2000);
   await q.waitForFunction(
-    (id) => !localStorage.getItem('deskhub:attendance-draft:v2:' + id),
+    (id) => !localStorage.getItem(Object.keys(localStorage).find(key=>key.startsWith('deskhub:attendance-draft:v3:' + id+':'))),
     {},
     id,
   );
@@ -276,6 +279,7 @@ test('Hub real e sincronização de emojis', async (t) => {
   assert.equal((await draft()).form.tratativa, ':entrega');
   await ctrl('y');
   assert.equal((await draft()).form.tratativa, raw);
+  await q.click(picker);
   await q.evaluate(() =>
     [...document.querySelectorAll('button')]
       .find(
@@ -286,12 +290,8 @@ test('Hub real e sincronização de emojis', async (t) => {
       )
       .click(),
   );
-  await q.waitForSelector('option[value="emojis"]');
-  await q.evaluate(() => {
-    const el = document.querySelector('option[value="emojis"]').parentElement;
-    el.value = 'emojis';
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+  await q.click('.dh-quick [role=combobox]');
+  await q.click('.dh-quick [role=option][title="Emoji"]');
   await q.waitForSelector(save);
   await q.type(field, 'Pessoal');
   await q.type('.em-dialog textarea', '✅');
@@ -322,9 +322,10 @@ test('Hub real e sincronização de emojis', async (t) => {
     }
   }
   await q.click(picker);
-  await q.waitForSelector('.em-picker');
+  await q.click('.dh-menu:popover-open button:nth-child(3)');
+  await q.waitForSelector('.dh-menu:popover-open:has(input[aria-label="Buscar no Hub"])');
   await q.keyboard.press('Escape');
-  await q.waitForSelector('.em-picker', { hidden: true });
+  await q.waitForSelector('.dh-menu:popover-open:has(input[aria-label="Buscar no Hub"])', { hidden: true });
   await p.bringToFront();
   const confirmAction = async (label) => {
     await p.waitForSelector('.dh-panel');

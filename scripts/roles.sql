@@ -18,7 +18,7 @@ DO $$
 DECLARE obj record;
 BEGIN
  IF EXISTS (SELECT FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND
-   (relrowsecurity OR relname NOT IN ('DescriptionShortcut','Message','Shortcut','Link','quicklinks','EmojiVisual','Emoji','Attendance','notes','alerts','categories','DailyKpi','UserKpiSetting','CnpjSnapshot','CnpjMiss','dh_search','users','AuthSession','SystemSetting','AiSetting','CnpjGovernor','SecurityEvent','_prisma_migrations'))) THEN
+   (relrowsecurity OR relname NOT IN ('DescriptionShortcut','Message','Shortcut','Link','quicklinks','EmojiVisual','Emoji','Attendance','notes','alerts','categories','DailyKpi','UserKpiSetting','CnpjSnapshot','CnpjMiss','dh_search','users','AuthSession','SystemSetting','AiSetting','CnpjGovernor','AutomationStudio','SecurityEvent','_prisma_migrations'))) THEN
     RAISE EXCEPTION 'Revisar inventário ou RLS antes de continuar';
  END IF;
  FOR obj IN SELECT oid::regclass AS name FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r'

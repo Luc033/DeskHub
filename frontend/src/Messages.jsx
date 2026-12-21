@@ -1,13 +1,22 @@
+import { usePendingAction } from './shared/usePendingAction';
+import { ListFeedback, LoadingIndicator } from './shared/components/LoadingIndicator';
+import { useRemoteList } from './shared/useRemoteList';
+import Template from './automation/Template'
+
+import {useRef as useTemplateRef} from 'react'
 import {request as apiRequest} from './lib/api.js';
 import { useState, useEffect } from 'react';
 import { Copy, Trash2, Pencil, Folder, CheckCircle2, MessageSquareText, X, Save } from 'lucide-react';
 
 export default function Messages({ searchQuery, refreshKey }) {
-  const [messages, setMessages] = useState([]);
+  const { pending, track } = usePendingAction();
+  const list = useRemoteList('/api/messages', refreshKey);
+  const { items: messages, setItems: setMessages } = list;
   const [toast, setToast] = useState(null);
   const [categories, setCategories] = useState([]);
   
   // Novo estado para controlar a edição
+  const templates=useTemplateRef({})
   const [editingItem, setEditingItem] = useState(null); 
 
   const showToast = (msg) => {
@@ -16,23 +25,6 @@ export default function Messages({ searchQuery, refreshKey }) {
   };
 
 useEffect(() => {
-    apiRequest(`/api/messages`)
-      .then(res => {
-        if (!res.ok) throw new Error("Falha na API");
-        return res.json();
-      })
-      .then(data => {
-        if (Array.isArray(data)) {
-          setMessages(data);
-        } else {
-          setMessages([]);
-        }
-      })
-      .catch(err => {
-        console.error("Erro ao buscar mensagens:", err);
-        setMessages([]);
-      });
-
     apiRequest('/api/categories')
       .then(res => res.ok ? res.json() : [])
       .then(data => { if (Array.isArray(data)) setCategories(data); })
@@ -43,7 +35,8 @@ useEffect(() => {
   const handleDelete = async (id) => {
     if(window.confirm("Tem certeza que deseja excluir esta mensagem?")) {
       try {
-        await apiRequest(`/api/messages/${id}`, { method: 'DELETE' });
+        const deleted = await apiRequest(`/api/messages/${id}`, { method: 'DELETE' });
+        if (!deleted.ok) return showToast('Falha ao excluir. Tente novamente.');
         setMessages(messages.filter(m => m.id !== id));
         showToast('Mensagem excluída!');
       } catch (error) {
@@ -62,12 +55,18 @@ useEffect(() => {
         body: JSON.stringify({
           topic: editingItem.topic,
           title: editingItem.title,
-          content: editingItem.content
+          command: editingItem.command,
+          content: editingItem.content,spans:templates.current[editingItem.id]?.spans
         })
       });
       
+      if(!response.ok){
+        const body=await response.json().catch(()=>({}))
+        return showToast(response.status===400&&body.error||'Não foi possível salvar.','error')
+      }
       const updatedMsg = await response.json();
       
+      templates.current={}
       // Atualiza a lista na tela com o item novo
       setMessages(messages.map(m => m.id === updatedMsg.id ? updatedMsg : m));
       setEditingItem(null); // Fecha o modal
@@ -98,6 +97,7 @@ useEffect(() => {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 ">
+      <ListFeedback list={list} label="mensagens" />
       
       {toast && (
         <div className="fixed bottom-8 right-8 bg-slate-800 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 z-50 dark:bg-slate-700 dark:border dark:border-slate-600">
@@ -119,7 +119,10 @@ useEffect(() => {
               </button>
             </div>
             
-            <form onSubmit={handleUpdate} className="p-6 space-y-4">
+            <form onSubmit={e => track('handleUpdate', handleUpdate)(e)} className="p-6 space-y-4">
+              <label className="block text-sm font-semibold">Comando opcional - /{editingItem.command||'exemplo'}
+                <input className="mt-1 w-full rounded-xl p-2 border border-slate-300 dark:border-slate-700" value={editingItem.command??''} onChange={e=>setEditingItem({...editingItem,command:e.target.value})}/>
+              </label>
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1.5 dark:text-slate-300">Categoria / Tópico</label>
                 <select required value={editingItem.topic} onChange={e => setEditingItem({...editingItem, topic: e.target.value})} className="w-full bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-sm dark:bg-slate-900/50 dark:border-slate-700 dark:text-slate-200">
@@ -135,12 +138,11 @@ useEffect(() => {
               </div>
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1.5 dark:text-slate-300">Conteúdo Completo</label>
-                <textarea required rows="4" value={editingItem.content} onChange={e => setEditingItem({...editingItem, content: e.target.value})} className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-sm resize-y dark:bg-slate-900/50 dark:border-slate-700 dark:text-slate-200"></textarea>
+                <Template id={editingItem.id} register={(key,data)=>{templates.current[key]=data}} value={editingItem.content} on={content=>setEditingItem({...editingItem,content})}/>
               </div>
               <div className="pt-4 flex justify-end gap-3">
                 <button type="button" onClick={() => setEditingItem(null)} className="px-5 py-2.5 rounded-xl font-semibold text-slate-600 hover:bg-slate-200 hover:text-slate-800 transition-colors text-sm dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-200">Cancelar</button>
-                <button type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center gap-2">
-                  <Save className="h-4 w-4" /> Atualizar
+                <button disabled={pending('handleUpdate')} aria-busy={pending('handleUpdate')} type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-xl text-sm font-bold transition-colors shadow-sm flex items-center gap-2">{pending('handleUpdate') ? <LoadingIndicator tone="inherit" label="Salvando" /> : <Save className="h-4 w-4" />} Atualizar
                 </button>
               </div>
             </form>
@@ -166,11 +168,11 @@ useEffect(() => {
                     
                     {/* Botões de Ação (Aparecem no Hover) */}
                     <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button onClick={() => setEditingItem(msg)} className="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-colors dark:hover:bg-slate-700/50 dark:hover:text-blue-400" title="Editar">
+                      <button onClick={() => {templates.current={};setEditingItem(msg)}} className="p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-colors dark:hover:bg-slate-700/50 dark:hover:text-blue-400" title="Editar">
                         <Pencil className="h-4 w-4" />
                       </button>
-                      <button onClick={() => handleDelete(msg.id)} className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors dark:hover:bg-red-950/30 dark:hover:text-red-400" title="Eliminar">
-                        <Trash2 className="h-4 w-4" />
+                      <button disabled={pending('delete:' + msg.id)} onClick={() => track('delete:' + msg.id, handleDelete)(msg.id)} className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors dark:hover:bg-red-950/30 dark:hover:text-red-400" title="Eliminar">
+                        {pending('delete:' + msg.id) ? <LoadingIndicator size="xs" tone="neutral" label="Excluindo" /> : <Trash2 className="h-4 w-4" />}
                       </button>
                     </div>
 
@@ -189,7 +191,7 @@ useEffect(() => {
           </div>
         ))}
 
-        {messages.length === 0 && (
+        {list.state === "ready" && messages.length === 0 && (
           <div className="text-center py-16 text-slate-400 bg-white border border-dashed border-slate-300 rounded-2xl dark:bg-slate-800 dark:border-slate-700 dark:text-slate-500">
             <MessageSquareText className="h-12 w-12 mx-auto mb-3 opacity-50" />
             <p className="font-medium text-slate-500 dark:text-slate-400">Nenhuma mensagem encontrada.</p>

@@ -1,14 +1,14 @@
 import FormatBar from './FormatBar';
 import { Undo, Redo, Eraser, Eye, CodeXml } from 'lucide-react';
 import { undo, redo } from '@codemirror/commands';
-import { replace } from './editorCommands';
+import { insert } from '../../../automation/bindings';
 
 export default function EditorToolbar({
   label,
   readOnly,
   editorRef,
   available,
-  reset,
+  reset,resetRefs,
   preview,
   togglePreview,
 }) {
@@ -21,7 +21,7 @@ export default function EditorToolbar({
   const buttons = [
     ['Desfazer', Undo, undo, available?.undo],
     ['Refazer', Redo, redo, available?.redo],
-    ['Limpar', Eraser, (view) => replace(view, reset(), 0, view.state.doc.length), true],
+    ['Limpar', Eraser, (view) => insert(view,reset(),resetRefs?.(reset())||[],{from:0,to:view.state.doc.length}), true],
   ];
   return (
     <div className="flex flex-wrap gap-1 items-center">
@@ -30,7 +30,7 @@ export default function EditorToolbar({
         type="button"
         title={modeLabel}
         aria-label={modeLabel}
-        className="p-2 rounded-lg text-teal-700 bg-teal-50 hover:bg-teal-100 dark:text-teal-200 dark:bg-teal-950 dark:hover:bg-teal-900"
+        aria-pressed={preview}
         onMouseDown={(e) => e.preventDefault()}
         onClick={togglePreview}
       >
@@ -47,7 +47,7 @@ export default function EditorToolbar({
             disabled={readOnly || !enabled}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => action(command)}
-            className="flex gap-1 items-center p-2 text-xs rounded-lg text-slate-600 dark:text-slate-300 disabled:opacity-40 enabled:hover:bg-slate-200 dark:enabled:hover:bg-slate-700"
+            className="text-xs"
           >
             <Icon size={15} />
             {name === 'Limpar' && name}

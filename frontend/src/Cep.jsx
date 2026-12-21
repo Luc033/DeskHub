@@ -1,3 +1,4 @@
+import { LoadingIndicator } from './shared/components/LoadingIndicator';
 import { apiCall } from './lib/api';
 import { useState, useRef, useEffect } from 'react';
 import { MapPin, Search, AlertCircle, Map } from 'lucide-react';
@@ -68,17 +69,17 @@ export default function Cep() {
           />
           <button 
             type="submit" 
-            disabled={cepLoading}
+            aria-busy={cepLoading} disabled={cepLoading}
             className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-3.5 rounded-2xl transition-all shadow-sm flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed"
           >
-            {cepLoading ? <div className="h-5 w-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div> : <Search className="h-5 w-5" strokeWidth={2.5} />}
+            {cepLoading ? <LoadingIndicator size="sm" tone="inherit" label="Consultando CEP" /> : <Search className="h-5 w-5" strokeWidth={2.5} />}
           </button>
         </div>
         
         <div className="min-h-[220px] flex flex-col justify-center border-t border-slate-100 pt-8 dark:border-slate-700">
           
           {cepError && (
-            <p className="text-red-600 font-bold bg-red-50 p-4 rounded-xl flex items-center justify-center gap-2 text-sm border border-red-100 animate-in fade-in dark:bg-red-950/30 dark:text-red-400 dark:border-red-900/50">
+            <p role="alert" className="text-red-600 font-bold bg-red-50 p-4 rounded-xl flex items-center justify-center gap-2 text-sm border border-red-100 animate-in fade-in dark:bg-red-950/30 dark:text-red-400 dark:border-red-900/50">
               <AlertCircle className="h-5 w-5" /> {cepError}
             </p>
           )}

@@ -1,3 +1,4 @@
+import { LoadingIndicator } from './shared/components/LoadingIndicator';
 import React, { useContext } from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
@@ -18,12 +19,12 @@ export function RootComponent() {
   if (loading) {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <div className="animate-spin h-10 w-10 border-4 border-emerald-500 border-t-transparent rounded-full"></div>
+        <LoadingIndicator size="lg" tone="mint" label="Abrindo DeskHub" />
       </div>
     );
   }
 
-  return user ? <App /> : <Login />;
+  return user ? <App key={user.id} /> : <Login />;
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(

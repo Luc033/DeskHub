@@ -1,9 +1,9 @@
+import { LoadingIndicator } from '../shared/components/LoadingIndicator';
 import React, { useRef, useState } from "react";
 import {
   CheckCircle2,
   FileArchive,
   FileCheck2,
-  Loader2,
   UploadCloud,
   X,
 } from "lucide-react";
@@ -294,7 +294,7 @@ export default function FileSection({
               >
                 {isInspecting ? (
                   <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <LoadingIndicator size="xs" tone="inherit" label="Processando NF-e" />
                     Inspecionando...
                   </>
                 ) : (

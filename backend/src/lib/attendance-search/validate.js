@@ -1,5 +1,5 @@
 const { Invalid, parse, doc, ticket, number } = require('./parse');
-const fields = ['tratativa', 'descricao', 'companyName', 'cnpj', 'ticket'];
+const fields = ['clientName','tratativa', 'descricao', 'companyName', 'cnpj', 'ticket'];
 const options = {
   mode: ['smart', 'exact', 'any', 'all'],
   sort: ['relevance', 'recent', 'old'],

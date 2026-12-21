@@ -1,4 +1,5 @@
 export const fields = {
+  clientName: 'Nome do cliente',
   tratativa: 'Tratativa final',
   descricao: 'Descrição',
   companyName: 'Razão social',

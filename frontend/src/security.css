@@ -1,0 +1,141 @@
+.dh-security {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.dh-security article {
+  border: 1px solid #90a3b733;
+  border-radius: 15px;
+  padding: 16px;
+  margin-bottom: 14px;
+  box-shadow: 0 4px 16px #24557208;
+}
+.dh-security h3,
+.dh-security td span,
+.security-grid button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dh-security h3 {
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+.dh-security :is(h3, button) svg,
+.dh-security td span svg:first-child {
+  color: #069e7d;
+}
+.dh-security table {
+  width: 100%;
+  min-width: 780px;
+  text-align: left;
+  margin-top: 10px;
+}
+.dh-security th {
+  background: #94a3b821;
+  font-size: 12px;
+}
+.dh-security :is(td, th) {
+  padding: 8px 12px;
+  border-bottom: 1px solid #8196ad24;
+}
+.dh-security tr[data-selected='true'] {
+  background: #00c79514;
+}
+.dh-security input {
+  accent-color: #00866c;
+  width: 17px;
+  height: 17px;
+  vertical-align: middle;
+}
+.dh-security small {
+  display: block;
+  font-size: 11px;
+  opacity: 0.8;
+}
+.dh-security b {
+  display: inline-block;
+  color: #00765b;
+  background: #cbfaeb;
+  border-radius: 15px;
+  padding: 2px 9px;
+  font-size: 12px;
+}
+.dh-security b.failed {
+  color: #a21212;
+  background: #ffe2db;
+}
+.dh-security summary {
+  cursor: pointer;
+}
+.security-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(182px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.security-grid > div {
+  position: relative;
+}
+.security-grid button {
+  width: 100%;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid #94a3b846;
+  font-weight: 600;
+  font-size: 12px;
+  gap: 7px;
+}
+.security-grid i {
+  margin-left: auto;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+.security-grid i.ok {
+  background: #24b75d;
+  box-shadow: 0 0 9px #25d366ab;
+}
+.security-grid i.error {
+  background: #ef4444;
+}
+.security-grid i.warning {
+  background: #e8a51e;
+}
+.security-grid [role='tooltip'] {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 5;
+  background: white;
+  color: #192938;
+  width: min(240px, 100%);
+  border: 1px solid #94a3b85c;
+  box-shadow: 0 8px 20px #19305020;
+  padding: 12px;
+  border-radius: 12px;
+}
+.dark .security-grid [role='tooltip'] {
+  background: #172032;
+  color: #fff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .security-grid i.ok {
+    animation: dh-health 2.6s alternate infinite;
+  }
+  @keyframes dh-health {
+    to {
+      box-shadow: 0 0 4px #25d36660;
+    }
+  }
+}
+@media (max-width: 720px) {
+  .dh-security .dh-studio-heading {
+    flex-wrap: wrap;
+  }
+  .dh-security h2 {
+    font-size: 17px;
+  }
+}

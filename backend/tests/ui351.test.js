@@ -361,7 +361,7 @@ for (const firefox of [false, true])
           await shots('abertura-' + time);
         }
       }
-      await click('Fechar');
+      await p.click('.ws-tab[data-active=true] button[aria-label^="Fechar aba"]');
       await p.waitForSelector('#attendance-form', {hidden:true});
       assert.equal(await p.evaluate(() => window.exits.length), 3);
       assert.deepEqual(errors, []);

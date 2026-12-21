@@ -1,6 +1,8 @@
+import { LoadingIndicator } from './shared/components/LoadingIndicator';
+import {PasswordInput,InlineAlert} from './FormFeedback';
 import React, { useState, useContext } from 'react';
 import { AuthContext } from './contexts/auth';
-import { Mail, Lock, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
+import { Mail, Lock, ArrowRight } from 'lucide-react';
 import logo from './assets/logo.ico';
 
 export default function Login() {
@@ -41,33 +43,27 @@ export default function Login() {
           </p>
         </div>
 
-        {sessionExpiredMessage && <p role="status" className="mb-4 text-amber-600">{sessionExpiredMessage}</p>}
-        {error && (
-          <div className="mb-6 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-xl flex items-center gap-3 text-red-600 dark:text-red-400 text-sm font-bold animate-in slide-in-from-top-2">
-            <AlertCircle size={18} />
-            {error}
-          </div>
-        )}
-
+        <InlineAlert tone="warning">{sessionExpiredMessage}</InlineAlert>
+        <InlineAlert>{error}</InlineAlert>
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
             <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">E-mail Corporativo</label>
             <div className="relative">
               <Mail size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input required autoFocus type="email" placeholder="seu@email.com" value={email} onChange={e => setEmail(e.target.value)} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 pl-11 pr-4 py-3 rounded-xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all text-sm dark:text-slate-200" />
+              <input required autoFocus type="email" autoComplete="username" aria-label="E-mail Corporativo" placeholder="seu@email.com" value={email} onChange={e => setEmail(e.target.value)} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 pl-11 pr-4 py-3 rounded-xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all text-sm dark:text-slate-200" />
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Senha</label>
             <div className="relative">
-              <Lock size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input required type="password" placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 pl-11 pr-4 py-3 rounded-xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all text-sm dark:text-slate-200" />
+              <Lock size={18} className="pointer-events-none z-10 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+              <PasswordInput required autoComplete="current-password" aria-label="Senha" placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 pl-11 pr-4 py-3 rounded-xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all text-sm dark:text-slate-200" />
             </div>
           </div>
 
-          <button disabled={loading} type="submit" className="w-full mt-2 bg-emerald-600 hover:bg-emerald-700 text-white py-3.5 rounded-xl font-bold text-sm transition-all shadow-lg shadow-emerald-500/30 flex items-center justify-center gap-2 group disabled:opacity-70">
-            {loading ? <Loader2 size={18} className="animate-spin" /> : (
+          <button aria-busy={loading} disabled={loading} type="submit" className="w-full mt-2 bg-emerald-600 hover:bg-emerald-700 text-white py-3.5 rounded-xl font-bold text-sm transition-all shadow-lg shadow-emerald-500/30 flex items-center justify-center gap-2 group disabled:opacity-70">
+            {loading ? <LoadingIndicator size="sm" tone="inherit" label="Entrando" /> : (
               <>
                 Acessar Plataforma
                 <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />

@@ -1,3 +1,4 @@
+const withDailyNumber = require('../lib/withDailyNumber');
 const search = require('../services/AttendanceSearchService');
 const { Invalid } = require('../lib/attendance-search/parse');
 const prisma = require('../lib/prisma');
@@ -21,8 +22,8 @@ module.exports = {
       (r) => r.category,
     ),
   ),
-  detail: handle((req) =>
-    prisma.attendance.findFirst({
+  detail: handle(async (req) => {
+    const row = await prisma.attendance.findFirst({
       where: { userId: req.userId, id: req.params.id },
       select: {
         id: true,
@@ -33,6 +34,7 @@ module.exports = {
         openedAt: true,
         closedAt: true,
         descricao: true,
+        clientName:true,automationMeta:true,
         companyName: true,
         cnpj: true,
         cnpjSnapshotId: true,
@@ -42,6 +44,7 @@ module.exports = {
         tratativa: true,
         notes: true,
       },
-    }),
-  ),
+    });
+    return withDailyNumber(row, req.userId);
+  }),
 };

@@ -1,0 +1,207 @@
+.ws-bar,
+.ws-primary,
+.ws-actions,
+.ws-tabs,
+.ws-tab,
+.ws-bar button,
+.ws-dock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ws-bar,
+.ws-menu,
+.ws-dock {
+  background: #f8fafc;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+  font-size: 14px;
+}
+.dark :is(.ws-bar, .ws-menu, .ws-dock) {
+  background: #1e293b;
+  color: #f1f5f9;
+  border-color: #334155;
+}
+.ws-bar {
+  position: relative;
+  padding: 0 16px;
+  flex: none;
+  z-index: 210;
+}
+.ws-primary {
+  flex: 1;
+  gap: inherit;
+}
+.ws-actions {
+  flex: none;
+  gap: inherit;
+}
+.ws-save {
+  display: flex;
+  justify-content: flex-end;
+  inline-size: 12rem;
+}
+.ws-save-status {
+  position: relative;
+  min-width: 0;
+}
+.ws-bar .ws-save-trigger {
+  max-width: 100%;
+  gap: 4px;
+  white-space: nowrap;
+}
+.ws-save-trigger > :first-child {
+  flex: none;
+}
+.dh-save-detail {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  border: none;
+  background: #172033;
+  color: white;
+  font-size: 13px;
+  box-shadow: 0 8px 28px #0002;
+  padding: 12px;
+  border-radius: 12px;
+  width: min(280px, 65vw);
+  max-height: min(60dvh, var(--available-height, 60dvh));
+  overflow: auto;
+  overflow-wrap: anywhere;
+  z-index: 5;
+}
+@media (max-width: 767px) {
+  .ws-save {
+    inline-size: 2.25rem;
+  }
+  .ws-save-trigger .truncate {
+    display: none;
+  }
+}
+.ws-tabs {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 9px 0;
+  gap: 4px;
+}
+.ws-tab {
+  flex: 0 0 clamp(175px, 16vw, 248px);
+  height: 44px;
+  border-radius: 9px;
+  position: relative;
+  gap: 0;
+}
+.ws-tab[data-active='true'],
+.ws-bar button:not(.ws-save-trigger):is(:hover, [aria-pressed='true']),
+.ws-dock:hover {
+  background: color-mix(in srgb, #1fa697 13%, transparent);
+  color: var(--teal);
+}
+.ws-tab[data-active='true'] {
+  font-weight: 650;
+  box-shadow: inset 0 0 0 1px #1fa69740;
+}
+.ws-tab[data-active='true']:after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -9px;
+  height: 4px;
+  border-radius: 4px 4px 0 0;
+  background: #1fa697;
+}
+.ws-bar button {
+  padding: 8px;
+  border-radius: 8px;
+  text-align: left;
+  line-height: 1.2;
+}
+.ws-bar button:focus-visible {
+  outline: 2px solid #1fa697;
+  outline-offset: -2px;
+}
+.ws-bar button svg {
+  flex: none;
+  max-width: 19px;
+  max-height: 19px;
+}
+.ws-bar button[role='tab'] {
+  flex: 1;
+  justify-content: space-between;
+}
+.ws-primary > button,
+.ws-minimize {
+  flex: none;
+  white-space: nowrap;
+}
+.ws-minimize {
+  justify-content: center;
+  min-inline-size: 36px;
+  min-block-size: 36px;
+  background: transparent;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+.ws-new {
+  color: var(--teal);
+  border: 1px solid #1fa69766;
+  font-weight: 600;
+}
+.ws-menu,
+.ws-dock {
+  border-radius: 14px;
+  box-shadow: 0 8px 25px #0f172a26;
+  padding: 10px;
+}
+.ws-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-height: min(65dvh, var(--available-height, 65dvh));
+  overflow: auto;
+  max-width: var(--available-width, 95vw);
+  overflow-wrap: anywhere;
+}
+.ws-menu button {
+  width: 100%;
+}
+.ws-menu .flex > button.flex-1 {
+  display: block;
+  text-overflow: ellipsis;
+}
+.ws-menu .flex > button:not(.flex-1) {
+  width: auto;
+}
+.ws-picker {
+  width: min(430px, 68vw);
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ws-dock {
+  position: fixed;
+  right: 18px;
+  bottom: 48px;
+  z-index: 45;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .ws-bar {
+    padding: 0 4px;
+    gap: 1px;
+  }
+  .ws-tab {
+    flex-basis: 158px;
+  }
+  .ws-bar button {
+    padding: 6px;
+  }
+}
+
+/* Alternar abas mantém o painel na escala final. */
+[data-attendance-open][data-workspace-phase='open'][data-closing='false'],
+[data-attendance-open][data-workspace-phase='open'][data-closing='false'] > div:first-child {
+  animation: none;
+}

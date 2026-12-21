@@ -85,6 +85,44 @@ test('Sessões persistentes, privilégios atuais e isolamento',async t=>{
   await db.authSession.update({where:{id:activeSession.id},data:{lastActiveAt:new Date(0)}});
   assert.ok(Date.parse((await api('security/sessions',user))[0].lastActiveAt)>0);
   await api('security/diagnostics',user,'GET',undefined,403);
+  await api('security/events',user,'GET',undefined,403);
+  await api('security/events?page=-1',admin,'GET',undefined,400);
+  const before=await api('security/events?failures=true',admin);
+  const now=new Date();
+  await db.securityEvent.createMany({data:Array.from({length:32},(_,i)=>({
+    actor:a,kind:'qa361',success:false,createdAt:i===31?new Date(Date.now()-31*86400000):now
+  }))});
+  try {
+    const paged=await api('security/events?page=2&failures=true',admin);
+    assert.equal(paged.total,before.total+31);
+    assert.equal(paged.events.length,10);
+    assert.ok(paged.hasNext&&paged.hasPrevious);
+    assert.ok(paged.events.every(e=>!e.success));
+    const last=await api('security/events?page=999&failures=true',admin);
+    assert.equal(last.page,last.pages);
+  }finally{await db.securityEvent.deleteMany({where:{actor:a,kind:'qa361'}})}
+  for(const [route,data] of [['messages',{topic:'QA',content:'Oi'}],['shortcuts',{content:'Rota'}],['links',{url:'https://example.invalid'}]]){
+    const item={...data,title:'Saudação',command:'bomdia'};
+    const saved=await api(route,user,'POST',item,201);
+    assert.equal(saved.command,'bomdia');
+    await api(route,user,'POST',{...item,command:'BOMDIA'},400);
+    await api(route,admin,'POST',item,201);
+
+  }
+  const legacy = { topic: 'QA', title: 'Legado', content: 'Texto', command: 'bomdia' };
+  const old = await db.message.create({data:{...legacy,userId:b}});
+  const updated = await api('messages/'+old.id,user,'PUT',{...legacy,title:'Revisado'});
+  assert.equal(updated.title,'Revisado');
+  assert.equal(await db.message.count({where:{userId:b,command:'bomdia'}}),2);
+  const writes = await Promise.all(['unico','UNICO'].map(command =>
+    fetch('http://127.0.0.1:'+server.address().port+'/messages',{
+      method:'POST',headers:{...require('./browserSession').headers(user),'Content-Type':'application/json'},
+      body:JSON.stringify({...legacy,command})
+    })
+  ));
+  assert.deepEqual(writes.map(r=>r.status).sort(),[201,400]);
+  const rejected = writes.find(r=>r.status===400);
+  assert.match((await rejected.json()).error,/Comando já usado/);
   await api('me','invalid','GET',undefined,401);
   const jwt = require('jsonwebtoken');
   const claims = jwt.decode(user);

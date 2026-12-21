@@ -1,9 +1,10 @@
+import { LoadingIndicator } from './shared/components/LoadingIndicator';
 import {request as apiRequest} from './lib/api.js';
 import React, { useState } from 'react';
 import { 
   UploadCloud, Code, FileCode, Search, ArrowRight, AlertCircle, Key, Info, 
   FileX2, Store, User, CircleDollarSign, PieChart, TrendingDown, Tags, 
-  List, ChevronDown, ChevronUp, Percent, Map, Landmark, Receipt, Loader2,
+  List, ChevronDown, ChevronUp, Percent, Map, Landmark, Receipt,
   Clock, CheckCircle2, Users, MessageSquare, FileArchive, ArrowLeft,
   PackageOpen
 } from 'lucide-react';
@@ -741,7 +742,7 @@ export default function LeitorNfe() {
             <div className="flex flex-col items-center justify-center space-y-4 pointer-events-none">
               <div className={`h-16 w-16 rounded-2xl flex items-center justify-center transition-all duration-300 ${isDragging ? 'bg-[#1FA697]/20 text-[#1FA697] dark:text-[#F2C94C] scale-110' : 'bg-[#175676]/10 dark:bg-[#F2C94C]/10 text-[#175676] dark:text-[#F2C94C]'}`}>
                 {isProcessingXml ? (
-                  <Loader2 className="h-8 w-8 animate-spin" />
+                  <LoadingIndicator size="lg" tone="inherit" label="Processando NF-e" />
                 ) : (
                   <UploadCloud className="h-8 w-8" />
                 )}
@@ -768,7 +769,7 @@ export default function LeitorNfe() {
                   >
                     {isProcessingXml ? (
                       <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <LoadingIndicator size="sm" tone="inherit" label="Processando NF-e" />
                         Processando...
                       </>
                     ) : (

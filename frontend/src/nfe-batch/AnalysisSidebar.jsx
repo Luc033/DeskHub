@@ -1,6 +1,6 @@
+import { LoadingIndicator } from '../shared/components/LoadingIndicator';
 import React from "react";
 import {
-  Loader2,
   PanelLeftClose,
   PanelLeftOpen,
   Play,
@@ -140,7 +140,7 @@ export default function AnalysisSidebar({
               "
             >
               {isAnalyzing ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <LoadingIndicator size="sm" tone="inherit" label="Processando NF-e" />
               ) : (
                 <Play className="h-4 w-4" />
               )}
@@ -218,7 +218,7 @@ export default function AnalysisSidebar({
             >
               {isAnalyzing ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <LoadingIndicator size="sm" tone="inherit" label="Processando NF-e" />
                   Processando...
                 </>
               ) : (

@@ -22,7 +22,7 @@ function snippet(row, { groups, f, query }) {
     for (const t of [...targets])
       for (const value of synonyms.find((pair) => pair.includes(fold(t.value))) || [])
         targets.push({ ...t, value });
-  const order = ['ticket', 'cnpj', 'companyName', 'descricao', 'tratativa', 'notes'];
+  const order = ['clientName','ticket', 'cnpj', 'companyName', 'descricao', 'tratativa', 'notes'];
   for (const { field, value } of targets) {
     for (const k of field ? [field] : order.filter((k) => f.fields.includes(k))) {
       if (!row[k] || typeof row[k] !== 'string') continue;

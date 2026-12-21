@@ -2,6 +2,7 @@ let marker = '';
 export const sessionMarker = () => marker;
 export function setSession(value, notify=false) {
   marker = value || '';
+  globalThis.window?.dispatchEvent?.(new Event('deskhub:session'));
   if (notify) {
     try { localStorage.setItem('deskhub:session-change', crypto.randomUUID()); }
     catch { /* Private browsing may restrict storage. */ }

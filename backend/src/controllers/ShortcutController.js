@@ -1,3 +1,4 @@
+const {saveContent}=require('../lib/templateBindings');
 const prisma = require('../lib/prisma');
 
 module.exports = {
@@ -14,18 +15,7 @@ module.exports = {
     }
   },
 
-  async create(req, res) {
-    try {
-      const { title, content, command } = req.body;
-      const shortcut = await prisma.shortcut.create({
-        data: { title, content, command, userId: req.userId }
-      });
-      return res.status(201).json(shortcut);
-    } catch (error) {
-      require('../utils/logger').error('ShortcutController.js');
-      return res.status(500).json({ error: 'Erro ao criar rota' });
-    }
-  },
+  create(req,res){return saveContent(req,res,'shortcut',true)},
 
   async delete(req, res) {
     try {
@@ -40,20 +30,5 @@ module.exports = {
     }
   },
 
-  async update(req, res) {
-    try {
-      const { id } = req.params;
-      const { title, content, command } = req.body;
-      await prisma.shortcut.updateMany({
-        where: { id, userId: req.userId },
-        data: { title, content, command }
-      });
-      const updated = await prisma.shortcut.findFirst({ where: { id, userId: req.userId } });
-      if (!updated) return res.sendStatus(404);
-      return res.json(updated);
-    } catch (error) {
-      require('../utils/logger').error('ShortcutController.js');
-      return res.status(500).json({ error: 'Erro ao atualizar rota' });
-    }
-  }
+  update(req,res){return saveContent(req,res,'shortcut')}
 };

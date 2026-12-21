@@ -75,6 +75,13 @@ test('Deep Search • contrato HTTP, autorização, filtros, ranking e ciclo de 
     openedAt: new Date('2017-01-01'),
   });
   const foreign = await create({ userId: other, tratativa: 'rejeição 225', category: 'alheia' });
+  const detailNumber = async row => {
+    const response=await fetch(url+'/'+row.id,{headers:headers(user)});
+    assert.equal(response.status,200);
+    return (await response.json()).dailyNumber;
+  };
+  assert.equal(await detailNumber(a),1);
+  assert.equal(await detailNumber(b),1);
   const check = async (q, want, f = {}) => {
     const result = await run(q, f);
     assert.deepEqual(

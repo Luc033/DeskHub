@@ -1,6 +1,7 @@
+import { LoadingIndicator } from '../../../shared/components/LoadingIndicator';
 import {sessionMarker} from '../../../lib/api.js';
 import { useState, useRef, useEffect, useEffectEvent } from 'react';
-import { Info, RefreshCw, LoaderCircle } from 'lucide-react';
+import { Info, RefreshCw } from 'lucide-react';
 import SolidIcon from '../editor/images/SolidIcon';
 import CompanyDetailsDialog from './CompanyDetailsDialog';
 import { apiCall } from '../../../lib/api';
@@ -110,7 +111,7 @@ export default function CompanyIdentity({ form, context, auto, blocked, finalize
   }, [auto, valid, id, blocked, finalized]);
   const warning = !valid || state.message || !form.companyName;
   const text = !cnpj
-    ? 'Razão social indisponível'
+    ? 'Sem CNPJ'
     : !valid
       ? 'CNPJ inválido'
       : state.loading
@@ -130,10 +131,10 @@ export default function CompanyIdentity({ form, context, auto, blocked, finalize
         title={text}
         className={
           'truncate text-sm font-bold ' +
-          (warning ? 'italic text-amber-800 dark:text-amber-300' : 'text-slate-700 dark:text-slate-100')
+          (!cnpj ? 'text-slate-500 dark:text-slate-400' : warning ? 'italic text-amber-800 dark:text-amber-300' : 'text-slate-700 dark:text-slate-100')
         }
       >
-        {text}
+        {state.loading ? form.companyName : text}
       </span>
       {valid && (
         <span className="shrink-0" title={state.reason || action}>
@@ -145,7 +146,7 @@ export default function CompanyIdentity({ form, context, auto, blocked, finalize
             className="p-2 rounded-lg hover:bg-teal-100 dark:hover:bg-slate-700 text-teal-700 dark:text-teal-300 disabled:opacity-60"
           >
             {state.loading ? (
-              <LoaderCircle className="motion-safe:animate-spin" size={16} />
+              <LoadingIndicator size="xs" tone="inherit" label="Consultando dados cadastrais" />
             ) : id ? (
               <SolidIcon icon={Info} />
             ) : (

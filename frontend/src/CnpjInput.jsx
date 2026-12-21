@@ -57,7 +57,6 @@ export default function CnpjInput({ value, onChange, ...props }) {
     <input
       {...props}
       aria-label="CNPJ"
-      autoFocus
       type="text"
       ref={input}
       defaultValue={value}

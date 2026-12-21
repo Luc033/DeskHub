@@ -39,9 +39,25 @@ if($BackupFailed){$report.backup='failed'}
 try {
  $volumes=@(& "$PSScriptRoot/check-storage.ps1" -BackupDirectory $Directory -SkipDocker)
  $report.storage=if('Critico' -in $volumes.Status){'critical'}elseif('Atencao' -in $volumes.Status){'warning'}else{'ok'}
- $job=Start-ThreadJob { docker system df --format json *> $null; $LASTEXITCODE }
+ $report.disks=@(foreach($v in $volumes){
+  @{scope=$v.Scope;free=$v.GB;total=$v.Capacity;used=[math]::Round(100-$v.Percent,1)}
+ })
+ $job=Start-ThreadJob {
+   $rows=docker system df --format json 2>$null
+   if($LASTEXITCODE -eq 0){
+     foreach($row in $rows){
+       $data=ConvertFrom-Json $row
+       if($data.Size -match '^[0-9.]+[kMGT]?B$'){
+         @{category=$data.Type;size=$data.Size}
+       }
+     }
+   }
+ }
  try{
-  if((Wait-Job $job -Timeout 8) -and (Receive-Job $job) -eq 0){$report.docker='ok'}
+  if(Wait-Job $job -Timeout 8){
+    $usage=@(Receive-Job $job)
+    if($usage.Count){$report.docker='ok';$report.usage=$usage}
+  }
  }finally{Remove-Job $job -Force}
 } catch {}
 if($Address -and $RootCertificate){
@@ -51,6 +67,6 @@ if($Address -and $RootCertificate){
  }catch{$report.tls='failed'}
 }
 $temp=Join-Path $destination ([guid]::NewGuid().ToString('N')+'.tmp')
-$report | ConvertTo-Json | Set-Content -LiteralPath $temp
+$report | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $temp
 [IO.File]::Move($temp,(Join-Path $destination 'status.json'),$true)
 [pscustomobject]$report

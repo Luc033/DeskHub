@@ -6,11 +6,20 @@ module.exports = {
     return res.json(await prisma.user.findUniqueOrThrow({where:{id:req.userId},select}));
   },
   async updateSystem(req,res) {
-    const data=req.body ?? {};
+    const {templates={},...data}=req.body??{};
+    const modelKeys={'tratativa-phone':'defaultTratativaPhone','tratativa-ticket':'defaultTratativaTicket'};
+    if(!templates||typeof templates!=='object'||Object.keys(templates).some(k=>!Object.hasOwn(modelKeys,k)||!Object.hasOwn(data,modelKeys[k])))return res.sendStatus(400);
     if (!Object.keys(data).length || Object.entries(data).some(([k,v])=>
       !Object.hasOwn(select,k) || typeof v!=='string' || v.length>2000))
       return res.status(400).json({error:'Tratativas inválidas ou campos não permitidos.'});
-    return res.json(await prisma.user.update({where:{id:req.userId},data,select}));
+    try{
+      const saved=await prisma.$transaction(async tx=>{
+        const row=await tx.user.update({where:{id:req.userId},data,select})
+        await require('../lib/templateBindings').bind(tx,req.userId,Object.entries(modelKeys).map(([id,k])=>[id,row[k],templates[id]?.spans]))
+        return row
+      })
+      return res.json(saved)
+    }catch{return res.status(400).json({error:'Revise os modelos e as variáveis.'})}
   },
   async getGlobal(req,res) {
     const row=await prisma.systemSetting.findUnique({where:{id:'global_config'},select:{sortAlpha:true}});

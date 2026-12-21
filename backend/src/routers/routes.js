@@ -65,6 +65,7 @@ routes.post(
 // ==========================================================
 
 routes.use(authMiddleware);
+routes.use('/studio',require('./studio'));
 routes.use('/security',require('./security'));
 routes.post('/logout', async (req,res) => {
   await require('../lib/prisma').authSession.update({

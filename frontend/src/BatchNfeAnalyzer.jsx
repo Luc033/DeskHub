@@ -1,3 +1,4 @@
+import { LoadingIndicator } from './shared/components/LoadingIndicator';
 import {request as apiRequest} from './lib/api.js';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -5,7 +6,6 @@ import {
   FileArchive,
   Filter,
   Layers3,
-  Loader2,
   Play,
   RotateCw,
   Settings2,
@@ -1373,7 +1373,7 @@ export default function BatchNfeAnalyzer({ onBack }) {
               >
                 {isAnalyzing ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <LoadingIndicator size="sm" tone="inherit" label="Processando NF-e" />
                     Processando...
                   </>
                 ) : (

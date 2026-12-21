@@ -11,7 +11,7 @@ export function Keys({ keys }) {
         const Icon = arrows[part];
         return (
           <Fragment key={i}>
-            {part === '>' ? (
+            {part === '→' ? (
               <ArrowRight size={18} aria-label="depois" />
             ) : ['+', '/'].includes(part) ? (
               part
@@ -42,7 +42,7 @@ export function Help({ dismiss }) {
       wide
       icon={Keyboard}
       title="Atalhos de teclado"
-      description="Use Alt esquerdo. No Ubuntu, prefira Ctrl + Alt + B para copiar a descrição. Para escolher um modelo, pressione Alt + D, solte D e mantenha Alt ao digitar o número."
+      description="Use Alt esquerdo. No Ubuntu, prefira Ctrl + Alt + B para copiar a descrição. Pressione Alt + D, solte Alt e use o teclado numérico em até 2 s. Se o navegador abrir a barra de endereços, use F2 no lugar de Alt + D. Esc cancela. Atalhos vinculados também executam o fluxo. A cópia resolve variáveis. Tab percorre nome, descrição, CNPJ e ticket."
       onDismiss={dismiss}
     >
       {(close) => (

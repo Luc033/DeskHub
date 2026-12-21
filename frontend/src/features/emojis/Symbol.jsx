@@ -1,9 +1,10 @@
+import { LoadingIndicator } from '../../shared/components/LoadingIndicator';
 import SolidIcon from '../attendances/editor/images/SolidIcon';
 import { symbols } from '../attendances/editor/images/iconRegistry';
 import { useCatalog } from './catalog';
 export function Notice() {
   const { loading, error, reload } = useCatalog();
-  if (loading) return <p role="status">Carregando emojis…</p>;
+  if (loading) return <LoadingIndicator label="Carregando emojis" />;
   return error ? (
     <p role="alert" className="p-2 text-sm">
       {error}{' '}

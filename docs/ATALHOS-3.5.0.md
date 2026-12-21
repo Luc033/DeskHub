@@ -10,10 +10,10 @@ Cada conta começa sem atalhos. São dez posições por grupo, de 1 a 9 e depois
 
 | Teclas | Ação |
 |---|---|
-| Alt esquerdo + D | Foca o fim da descrição sem substituir o conteúdo |
-| Alt esquerdo + D, depois Num 0–9 | Aplica a descrição do grupo Numérico |
-| Alt esquerdo + D, depois Shift + Num 0–9 | Grupo Shift |
-| Alt esquerdo + D, depois Ctrl + Shift + Num 0–9 | Grupo Ctrl + Shift |
+| Alt + D ou F2 | Foca o fim da descrição sem substituir o conteúdo |
+| Alt + D → Num 0–9 | Aplica a descrição do grupo Numérico |
+| Alt + D → Shift + Num 0–9 | Grupo Shift |
+| Alt + D → Ctrl + Shift + Num 0–9 | Grupo Ctrl + Shift |
 | Ctrl + Alt esquerdo + C | Copia toda a Tratativa Final em Markdown bruto |
 | Ctrl + Alt esquerdo + V | Copia todas as Anotações Internas em Markdown bruto |
 | Ctrl + Alt esquerdo + F | Copia o CNPJ com máscara |
@@ -23,9 +23,9 @@ Cada conta começa sem atalhos. São dez posições por grupo, de 1 a 9 e depois
 | Ctrl + B / Ctrl + I | Negrito / itálico |
 | Ctrl + Z / Ctrl + Shift + Z | Desfaz / refaz no editor |
 
-Mantenha o Alt esquerdo pressionado entre D e a tecla numérica. Pode soltar D. Uma seleção encerra a sequência. Escape, soltar Alt ou sair da janela também cancelam a sequência. As teclas numéricas superiores ficam livres.
+No modal ativo e editável, pressione Alt esquerdo + D e **solte Alt**. Complete a sequência em até 2 segundos a partir do comando inicial. O símbolo → separa etapas e + indica teclas simultâneas. Esc, digitação comum ou perda de foco cancelam a espera. Você pode começar a escrever imediatamente. Cada sequência executa no máximo um atalho. A captura usa `KeyboardEvent.code` de `Numpad0` a `Numpad9` e deixa os números da fileira superior livres.
 
-O navegador pode reservar Alt + D para a barra de endereço. Windows e certos teclados interceptam Alt + Num ou modificam Shift com Num Lock desligado. Se o aplicativo não receber o evento, use **⚡ Atalhos**. Não há remapeamento automático.
+Se Alt + D abrir a barra de endereço, volte ao modal e substitua a primeira etapa por **F2**, por exemplo **F2 → Shift + Num 3**. Manter Alt pressionado pode acionar códigos nativos do Windows. Se o sistema interceptar o teclado numérico ou alterar os modificadores com Num Lock, use o menu **Atalhos**.
 
 ## 7. Seletor de descrições
 

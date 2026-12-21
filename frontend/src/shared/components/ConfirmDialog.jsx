@@ -1,3 +1,4 @@
+import { LoadingIndicator } from './LoadingIndicator';
 import { useState, useRef } from 'react';
 import PanelDialog from './PanelDialog';
 import { Trash2, History, Clock, AlertTriangle, CheckCircle2, Info } from 'lucide-react';
@@ -66,8 +67,8 @@ export default function ConfirmDialog({
                   disabled={busy || disabled}
                   onClick={() => run(onConfirm)}
                 >
-                  <Icon size={20} />
-                  {busy ? 'Aguarde…' : confirmText}
+                  {busy ? <LoadingIndicator tone="inherit" label="Confirmando" /> : <Icon size={20} />}
+                  {confirmText}
                 </button>
                 {!danger && (
                   <button className="dh-btn" data-initial disabled={busy} onClick={close}>

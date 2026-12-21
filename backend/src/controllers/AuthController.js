@@ -72,10 +72,8 @@ module.exports = {
       }
 
       const ua=req.get('user-agent') || '';
-      const browser = /Edg(A|iOS)?\//.test(ua) ? 'Edge' :
-        /Firefox\/|FxiOS\//.test(ua) ? 'Firefox' :
-        /Chrome\/|CriOS\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Outro';
-      const os=ua.match(/Android|Windows|iPhone|iPad|Mac OS|Linux/)?.[0] || 'Outro';
+      const browser=[[/Edg(A|iOS)?\//,'Edge'],[/OPR\/|Opera/,'Opera'],[/Vivaldi\//,'Vivaldi'],[/SamsungBrowser\//,'Samsung Internet'],[/Brave\//,'Brave'],[/Firefox\/|FxiOS\//,'Firefox'],[/Chromium\//,'Chromium'],[/Chrome\/|CriOS\//,'Chrome'],[/Safari\//,'Safari']].find(([pattern])=>pattern.test(ua))?.[1]||'Outro'
+      const os=/CrOS/.test(ua)?'ChromeOS':ua.match(/Android|Windows|iPhone|iPad|Mac OS|Linux/)?.[0] || 'Outro'
       const token = await sessions.issue(user.id,user.password,browser+' / '+os);
       require('../lib/browserSession').set(res,token);
       req.userId=user.id;

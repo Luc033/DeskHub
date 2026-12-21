@@ -1,3 +1,4 @@
+import { SkeletonList, LoadingIndicator } from '../../../shared/components/LoadingIndicator';
 import { Keys } from './Keys';
 import { useRef, useState } from 'react';
 import { Zap, Keyboard, Pencil, Trash2, Plus } from 'lucide-react';
@@ -7,7 +8,7 @@ import useDescriptionShortcuts from './useDescriptionShortcuts';
 import { groups, types, digits, occupied, firstFree, ordered, keyLabel } from './descriptionShortcuts';
 import './description.css';
 
-function ShortcutForm({ initial, rows, save, dismiss }) {
+export function ShortcutForm({ initial, rows, save, dismiss, automate }) {
   const [draft, set] = useState(initial);
   const [error, report] = useState('');
   const [busy, lock] = useState(false);
@@ -28,8 +29,14 @@ function ShortcutForm({ initial, rows, save, dismiss }) {
     pending.current = true;
     lock(true);
     try {
-      await save(draft);
+      const link = e.nativeEvent.submitter?.value === 'automation';
+      if (link && !draft.id) {
+        automate(draft);
+        return;
+      }
+      const item = await save(draft);
       dismiss();
+      if (link) automate(item);
     } catch (err) {
       report(err.message);
     } finally {
@@ -85,9 +92,15 @@ function ShortcutForm({ initial, rows, save, dismiss }) {
                 ))}
               </select>
             </label>
+            <div className="col-span-2 space-y-2">
+              <Keys keys={keyLabel(draft.modifier,draft.digit)} />
+              <p>Solte Alt antes do número. Prazo de 2 s. F2 também inicia a sequência.</p>
+            </div>
             <label className="col-span-2 flex gap-2">
               <input
                 type="checkbox"
+                role="switch"
+                className="appearance-none rounded-full w-9 h-5 bg-slate-400 checked:bg-emerald-500 p-0.5 after:block after:rounded-full after:w-4 after:h-4 after:bg-white checked:after:translate-x-4"
                 checked={draft.active}
                 onChange={(e) => set({ ...draft, active: e.target.checked })}
               />
@@ -103,11 +116,21 @@ function ShortcutForm({ initial, rows, save, dismiss }) {
             <button className="dh-btn" type="button" onClick={close}>
               Cancelar
             </button>
+            {automate && (
+              <button
+                type="submit"
+                className="dh-btn"
+                value="automation"
+                disabled={busy || taken(draft.digit) || !draft.name.trim() || !draft.description.trim()}
+              >
+                {draft.id ? 'Salvar e abrir automação opcional' : 'Automação opcional'}
+              </button>
+            )}
             <button
               className="dh-btn dh-primary"
               disabled={busy || taken(draft.digit) || !draft.name.trim() || !draft.description.trim()}
             >
-              Salvar atalho
+              {busy && <LoadingIndicator tone="inherit" label="Salvando atalho" />}{draft.pending ? 'Voltar ao fluxo' : 'Salvar atalho'}
             </button>
           </div>
         </form>
@@ -116,7 +139,7 @@ function ShortcutForm({ initial, rows, save, dismiss }) {
   );
 }
 
-export default function DescriptionShortcutSettings({ showToast }) {
+export default function DescriptionShortcutSettings({ showToast, automate }) {
   const { rows, loading, error, reload, save } = useDescriptionShortcuts();
   const [edit, setEdit] = useState(null);
   const [remove, setRemove] = useState(null);
@@ -142,7 +165,7 @@ export default function DescriptionShortcutSettings({ showToast }) {
           <Zap size={19} />
           Atalhos de descrição
         </h3>
-        <span className="text-sm">{rows.length}/30</span>
+        {!loading && !error && <span className="text-sm">{rows.length}/30</span>}
         <button
           type="button"
           className="dh-btn dh-primary ml-auto"
@@ -154,11 +177,12 @@ export default function DescriptionShortcutSettings({ showToast }) {
         </button>
       </header>
       <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">
-        Use Alt esquerdo + D e o teclado numérico no atendimento. Atalhos inativos também reservam a
+        Alt + D → Num 0–9. Solte o Alt esquerdo e use o grupo desejado em até 2 s. Se o navegador interceptar Alt + D, use F2. Atalhos inativos também reservam a
         posição.
       </p>
       {!free && <p>Limite de 30 atalhos atingido. Exclua um para liberar a posição.</p>}
-      {loading && <p>Carregando…</p>}
+      {loading && <SkeletonList label="Carregando atalhos" variant="row" />}
+      {busy && <LoadingIndicator label="Atualizando atalhos" />}
       {(error || message) && (
         <p role="alert">
           {error || message}{' '}
@@ -172,7 +196,7 @@ export default function DescriptionShortcutSettings({ showToast }) {
           </button>
         </p>
       )}
-      <div className="ds-groups grid gap-4 mt-5">
+      {(!loading && !error || rows.length > 0) && <div className="ds-groups grid gap-4 mt-5">
         {Object.entries(groups).map(([key, label]) => (
           <section key={key} data-group={key} className="ds-group">
             <h4 className="flex items-center gap-2 font-bold text-sm">
@@ -254,8 +278,16 @@ export default function DescriptionShortcutSettings({ showToast }) {
             ))}
           </section>
         ))}
-      </div>
-      {edit && <ShortcutForm initial={edit} rows={rows} save={save} dismiss={() => setEdit(null)} />}
+      </div>}
+      {edit && (
+        <ShortcutForm
+          automate={automate}
+          initial={edit}
+          rows={rows}
+          save={save}
+          dismiss={() => setEdit(null)}
+        />
+      )}
       {remove && (
         <ConfirmDialog
           danger

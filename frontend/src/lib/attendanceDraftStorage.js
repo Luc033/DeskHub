@@ -1,59 +1,79 @@
-// As chaves globais v1 não identificam o dono. Nunca ler nem migrá-las automaticamente.
-const key = (id) => 'deskhub:attendance-draft:v2:' + id;
-export function readDraft(userId) {
+const legacy = (id) => 'deskhub:attendance-draft:v2:' + id;
+const prefix = (id) => 'deskhub:attendance-draft:v3:' + encodeURIComponent(id) + ':';
+const key = (d) => prefix(d.userId) + (d.copyId || d.draftId);
+export const recordId = (d) => d.attendanceId || d.draftId;
+function read(k, user) {
   try {
-    const draft = JSON.parse(localStorage.getItem(key(userId)));
+    const d = JSON.parse(localStorage.getItem(k));
     if (
-      draft?.schemaVersion === 2 &&
-      userId &&
-      draft.userId === userId &&
-      draft.draftId &&
-      Number.isInteger(draft.revision) &&
-      draft.form &&
-      ['phone', 'ticket'].includes(draft.attendanceType)
+      user &&
+      d?.userId === user &&
+      [2, 3].includes(d.schemaVersion) &&
+      d.draftId &&
+      Number.isInteger(d.revision) &&
+      d.form &&
+      ['phone', 'ticket'].includes(d.attendanceType) &&
+      (k === key(d) || k === legacy(user))
     )
-      return draft;
+      return d;
   } catch {
-    /* Não restaurar dados corrompidos. */
+    /* Preserve unreadable entries. */
   }
   return null;
 }
-
-function sameRevision(current, draft) {
+const indices = new Set();
+export function drafts(user) {
+  const keys = new Set([legacy(user), ...indices]);
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(prefix(user))) keys.add(k);
+    }
+  } catch {
+    /* Storage unavailable */
+  }
+  return [...keys]
+    .filter((k) => k === legacy(user) || k.startsWith(prefix(user)))
+    .map((k) => read(k, user))
+    .filter(Boolean)
+    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+}
+export const readDraft = (user) => drafts(user).find((d) => !d.copyId) ?? drafts(user)[0] ?? null;
+export function currentDraft(d) {
+  const old = read(legacy(d.userId), d.userId);
+  return read(key(d), d.userId) || (!d.copyId && old?.draftId === d.draftId ? old : null);
+}
+function same(a, b) {
   return (
-    current?.draftId === draft.draftId &&
-    current.revision === draft.revision &&
-    JSON.stringify(current.form) === JSON.stringify(draft.form)
+    a?.draftId === b.draftId &&
+    a.revision === b.revision &&
+    JSON.stringify(a.form) === JSON.stringify(b.form)
   );
 }
-
-export function checkDraft(draft) {
-  const current = readDraft(draft.userId);
-  if (current && !sameRevision(current, draft)) {
-    throw new Error('Rascunho alterado em outra aba. Recarregue a página.');
-  }
+export function checkDraft(d, required = false) {
+  const current = currentDraft(d);
+  if ((current || required) && !same(current, d))
+    throw Error('Conflito de rascunho com outra aba. Compare as versões na recuperação.');
 }
-
-export function saveDraft(draft) {
-  const current = readDraft(draft.userId);
+export function saveDraft(d) {
+  const current = currentDraft(d);
   if (
     current &&
-    (current.draftId !== draft.draftId ||
-      current.revision > draft.revision ||
-      (current.revision === draft.revision && !sameRevision(current, draft)))
-  ) {
-    throw new Error('Outro rascunho está pendente. Recarregue a página.');
-  }
-  localStorage.setItem(key(draft.userId), JSON.stringify(draft));
+    (current.revision > d.revision || (current.revision === d.revision && !same(current, d)))
+  )
+    throw Error('Conflito de rascunho entre abas.');
+  const old = read(legacy(d.userId), d.userId);
+  localStorage.setItem(key(d), JSON.stringify({ ...d, schemaVersion: 3 }));
+  indices.add(key(d));
+  if (!d.copyId && old && same(old, current || {}) && same(read(legacy(d.userId), d.userId), old))
+    localStorage.removeItem(legacy(d.userId));
 }
-
-export function clearDraft(draft) {
-  const current = readDraft(draft.userId);
-  if (!sameRevision(current, draft)) return false;
-  localStorage.removeItem(key(draft.userId));
+export function clearDraft(d) {
+  if (!same(currentDraft(d), d)) return false;
+  localStorage.removeItem(read(key(d), d.userId) ? key(d) : legacy(d.userId));
+  indices.delete(key(d));
   return true;
 }
-
 // randomUUID exige contexto seguro. A versão web também roda em redes locais HTTP.
 export function newDraftId() {
   if (crypto.randomUUID) return crypto.randomUUID();

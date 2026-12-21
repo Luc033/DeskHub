@@ -1,3 +1,4 @@
+import { LoadingIndicator } from '../shared/components/LoadingIndicator';
 import React, {
   useEffect,
   useMemo,
@@ -5,7 +6,6 @@ import React, {
 } from "react";
 import {
   FileArchive,
-  Loader2,
   PanelLeftOpen,
   Play,
   Table2,
@@ -446,7 +446,7 @@ export default function AnalysisResults({
                 dark:text-[#F2C94C]
               "
             >
-              <Loader2 className="h-6 w-6 animate-spin" />
+              <LoadingIndicator size="md" tone="inherit" label="Processando NF-e" />
             </div>
 
             <h3 className="mt-4 text-sm font-black text-slate-700 dark:text-slate-200">

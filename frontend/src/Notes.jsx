@@ -1,3 +1,6 @@
+import { usePendingAction } from './shared/usePendingAction';
+import { ListFeedback, LoadingIndicator } from './shared/components/LoadingIndicator';
+import { useRemoteList } from './shared/useRemoteList';
 import {request as apiRequest} from './lib/api.js';
 import {safeUrl} from './lib/safeUrl';
 import React, { useState, useEffect, useRef } from 'react';
@@ -108,9 +111,11 @@ const MenuBar = ({ editor, onOpenMediaModal }) => {
   );
 };
 
-export default function Notes({ alerts, fetchAlerts, setSelectedNotification, setIsRecadoModalOpen, setRecadoForm, showGlobalToast }) {
+export default function Notes({ alerts, alertState, fetchAlerts, setSelectedNotification, setIsRecadoModalOpen, setRecadoForm, showGlobalToast }) {
+  const { pending, track } = usePendingAction();
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
-  const [notes, setNotes] = useState([]);
+  const list = useRemoteList('/api/notes');
+  const { items: notes, reload: loadNotes } = list;
   const [searchQuery, setSearchQuery] = useState("");
   const [toast, setToast] = useState(null);
 
@@ -159,14 +164,7 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
 
   const showLocalToast = (msg) => { setToast(msg); setTimeout(() => setToast(null), 3000); };
 
-  const loadNotes = async () => {
-    try {
-      const res = await apiRequest(`/api/notes`);
-      if (res.ok) setNotes(await res.json());
-    } catch (error) { console.error("Erro ao carregar notas", error); }
-  };
 
-  useEffect(() => { loadNotes(); }, []);
 
   useEffect(() => {
     if (creatingType && ghostInputRef.current) ghostInputRef.current.focus();
@@ -290,7 +288,7 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
     }
   };
 
-  const renameFolder = async (oldPath, newName) => {
+  const renameFolder = track('folder', async (oldPath, newName) => {
     if (!newName || newName.trim() === "" || oldPath.endsWith(newName)) return;
     const parentPath = oldPath.substring(0, oldPath.lastIndexOf('/'));
     const newPath = parentPath ? `${parentPath}/${newName}` : newName;
@@ -310,10 +308,16 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
     });
 
     if (notesToUpdate.length > 0) {
-      showLocalToast("Atualizando árvore no banco...");
-      for (const note of notesToUpdate) {
-        const updatedCat = note.category === oldPath ? newPath : note.category.replace(`${oldPath}/`, `${newPath}/`);
-        await apiRequest(`/api/notes/${note.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...note, category: updatedCat }) });
+      try {
+        for (const note of notesToUpdate) {
+          const updatedCat = note.category === oldPath ? newPath : note.category.replace(`${oldPath}/`, `${newPath}/`);
+          const response = await apiRequest(`/api/notes/${note.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...note, category: updatedCat }) });
+          if (!response.ok) throw Error();
+        }
+      } catch {
+        showLocalToast("Falha ao atualizar a árvore.");
+        loadNotes();
+        return;
       }
       loadNotes();
       setOpenTabs(prev => prev.map(t => {
@@ -323,7 +327,7 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
       }));
       showLocalToast("Diretório atualizado!");
     }
-  };
+  });
 
   const renameFile = async (id, newTitle) => {
     if (!newTitle || newTitle.trim() === "") return;
@@ -612,6 +616,8 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
                 </div>
              )}
 
+             {pending('folder') && <LoadingIndicator label="Atualizando pastas" />}
+             <ListFeedback list={list} label="anotações" variant="row" />
              {treeData.map((item, i) => {
                const paddingStyle = { paddingLeft: `${(item.level * 16) + 8}px` };
 
@@ -726,8 +732,8 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
                   </button>
                )}
                {activeTabId && (
-                 <button onClick={() => handleSaveNote(currentNote)} className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 text-white rounded text-xs font-bold hover:bg-emerald-700 transition-all shadow-sm">
-                   <Save size={14} /> Salvar
+                 <button disabled={pending('note')} onClick={track('note', () => handleSaveNote(currentNote))} className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 text-white rounded text-xs font-bold hover:bg-emerald-700 transition-all shadow-sm">
+                   {pending('note') ? <LoadingIndicator tone="inherit" label="Salvando anotação" /> : <Save size={14} />} Salvar
                  </button>
                )}
              </div>
@@ -786,7 +792,8 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
               {/* CONTEÚDO: ATIVOS */}
               {alertTab === 'ativos' && (
                 <div className="space-y-3">
-                  {activeAlerts.length === 0 ? (
+                  {alertState === 'loading' && !alerts.length ? <LoadingIndicator label="Consultando avisos" /> :
+                    alertState === 'failed' && !alerts.length ? <p role="alert">Avisos indisponíveis.</p> : activeAlerts.length === 0 ? (
                      <div className="text-center py-10 text-slate-400">Nenhum recado ativo! 🎉</div>
                   ) : (
                     activeAlerts.map(alert => (
@@ -814,7 +821,8 @@ export default function Notes({ alerts, fetchAlerts, setSelectedNotification, se
               {/* CONTEÚDO: ENCERRADOS */}
               {alertTab === 'encerrados' && (
                 <div className="space-y-6">
-                  {Object.keys(groupedClosedAlerts).length === 0 ? (
+                  {alertState === 'loading' && !alerts.length ? <LoadingIndicator label="Consultando histórico" /> :
+                    alertState === 'failed' && !alerts.length ? <p role="alert">Histórico indisponível.</p> : Object.keys(groupedClosedAlerts).length === 0 ? (
                      <div className="text-center py-10 text-slate-400">Histórico limpo.</div>
                   ) : (
                     Object.entries(groupedClosedAlerts).sort(([dateA], [dateB]) => {
