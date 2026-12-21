@@ -125,7 +125,13 @@ test('HTTPS 5173, login, CSRF, duas sessões, abas, clipboard e autosave',
   }
   assert.equal(await action(one,'others'),204);
   assert.equal(await two.evaluate(async()=> (await fetch('/api/me')).status),401);
-  await one.reload();await one.waitForSelector('button .lucide-chevron-down');
+  await one.reload();
+  await one.waitForFunction(() =>
+    document.querySelector('[data-attendance-open="restore"][data-workspace-phase="open"] #attendance-description')?.value === 'teste seguro'
+  );
+  await one.click('.ws-minimize');
+  await one.waitForSelector('[data-attendance-open]', {hidden:true});
+  await one.waitForSelector('button .lucide-chevron-down');
   await one.click('button .lucide-chevron-down');
   await click(one,'Sair da conta');
   await tab.waitForSelector('input[type=email]');
