@@ -348,6 +348,7 @@ for (const firefox of [false, true])
         [false, false, 'emissão de NF-e'],
         [true, false, 'importação de notas de entrada'],
         [true, true, 'renovação do certificado digital'],
+        [false, false, 'emissão de NF-e'],
       ]) {
         await keys(
           alt,
@@ -358,7 +359,22 @@ for (const firefox of [false, true])
         );
         assert.equal(await value(), expected);
       }
-      await wait(80);
+      // Change fields in the same turn as a shortcut, before its next paint.
+      await p.evaluate(async () => {
+        const description = document.querySelector('#attendance-description');
+        for (const code of ['F2', 'Numpad1']) {
+          description.dispatchEvent(new KeyboardEvent('keydown', {
+            code, key: code === 'F2' ? 'F2' : '1', bubbles: true, cancelable: true,
+            ctrlKey: code === 'Numpad1', shiftKey: code === 'Numpad1',
+          }));
+        }
+        document.querySelector('input[placeholder="#5412345"]').focus();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      assert.equal(await value(), 'renovação do certificado digital');
+      assert.equal(await p.evaluate(() => document.activeElement.dataset.field), 'ticket');
+      await p.focus(field);
+      await p.keyboard.press('End');
       await p.keyboard.type(' A');
       assert.equal(await value(), 'renovação do certificado digital A');
       assert.equal(
@@ -465,6 +481,7 @@ for (const firefox of [false, true])
       await p.waitForSelector(card);
       await p.$eval(card, (b) => b.parentElement.parentElement.click());
       await p.waitForSelector('#attendance-description[readonly]');
+      await p.waitForFunction(() => !document.getAnimations().some(a => a.animationName === 'attendance-expand'));
       await checkDescriptionCopy(formatted);
       await copy('KeyV');
       await keys(finish);

@@ -56,9 +56,8 @@ export default function DescriptionShortcutPicker({
     remember(form.descricao ? { before: form.descricao, after: item.description } : null);
     change(item.description);
     close();
-    requestAnimationFrame(() => {
-      if (input.current && !document.querySelector('dialog[open]')) focus();
-    });
+    // Do not reclaim focus on a later frame after the user has moved to another field.
+    if (input.current && !document.querySelector('dialog[open]')) focus();
   }
   function run({ action, group: physical, digit }) {
     if (!action) return switchGroup(physical);
