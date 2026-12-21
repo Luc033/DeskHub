@@ -339,10 +339,11 @@ for (const firefox of [false, true])
     assert.ok(release);
     intercept = (res) => res.status(503).json({ error: 'Falha de comunicação simulada' });
     await replace('629');
-    release();
     await p.waitForFunction(() =>
       document.body.innerText.includes('Falha de comunicação simulada'),
     );
+    // Deliver the delayed request only after the replacement has actually failed.
+    release();
     await wait(350);
     assert.equal(
       await p.$eval('#attendance-description', (el) => el.value),
@@ -350,7 +351,10 @@ for (const firefox of [false, true])
     );
     await shot('370-comunicacao');
     await replace('539');
-    await ready();
+    await ready().catch(async (cause) => {
+      const status = await p.evaluate(() => document.querySelector('[role="status"] .dh-trigger')?.title);
+      throw Error('Retomada após falha de comunicação - ' + status, { cause });
+    });
     await copy('Código 539 - Mensagem B manual');
     await click('Desfazer automação');
     await click('Vínculo pendente · Recalcular');

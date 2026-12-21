@@ -203,6 +203,7 @@ router.post('/:action', async (req, res) => {
       reject('invalid', 'Identificador inválido.', 400);
     key = user + ':' + b.id;
     if (action === 'start' || action === 'load') {
+      if (res.destroyed) return;
       if (!['phone', 'ticket'].includes(b.type) || typeof b.key !== 'string' || b.key.length > 100)
         reject('invalid', 'Evento inválido.', 400);
       if (
@@ -232,6 +233,10 @@ router.post('/:action', async (req, res) => {
       };
       if (action === 'start') {
         leases.set(key, run);
+        // A disconnected caller cannot receive the token or release its lease.
+        res.once('close', () => {
+          if (!res.writableFinished) close(run, 'cancelled');
+        });
         run.timer = setTimeout(() => close(run, 'timeout'), L.total);
         run.timer.unref();
       }
