@@ -82,6 +82,10 @@ export const idOK = (s) =>
 export function ensure(ok, message = 'Configuração inválida') {
   if (!ok) throw Error(message);
 }
+function appendText(left, right) {
+  ensure(left.length + String(right ?? '').length <= 100000, 'Saída excede 100 mil caracteres.');
+  return left + (right ?? '');
+}
 export function bounded(value) {
   const s = String(value ?? '');
   ensure(s.length <= 100000, 'Saída excede 100 mil caracteres.');
@@ -201,10 +205,10 @@ export function resolve(text, spans = [], values, from = 0, to = text.length) {
     i = from;
   for (const s of spans)
     if (s.from >= from && s.to <= to) {
-      out = bounded(out + text.slice(i, s.from) + (own(values, s.id) ? values[s.id] : ''));
+      out = appendText(appendText(out, text.slice(i, s.from)), own(values, s.id) ? values[s.id] : '');
       i = s.to;
     }
-  return spans.length ? bounded(out + text.slice(i, to)) : text.slice(from, to);
+  return spans.length ? appendText(out, text.slice(i, to)) : text.slice(from, to);
 }
 export const compare = (a, op, b = '') =>
   ({
@@ -257,7 +261,7 @@ export function valuesFor(form, meta, vars = [], now = new Date()) {
     if (v.kind === 'field') s = form[v.field] ?? '';
     if (v.kind === 'compose')
       s = v.parts.reduce(
-        (a, p) => bounded(a + (p.ref ? get(p.ref, depth + 1) : (p.text ?? ''))),
+        (a, p) => appendText(a, p.ref ? get(p.ref, depth + 1) : (p.text ?? '')),
         '',
       );
     if (v.kind === 'hours')

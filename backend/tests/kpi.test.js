@@ -568,6 +568,8 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await click('Encerrar pesquisa');
     const trash = '[aria-label="Excluir atendimento de ID interno ' + disposable.number + '"]';
     await page.waitForSelector(trash);
+    // A stale presence marker must not block a saved row after tab closure.
+    await page.evaluate(k=>localStorage.setItem(k,String(Date.now()+120000)), 'dh:editing:'+a+':'+disposable.id+':stale');
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
     await click('Selecionar atendimentos');
     await page.click('[aria-label="Selecionar atendimento de ID interno '+disposable.number+'"]');
@@ -591,6 +593,10 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await page.waitForSelector('dialog[open]', { hidden: true });
     assert.equal(await page.evaluate((s) => document.activeElement.matches(s), trash), true);
     await page.emulateMediaFeatures([]);
+    await page.$eval(trash, b => b.parentElement.parentElement.click());
+    await page.waitForSelector('[data-workspace-phase="open"] .ws-minimize');
+    await page.click('.ws-minimize');
+    await page.waitForSelector('.ws-dock');
     await page.click(trash);
     await wait('Excluir atendimento?');
     await page.waitForSelector('dialog[open]');
@@ -603,6 +609,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     await page.click(trash);
     await click('Excluir atendimento');
     await page.waitForSelector(trash, { hidden: true });
+    await page.waitForSelector('.ws-dock',{hidden:true});
     assert.equal(await prisma.attendance.count({ where: { id: disposable.id } }), 0);
     await page.waitForFunction(() => document.querySelector('input[type=number]')?.value === '6');
     await new Promise((resolve) => setTimeout(resolve, 1200));

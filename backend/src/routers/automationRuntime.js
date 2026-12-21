@@ -38,6 +38,7 @@ function check(run) {
     reject('timeout', 'Execução encerrada ou expirada.');
 }
 async function read(run, work) {
+  if (busy >= capacity || run.busy) counters.saturation++;
   if (busy >= capacity || run.busy)
     reject('limit', 'Limite de leituras simultâneas. Tente novamente.', 429);
   peak = Math.max(peak, ++busy);
@@ -181,11 +182,57 @@ async function library(query, run, b) {
   };
 }
 
+// Single backend process. Sliding windows store timestamps only, never form data.
+let enabled = true;
+let generation = randomUUID();
+const counters = { frequency: 0, saturation: 0, suspended: 0 };
+const windows = new Map();
+const events = new Map();
+const period = 10000;
+function admit(user, key, b, action) {
+  const now = performance.now();
+  const interactive = ['manual', 'shortcut'].includes(b.trigger);
+  const groups = [
+    ['global', 240], [user, 80], [key, 32],
+    [key + ':' + b.trigger, interactive ? 24 : 16],
+  ];
+  for (const [k, list] of windows) if (now - list.at(-1) >= period) windows.delete(k);
+  for (const [id, time] of events) if (now - time >= L.total) events.delete(id);
+  const buckets = groups.map(([k, limit]) => [
+    k, limit, (windows.get(k) || []).filter(t => now - t < period),
+  ]);
+  if (buckets.some(([,limit,list]) => list.length >= limit)) {
+    counters.frequency++;
+    reject('frequency', 'Muitos disparos. Aguarde alguns segundos.', 429);
+  }
+  for (const [k,,list] of buckets) windows.set(k, [...list, now]);
+  if (action === 'start') {
+    const id = user + ':' + b.eventId;
+    if (events.has(id)) reject('duplicate', 'Evento já recebido.', 409);
+    events.set(id, now);
+  }
+}
+
+router.put('/control', require('../middlewares/auth').requireAdmin, (req, res) => {
+  if (typeof req.body?.enabled !== 'boolean') return res.sendStatus(400);
+  if (req.body.generation !== generation) return res.status(409).json({error:'Atualize o diagnóstico.'});
+  if (enabled !== req.body.enabled) {
+    enabled = req.body.enabled;
+    generation = randomUUID();
+    if (!enabled) {
+      counters.suspended++;
+      for (const run of leases.values()) close(run, 'cancelled');
+    }
+  }
+  res.json({ enabled, generation });
+});
+
 router.get('/metrics', (req, res) => {
   const rows = history.filter((x) => x.user === req.userId);
   res.json({
     rows: rows.map(({ state, ms, queries, sqlMs }) => ({ state, ms, queries, sqlMs })),
     running: [...leases.values()].filter((r) => r.user === req.userId).length,
+    enabled, generation, counters,
     peak,
     capacity,
     busy,
@@ -199,6 +246,11 @@ router.post('/:action', async (req, res) => {
   let key;
   let run;
   try {
+    if (req.get('X-DeskHub-Runtime') !== '2')
+      reject('contract','Atualize o navegador para usar as automações.',409);
+    if (Buffer.byteLength(JSON.stringify(b)) > 8192) reject('invalid','Evento excessivo.',413);
+    if (!enabled && !['load','release'].includes(action))
+      reject('paused','Motor de automações suspenso pelo administrador.',409);
     if (typeof b.id !== 'string' || !uuid.test(b.id))
       reject('invalid', 'Identificador inválido.', 400);
     key = user + ':' + b.id;
@@ -215,6 +267,12 @@ router.post('/:action', async (req, res) => {
           'Já existe uma execução neste atendimento ou o limite de três foi atingido.',
           429,
         );
+      if ((action === 'load') !== (b.trigger === 'load'))
+        reject('invalid','Tipo de operação incompatível.',400);
+      if (typeof b.eventId !== 'string' || !uuid.test(b.eventId) ||
+          !['manual','shortcut','create','lookup','confirm','load'].includes(b.trigger))
+        reject('invalid','Evento inválido.',400);
+      admit(user, key, b, action);
       const start = performance.now();
       run = {
         key,
@@ -233,10 +291,6 @@ router.post('/:action', async (req, res) => {
       };
       if (action === 'start') {
         leases.set(key, run);
-        // A disconnected caller cannot receive the token or release its lease.
-        res.once('close', () => {
-          if (!res.writableFinished) close(run, 'cancelled');
-        });
         run.timer = setTimeout(() => close(run, 'timeout'), L.total);
         run.timer.unref();
       }
@@ -245,6 +299,7 @@ router.post('/:action', async (req, res) => {
       if (!entry || entry.token !== b.token || entry.session !== session)
         reject('stale', 'Execução inválida ou substituída.');
       run = entry;
+      if (run.applied && action !== 'release') reject('duplicate','Resultado já autorizado.',409);
       if (action === 'release') {
         run.queries++;
         close(
@@ -256,7 +311,7 @@ router.post('/:action', async (req, res) => {
       if (run.busy) reject('limit', 'Operação em andamento.', 429);
     }
     res.on('close', () => {
-      if (!res.writableEnded) close(run, 'cancelled');
+      if (!res.writableFinished) close(run, 'cancelled');
     });
     // Count the authenticated session read and reserve the final release.
     if (run.queries >= L.queries - 1) reject('limit', 'Limite de consultas atingido.');
@@ -295,7 +350,8 @@ router.post('/:action', async (req, res) => {
     run.bytes += Buffer.byteLength(JSON.stringify(result));
     if (run.bytes > L.bytes) reject('limit', 'Limite de dados atingido.');
     check(run);
-    if (!res.destroyed) res.json(result);
+    if (action === 'verify' && b.commit === true) run.applied = true;
+    if (!res.destroyed) res.json({ ...result, protocol: 2 });
     else close(run, 'cancelled');
   } catch (e) {
     if (run && !run.busy) close(run, e.issue?.code || 'failed');

@@ -97,7 +97,7 @@ export function useWorkspace(user, onDefer, notify) {
     if (!tabs.length) return;
     owner.current ??= newDraftId();
     const keys = tabs
-      .filter((t) => t.row?.status !== 'finalized')
+      .filter((t) => t.row?.status !== 'finalized' && !info[t.id]?.locked)
       .map((t) => 'dh:editing:' + user + ':' + t.id + ':' + owner.current);
     function renew() {
       for (const k of keys) localStorage.setItem(k, String(Date.now() + 120000));
@@ -108,7 +108,7 @@ export function useWorkspace(user, onDefer, notify) {
       clearInterval(timer);
       for (const k of keys) localStorage.removeItem(k);
     };
-  }, [tabs, user]);
+  }, [tabs, user, info]);
   function choose(id) {
     select(id);
     setPhase(mini || !active ? 'opening' : 'open');

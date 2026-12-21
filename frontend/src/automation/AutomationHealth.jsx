@@ -19,6 +19,29 @@ function Summary({ title, rows }) {
 }
 export default function AutomationHealth() {
   const [data, set] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [message, inform] = useState('');
+  async function toggle() {
+    if (saving || !data?.server) return;
+    setSaving(true);
+    inform('');
+    try {
+      const {enabled, generation} = data.server;
+      const response = await apiCall('/api/studio/runtime/control', {
+        method: 'PUT', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({enabled: !enabled, generation}),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) throw Error();
+      if (enabled) window.dispatchEvent(new Event('deskhub:pause'));
+      inform(enabled ? 'Automações suspensas para todos. Salvamento manual e automático preservados.' : 'Motor reativado. Eventos anteriores não serão repetidos.');
+    } catch {
+      inform('Não foi possível confirmar a alteração. Confira o estado antes de tentar novamente.');
+    } finally {
+      await read();
+      setSaving(false);
+    }
+  }
   async function read() {
     set(null);
     try {
@@ -45,6 +68,26 @@ export default function AutomationHealth() {
       <summary>Motor de automações · atividade recente</summary>
       {server ? (
         <div className="grid gap-2 py-2">
+          {typeof server.enabled === 'boolean' && (
+            <div className="flex flex-wrap items-center gap-3 py-2">
+              <button type="button" role="switch" aria-label="Motor de automações"
+                aria-checked={server.enabled} disabled={saving}
+                title="Suspender ou reativar automações para todas as contas deste servidor"
+                className="group inline-flex items-center gap-2 font-semibold rounded-lg focus-visible:outline-2 focus-visible:outline-teal-500 disabled:opacity-60"
+                onClick={toggle}>
+                <span className="p-1 rounded-full w-11 bg-amber-600 group-aria-checked:bg-teal-600">
+                  <span className="block size-4 rounded-full bg-white group-aria-checked:translate-x-5 motion-safe:transition-transform"/>
+                </span>
+                Motor de automações
+              </button>
+              <strong className={server.enabled ? 'text-teal-700 dark:text-teal-300':'text-amber-800 dark:text-amber-300'}>
+                {server.enabled ? 'Ativo' : 'Suspenso'}
+              </strong>
+              <span className="text-xs">Todas as contas até reativar ou reiniciar o servidor</span>
+              <p role="status">{message}</p>
+            </div>
+          )}
+          {server.counters && <p>Servidor desde o início · {server.counters.frequency} recusas por frequência · {server.counters.saturation} por saturação · {server.counters.suspended} suspensões manuais</p>}
           <Summary title="Navegador nesta sessão" rows={data.local} />
           {!!data.costly.length && (
             <p>
@@ -55,7 +98,7 @@ export default function AutomationHealth() {
           <Summary title="Servidor · concessões desta conta" rows={server.rows} />
           <p>
             {server.running} em execução · {server.rows.reduce((a, b) => a + b.queries, 0)}{' '}
-            consultas contabilizadas · {server.rows.reduce((a, b) => a + b.sqlMs, 0)} ms em
+            consultas lógicas contabilizadas · {server.rows.reduce((a, b) => a + b.sqlMs, 0)} ms em
             operações de banco, incluindo aquisição
           </p>
           <p>

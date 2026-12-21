@@ -311,6 +311,14 @@ for (const firefox of [false, true])
     await p.keyboard.press('Escape');
     await p.waitForSelector('.security-grid [role=tooltip]', { hidden: true });
     await shot('02-seguranca');
+    const engine = '[role="switch"][aria-label="Motor de automações"]';
+    await p.evaluate(()=>[...document.querySelectorAll('summary')].find(x=>x.textContent.includes('Motor de automações')).click());
+    await p.waitForSelector(engine+'[aria-checked=true]');
+    await p.click(engine);
+    await p.waitForSelector(engine+'[aria-checked=false]:enabled');
+    await shot('381-pausa');
+    await p.click(engine);
+    await p.waitForSelector(engine+'[aria-checked=true]:enabled');
     const arrived = verify(await issue(id, null, 'Desconhecido / Linux')).jti;
     await click('Atualizar informações');
     await p.waitForFunction(

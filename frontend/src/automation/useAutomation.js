@@ -258,7 +258,7 @@ export default function useAutomation({
       }
       if (plan.overwrites.length)
         await run.confirm('Substituir ' + plan.overwrites.map((k) => fields[k]).join(', ') + '?');
-      await run.verify();
+      await run.verify(true);
       if (!fresh() || latest.current !== source || id !== requestId.current)
         throw fault('cancelled', 'Edição preservada.');
       run.meter.check();
@@ -285,6 +285,7 @@ export default function useAutomation({
           : e.message;
       if (state === 'blocked') run.show(state, detail, { key: e.key });
       if (
+        ['paused', 'contract', 'frequency', 'duplicate'].includes(state) ||
         state === 'cancelled' ||
         state === 'stale' ||
         state === 'limit' ||

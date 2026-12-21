@@ -199,7 +199,8 @@ for (const firefox of [false, true])
       for (const finalized of [true, false]) {
         await p.click(finalized ? '.dh-results article:not(.progress) h4' : '.dh-results article.progress h4');
         await checkEntrance('card', finalized);
-        if (finalized) await p.click('[data-attendance-open] button .lucide-x');
+        await p.waitForSelector('[data-workspace-phase="open"]');
+        if (finalized) await p.click('.ws-tab[data-active=true] button[aria-label^="Fechar aba"]');
         else await p.mouse.click(4, 4);
         await p.waitForSelector('#attendance-form', {hidden:true});
         await p.waitForSelector('.dh-results mark');
@@ -235,6 +236,12 @@ for (const firefox of [false, true])
       await p.select('[aria-label="Ordenação"]', 'old');
       await p.waitForSelector('.dh-results mark');
       assert.equal((await p.$$('.dh-check')).length, 0);
+      await p.click('.dh-results article h4');
+      await p.waitForSelector('[data-workspace-phase="open"] .ws-minimize');
+      await p.click('.ws-minimize');
+      await p.waitForSelector('.ws-dock');
+      assert.deepEqual(await p.evaluate(()=>window.exits.at(-1)),[true,'0.62s']);
+      assert.equal(await p.evaluate(()=>window.exits.length),3);
       await click('Selecionar atendimentos');
       await p.click('.dh-results article h4');
       await p.click('.dh-results article:nth-child(2) h4');
@@ -265,6 +272,7 @@ for (const firefox of [false, true])
       await p.waitForSelector('dialog [role=alert]');
       assert.equal(await db.attendance.count({ where: { userId: id } }), 3);
       await p.evaluate((key) => localStorage.removeItem(key), draftKey);
+      await p.evaluate(k=>localStorage.setItem(k,String(Date.now()+120000)), 'dh:editing:'+id+':'+first.id+':closed');
       if (firefox)
         await p.evaluate(() => {
           const request = window.fetch;
@@ -277,6 +285,7 @@ for (const firefox of [false, true])
       await click('Excluir 2 atendimentos');
       await p.waitForSelector('dialog', { hidden: true });
       await p.waitForFunction(() => document.querySelectorAll('.dh-results article').length === 1);
+      await p.waitForSelector('.ws-dock',{hidden:true});
       assert.equal(await kpis(), 6);
       await db.attendance.createMany({
         data: Array.from({ length: 25 }, (_, i) => ({
@@ -363,7 +372,7 @@ for (const firefox of [false, true])
       }
       await p.click('.ws-tab[data-active=true] button[aria-label^="Fechar aba"]');
       await p.waitForSelector('#attendance-form', {hidden:true});
-      assert.equal(await p.evaluate(() => window.exits.length), 3);
+      assert.equal(await p.evaluate(() => window.exits.length), 4);
       assert.deepEqual(errors, []);
     },
   );

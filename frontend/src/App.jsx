@@ -28,10 +28,11 @@ import Emojis from "./Emojis";
 import Categories from "./Categories";
 import Attendances from "./Attendances";
 import Cep from "./Cep";
-import SettingsPage from "./Settings";
-import LeitorNfe from "./LeitorNfe";
-import Notes from "./Notes";
-import Kpi from "./Kpi";
+import { lazy, Suspense } from 'react';
+const SettingsPage = lazy(() => import('./Settings'));
+const LeitorNfe = lazy(() => import('./LeitorNfe'));
+const Notes = lazy(() => import("./Notes"));
+const Kpi = lazy(() => import("./Kpi"));
 
 import { AuthContext } from "./contexts/auth";
 
@@ -576,6 +577,7 @@ function App() {
           {activeMainTab === "cep" && <Cep />}
           {<Attendances visible={activeMainTab==="atendimentos"} key={user.id} recovery={recovery} onConsumed={()=>setRecovery(null)}
             onDefer={center.reload} />}
+          <Suspense fallback={<LoadingIndicator label="Carregando módulo" />} >
           {activeMainTab === "settings" && <SettingsPage navigate={navigate} onGuard={setGuard} />}
           {activeMainTab === "leitor" && <LeitorNfe />}
           {activeMainTab === "notes" && (
@@ -589,6 +591,7 @@ function App() {
             />
           )}
           {activeMainTab === "kpi" && <Kpi key={user.id} />}
+          </Suspense>
           {activeMainTab !== "hub" && activeMainTab !== "quicklinks" && activeMainTab !== "atendimentos" && activeMainTab !== "cep" && activeMainTab !== "settings" && activeMainTab !== "leitor" && activeMainTab !== "notes" && activeMainTab !== "kpi" && (
             <div className="text-center py-12 text-slate-500">Modulo {activeMainTab} em construcao.</div>
           )}

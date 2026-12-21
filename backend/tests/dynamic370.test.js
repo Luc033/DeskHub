@@ -264,6 +264,9 @@ for (const firefox of [false, true])
       });
     await p.evaluate(() => {
       window.longTasks = [];
+      window.qaMutations = 0;
+      window.qaMutationObserver = new MutationObserver(()=>window.qaMutations++);
+      window.qaMutationObserver.observe(document.querySelector('#attendance-form'),{childList:true,subtree:true,characterData:true});
       if (PerformanceObserver.supportedEntryTypes.includes('longtask')) {
         window.qaObserver = new PerformanceObserver((list) =>
           window.longTasks.push(...list.getEntries().map((e) => e.duration)),
@@ -304,6 +307,7 @@ for (const firefox of [false, true])
     await ready();
     await p.focus('#tratativa-textarea');
     await p.keyboard.press('End');
+    const cpu = !firefox && p.metrics ? await p.metrics() : null;
     const typingStart = performance.now();
     await p.keyboard.type(' manual');
     await p.evaluate(
@@ -314,6 +318,8 @@ for (const firefox of [false, true])
     );
     console.log({
       typingToFramesMs: performance.now() - typingStart,
+      taskMs: cpu ? ((await p.metrics()).TaskDuration - cpu.TaskDuration)*1000 : null,
+      domBatches: await p.evaluate(()=>{window.qaMutationObserver.disconnect();return window.qaMutations}),
       longTasks: await p.evaluate(() => {
         window.qaObserver?.disconnect();
         return window.qaObserver ? window.longTasks : null;

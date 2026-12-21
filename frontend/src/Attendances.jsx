@@ -210,29 +210,42 @@ export default function Attendances({visible,recovery,onConsumed,onDefer}) {
   async function confirmDelete(){
     const ids=deletion.rows.map(row=>row.id);
     const pendingDrafts=drafts(user.id);
-    if(Object.keys(localStorage).some(k=>ids.some(id=>k.startsWith('dh:editing:'+user.id+':'+id+':'))&&Number(localStorage.getItem(k))>Date.now()))
-      throw new Error('Feche a edição ativa antes de excluir.');
+    // Presence is not a write lock. Only unsaved data or a live write prevents deletion.
+    if (ids.some(id => w.controls.current.get(id)?.writing()))
+      throw new Error('Aguarde a conclusão do salvamento antes de excluir.');
     if (pendingDrafts.some(d=>ids.includes(recordId(d))))
       throw new Error('Recupere ou descarte o rascunho deste atendimento antes de excluir.');
+    async function reconcileOpenTabs(){
+      const removed=[];
+      for(const {id} of w.tabs){
+        if(!ids.includes(id)) continue;
+        const result=await apiCall('/api/attendances/'+encodeURIComponent(id)).catch(()=>null);
+        if(result?.status===404) removed.push(id);
+      }
+      if(removed.length) w.remove(removed);
+    }
     let res;
     try {
       res=await apiCall('/api/attendances/'+(deletion.bulk?'batch':encodeURIComponent(ids[0])),{
       method:'DELETE',
-      ...(deletion.bulk?{headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,revisions:deletion.rows.map(row=>row.revision)})}:{})
+      ...(deletion.bulk?{headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,revisions:deletion.rows.map(row=>row.revision)})}:{headers:{'If-Match':deletion.rows[0].revision}})
     });
     } catch {
+      await reconcileOpenTabs();
       setAttendances([]);
       await reloadAttendances(selectedDate);
       setDeletion(null);
       return showToast('Resposta perdida. Verifique a lista atualizada antes de repetir.', 'warning');
     }
     if([404,409].includes(res.status)||res.status>=500){
+      await reconcileOpenTabs();
       setAttendances([]);
       await reloadAttendances(selectedDate);
       setDeletion(null);
       return showToast('Confira os registros atualizados antes de repetir a exclusão.', 'warning');
     }
     if(!res.ok)throw new Error('Não foi possível excluir. Confira os registros e tente novamente.');
+    if (w.tabs.some(t=>ids.includes(t.id))) w.remove(ids);
     setAttendances([]);
     setLoadState('loading');
     await reloadAttendances(selectedDate);
@@ -795,7 +808,7 @@ function AttendancePanel({tab,w,active,user,attendances,setAttendances,reloadAtt
  },[isModalOpen,form.clientName,form.companyName,form.descricao,context.dailyNumber,context.openedAt,saveState,saveError,isCurrentlyFinalized,tab.id,update])
  useLayoutEffect(()=>{
  const controls=w.controls.current
- controls.set(tab.id,{close:()=>saveError&&!isCurrentlyFinalized?reviewDraft(false):handleCloseModal(),safe:()=>!isSubmitting&&!closing&&(isCurrentlyFinalized||pristine.current===form||saveState==='Salvo'&&!saveError||JSON.stringify(session.current?.local()?.form)===JSON.stringify(form))})
+ controls.set(tab.id,{writing:()=>isSubmitting||(!isCurrentlyFinalized&&(saveState==='Salvando…'||!!saveError)),close:()=>saveError&&!isCurrentlyFinalized?reviewDraft(false):handleCloseModal(),safe:()=>!isSubmitting&&!closing&&(isCurrentlyFinalized||pristine.current===form||saveState==='Salvo'&&!saveError||JSON.stringify(session.current?.local()?.form)===JSON.stringify(form))})
  return ()=>{controls.delete(tab.id)}
  })
  useLayoutEffect(()=>{

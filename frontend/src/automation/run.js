@@ -98,6 +98,7 @@ export function compose(parts, lib, values, model, key, type) {
       refs = binding(lib, key + '-' + type, add);
     }
     spans = shiftSpans(spans, text.length, text.length, add.length, refs);
+    ensure(text.length + add.length <= 100000, 'Saída excessiva.');
     text = bounded(text + add);
   }
   checkSpans(text, spans);
@@ -424,6 +425,7 @@ export function* program({
           to = 0;
           if (a) text += n.separator || '';
         }
+        ensure(a.length - (to - from) + text.length <= 100000, 'Saída excessiva.');
         let next = bounded(a.slice(0, from) + text + a.slice(to));
         if (!editors.includes(k))
           ensure(!/[\r\n]/.test(next), 'Este campo aceita apenas uma linha.');

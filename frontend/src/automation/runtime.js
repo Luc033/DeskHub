@@ -29,6 +29,7 @@ function recordFailure(flow) {
   const now = performance.now();
   const list = (failures.get(key) || []).filter((t) => now - t < L.window);
   list.push(now);
+  if (list.length > L.failures) list.shift();
   if (failures.size >= L.samples && !failures.has(key)) resumeFlow(failures.keys().next().value);
   failures.set(key, list);
   if (list.length >= L.failures) {
@@ -45,6 +46,7 @@ export function newRun(editor, source, display) {
   const cache = new Map();
   let token;
   const cancel = () => controller.abort(fault('cancelled', 'Execução cancelada.'));
+  globalThis.window?.addEventListener('deskhub:pause', cancel, { signal });
   const onSession = () => {
     if (marker !== sessionMarker()) cancel();
   };
@@ -61,13 +63,15 @@ export function newRun(editor, source, display) {
     try {
       const response = await apiCall('/api/studio/runtime/' + action, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-DeskHub-Runtime':'2' },
         signal: release ? timer.signal : AbortSignal.any([signal, timer.signal]),
         body: JSON.stringify({ ...identity, token, ...extra }),
       });
       const data = await response.json();
       if (!response.ok) throw fault(data.code || 'failed', data.error || 'Operação indisponível.');
       if (data.token) token = data.token;
+      if (!release && (data.protocol !== 2 || (data.lib && data.lib.version !== 1)))
+        throw fault('contract','Versões incompatíveis. Atualize o DeskHub.');
       if (!release) {
         meter.check();
         meter.charge(data);
@@ -93,7 +97,7 @@ export function newRun(editor, source, display) {
       identity = editor.identity();
       const { lib } = await send(
         trigger === 'load' ? 'load' : 'start',
-        { trigger, key: String(key?.id ?? key ?? ''), type, owner },
+        { eventId: crypto.randomUUID(), trigger, key: String(key?.id ?? key ?? ''), type, owner },
         L.hub,
       );
       return lib;
@@ -132,9 +136,9 @@ export function newRun(editor, source, display) {
         );
       });
     },
-    async verify() {
+    async verify(commit = false) {
       await this.settle();
-      await send('verify');
+      await send('verify', { commit });
       meter.check();
     },
     confirm(detail) {
@@ -153,6 +157,7 @@ export function newRun(editor, source, display) {
       });
     },
     async finish(state, label) {
+      globalThis.window?.removeEventListener('deskhub:pause', cancel);
       globalThis.window?.removeEventListener('pagehide', cancel);
       globalThis.window?.removeEventListener('deskhub:session', onSession);
       const { flow } = meter;

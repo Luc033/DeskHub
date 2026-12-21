@@ -1,3 +1,4 @@
+import { matches } from './reconcile.js';
 import { sessionMarker } from './api.js';
 import {
   newDraftId,
@@ -63,13 +64,36 @@ export function attendanceSession(initial) {
     }
   }
 
+  let uncertain;
+  async function reconcileWrite() {
+    if (!uncertain) return;
+    if (!token || token !== sessionMarker()) throw Error('Sessão alterada.');
+    const pending = uncertain;
+    const result = await apiCall('/api/attendances/' + encodeURIComponent(id || initial.draftId), {method:'GET'});
+    if (result.status === 404 && !id && pending.method === 'POST') {
+      uncertain = null;
+      return;
+    }
+    if (!result.ok) throw Error('Falha ao salvar atendimento. Confira a conexão.');
+    const row = await result.json();
+    if (row.id !== (id || initial.draftId) || row.status !== 'in_progress' ||
+        (!matches(pending.body, row) && !matches(base, row)))
+      throw Error('Atendimento alterado ou finalizado. Rascunho preservado.');
+    id = row.id;
+    serverRevision = row.revision;
+    base = Object.fromEntries(Object.keys(latest.form).map(k => [k, row[k]]));
+    uncertain = null;
+    return row;
+  }
   async function send(path, method, body) {
     if (!token || token !== sessionMarker()) throw new Error('Sessão alterada.');
+    uncertain = { method, body };
     const response = await apiCall('/api/attendances' + path, {
       method,
       headers: { 'Content-Type': 'application/json', 'X-DeskHub-Editor':editorId },
       body: JSON.stringify(body),
     });
+    if (!response.ok && response.status < 500) uncertain = null;
     if (response.status === 409 || response.status === 404)
       throw new Error('Atendimento alterado, finalizado ou indisponível. Rascunho preservado.');
     if (
@@ -89,13 +113,16 @@ export function attendanceSession(initial) {
           .filter((k) => k !== 'draftId' && k !== 'type')
           .map((k) => [k, body[k]]),
       );
-    return response.json();
+    const row = await response.json();
+    uncertain = null;
+    return row;
   }
 
   function persist(finalize = false, frozen) {
     const snapshot = latest;
     async function write() {
       if (recordError) throw recordError;
+      const confirmed = await reconcileWrite();
       stage({ sync: 'saving', sending: snapshot.form, frozen: frozen || null });
       const { form, attendanceType: type, draftId } = snapshot;
       if (!id) {
@@ -108,7 +135,7 @@ export function attendanceSession(initial) {
         dailyNumber = row.dailyNumber;
         stage({ attendanceId: id, base });
       }
-      const row = await send('/' + encodeURIComponent(id) + (finalize ? '/finalize' : ''), 'PUT', {
+      const row = !finalize && confirmed && matches(form,confirmed) ? confirmed : await send('/' + encodeURIComponent(id) + (finalize ? '/finalize' : ''), 'PUT', {
         ...(frozen || form),
         type,
         base,

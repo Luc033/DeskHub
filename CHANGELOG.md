@@ -1,5 +1,9 @@
 # Changelog
 
+## [3.8.1] — Estabilidade
+
+- [Exclusão de atendimentos, proteções do motor e carregamento sob demanda](RELEASE-3.8.1.md).
+
 ## [3.8.0] — Intelligent Workspace
 
 - Abas de atendimentos, automações dinâmicas, bloco Aguardar e diagnóstico de execução.

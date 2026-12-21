@@ -164,6 +164,11 @@ module.exports = {
   },
 
   async delete(req, res) {
+    const revision = req.get('If-Match');
+    if (revision !== undefined) {
+      req.body = { ids: [req.params.id], revisions: [revision] };
+      return module.exports.deleteBatch(req, res);
+    }
     try {
       const { id } = req.params;
       const result = await prisma.attendance.deleteMany({

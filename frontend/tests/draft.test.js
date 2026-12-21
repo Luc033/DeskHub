@@ -118,10 +118,30 @@ test('expiração durante PUT, falha na recuperação e reenvio sem novo POST', 
   });
   await assert.rejects(recovered.persist(), /indisponível/);
   assert.deepEqual(readDraft('a').form, form);
-  send.mock.mockImplementation(async () => Response.json(form));
+  send.mock.mockImplementation(async (_, opts) =>
+    Response.json(opts.method === 'PUT' ? form : { ...form, id: 'existing', status: 'in_progress' }));
   await recovered.persist(true);
-  assert.equal(send.mock.callCount(), 3);
-  assert.ok(send.mock.calls.every(({ arguments: args }) => args[1].method === 'PUT'));
+  assert.deepEqual(send.mock.calls.map(({ arguments: args }) => args[1].method), ['PUT','PUT','GET','PUT']);
   assert.equal(readDraft('a'), null);
   assert.equal(readDraft('b').form.notes, 'privado');
+});
+
+test('PUT confirmado depois da perda da resposta não é repetido', async (t) => {
+  setSession('qa');
+  const store = new Map();
+  Object.defineProperty(globalThis,'localStorage',{ configurable:true, value:{
+    getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k),
+  }});
+  const session = attendanceSession({schemaVersion:2,userId:'a',attendanceId:'saved',draftId:'q',attendanceType:'phone',revision:0});
+  session.record({notes:'local'});
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async (_,opts)=>{
+    calls.push(opts.method);
+    if (opts.method==='PUT') throw Error('resposta perdida');
+    return Response.json({id:'saved',status:'in_progress',notes:'local',revision:'12'});
+  });
+  await assert.rejects(session.persist());
+  await session.persist();
+  assert.deepEqual(calls,['PUT','GET']);
+  assert.equal(readDraft('a'),null);
 });

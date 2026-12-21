@@ -75,6 +75,7 @@ for (const [size, chars, hubSize] of [
     times.push(performance.now() - start);
   }
   const used = process.cpuUsage(cpu);
+  const heapDelta = process.memoryUsage().heapUsed - before;
   times.sort((a, b) => a - b);
   console.log({
     size,
@@ -84,8 +85,24 @@ for (const [size, chars, hubSize] of [
     p95: times[37],
     max: times[39],
     cpuMs: (used.user + used.system) / 1000,
-    heapDelta: process.memoryUsage().heapUsed - before,
+    heapDelta,
   });
+  if (global.gc && process.env.QA_SOAK) {
+    const batches = [];
+    for (let pass=0; pass<8; pass++) {
+      global.gc();
+      const initial = process.memoryUsage().heapUsed;
+      let peak = initial;
+      for (let i=0;i<100;i++) {
+        run();
+        peak = Math.max(peak, process.memoryUsage().heapUsed);
+      }
+      await new Promise(resolve => setImmediate(resolve));
+      global.gc();
+      batches.push({ peak:peak-initial, retained:process.memoryUsage().heapUsed });
+    }
+    console.log('soak',size,chars,hubSize,JSON.stringify(batches));
+  }
 }
 
 if (global.gc) {

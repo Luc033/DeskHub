@@ -43,8 +43,8 @@ test('Isolamento, revisão, saturação, duplicidade, orçamento e liberação',
   const send = async (action, body, token = auth, path = 'studio/runtime/') => {
     const res = await fetch(base + path + action, {
       method: body ? 'POST' : 'GET',
-      headers: { ...headers(token), 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      headers: { ...headers(token), 'X-DeskHub-Runtime':'2', 'Content-Type': 'application/json' },
+      body: body && JSON.stringify({eventId:randomUUID(), ...body}),
     });
     return { status: res.status, ...(await res.json()) };
   };
@@ -67,6 +67,7 @@ test('Isolamento, revisão, saturação, duplicidade, orçamento e liberação',
   const initial = await start(id);
   assert.equal(initial.status, 200);
   assert.deepEqual(initial.lib.hub, []);
+  console.log({sqlStartIncludingControl:durations.length, bytesStart:Buffer.byteLength(JSON.stringify(initial))});
   const ctx = { id, token: initial.token };
   assert.equal((await send('verify', ctx, second)).status, 409);
   assert.equal((await start(id, second)).status, 429);
@@ -165,6 +166,35 @@ test('Isolamento, revisão, saturação, duplicidade, orçamento e liberação',
     await send('release', { id: draft, token: replacement.token, state: 'cancelled' }, second);
     console.log('expiry and cross-session takeover verified');
   }
+  const control = async (enabled, generation) => fetch(base+'studio/runtime/control', {
+    method:'PUT', headers:{...headers(auth),'Content-Type':'application/json'},
+    body:JSON.stringify({enabled,generation})
+  });
+  const before = await send('metrics');
+  assert.equal((await control(false,before.generation)).status,403);
+  await db.user.update({where:{id:userId},data:{role:'admin'}});
+  const event = {id:randomUUID(),draft:true,type:'phone',key:'',trigger:'manual',eventId:randomUUID()};
+  const lease = await send('start',event);
+  assert.equal(lease.status,200);
+  const paused = await control(false,before.generation);
+  assert.equal(paused.status,200);
+  assert.equal((await start()).code,'paused');
+  assert.equal((await control(true,before.generation)).status,409);
+  assert.equal((await control(true,(await paused.json()).generation)).status,200);
+  assert.equal((await send('verify',{id:event.id,token:lease.token})).status,409);
+  assert.equal((await send('start',event)).code,'duplicate');
+  const repeat = randomUUID();
+  for (let i=0;i<24;i++) {
+    const request = await start(repeat);
+    assert.equal(request.status,200);
+    const entry = {id:repeat,token:request.token};
+    if (!i) {
+      assert.equal((await send('verify',{...entry,commit:true})).status,200);
+      assert.equal((await send('verify',{...entry,commit:true})).status,409);
+    }
+    await send('release',entry);
+  }
+  assert.equal((await start(repeat)).code,'frequency');
   const metrics = await send('metrics');
   assert.equal(metrics.running, 0);
   assert.ok(metrics.rows.length >= 5);
