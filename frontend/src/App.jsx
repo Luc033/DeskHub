@@ -36,6 +36,9 @@ const Kpi = lazy(() => import("./Kpi"));
 
 import { AuthContext } from "./contexts/auth";
 
+import {useSystemNavigation} from './features/system/navigation';
+import ConsoleContent from './features/console/ConsoleContent';
+
 function App() {
   const { user, logout } = useContext(AuthContext);
 
@@ -43,7 +46,7 @@ function App() {
   function launch(){setIsNotificationsOpen(false);navigate(()=>{center.select(null);center.show(true)})}
   const { pending, track } = usePendingAction();
   const [recovery,setRecovery] = useState(null);
-  const [activeMainTab, setActiveMainTab] = useState("hub");
+  const {activeMainTab,setActiveMainTab,system,selectSystem} = useSystemNavigation(navigate);
   const [guard, setGuard] = useState('');
   const [leave, setLeave] = useState(null);
   function navigate(action) {
@@ -429,7 +432,7 @@ function App() {
 
       {/* HEADER */}
       <header className="bg-white border-b border-slate-200 px-6 flex items-center justify-between shadow-sm z-50 shrink-0 h-16 transition-colors dark:bg-slate-900 dark:border-slate-800 relative">
-        <div className="flex items-center gap-8 h-full">
+        <div className="flex min-w-0 items-center gap-3 xl:gap-8 h-full">
           <button onClick={() => navigate(()=>setActiveMainTab("hub"))} className="flex items-center gap-2 hover:opacity-80 transition-opacity outline-none">
             <img src={logo} alt="Logo DeskHub" className="h-8 w-8 shrink-0" />
             <h1 className="text-xl font-bold tracking-tight dark:text-slate-100">Desk<span className="text-emerald-600 dark:text-emerald-400">Hub</span></h1>
@@ -439,10 +442,10 @@ function App() {
               <button
                 key={item.key}
                 onClick={() => navigate(()=>setActiveMainTab(item.key))}
-                className={"h-full px-4 flex items-center gap-2 border-b-2 transition-all text-sm font-semibold " + (activeMainTab === item.key ? "border-emerald-600 text-emerald-700 bg-emerald-50/50 dark:text-emerald-400 dark:bg-emerald-950/20" : "border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800/50")}
+                className={"h-full px-2 xl:px-4 flex items-center gap-2 border-b-2 transition-all text-sm font-semibold " + (activeMainTab === item.key ? "border-emerald-600 text-emerald-700 bg-emerald-50/50 dark:text-emerald-400 dark:bg-emerald-950/20" : "border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800/50")}
               >
                 {item.key === "hub" ? <HubIcon /> : <item.icon className={"h-4 w-4 " + (activeMainTab === item.key ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500")} strokeWidth={2.5} />}
-                {item.key==='hub'?<span className="sr-only">Hub</span>:item.name}
+                {item.key==='hub'?<span className="sr-only">Hub</span>:<span className="max-xl:sr-only">{item.name}</span>}
               </button>
             ))}
           </nav>
@@ -497,7 +500,7 @@ function App() {
                   <p className="text-xs text-slate-500 dark:text-slate-400">{user?.email}</p>
                 </div>
                 <div className="p-1.5 flex flex-col gap-0.5">
-                  <button onClick={() => { setIsProfileOpen(false); setActiveMainTab("settings"); }} className="w-full flex items-center gap-3 px-3 py-2 text-sm font-semibold text-slate-700 rounded-xl hover:bg-slate-100 transition-colors dark:text-slate-300 dark:hover:bg-slate-800">
+                  <button onClick={() => { setIsProfileOpen(false); navigate(()=>setActiveMainTab("settings")); }} className="w-full flex items-center gap-3 px-3 py-2 text-sm font-semibold text-slate-700 rounded-xl hover:bg-slate-100 transition-colors dark:text-slate-300 dark:hover:bg-slate-800">
                     <Settings size={16} className="text-slate-400 dark:text-slate-500" /> Configuracoes
                   </button>
                   <button onClick={toggleTheme} className="w-full flex items-center justify-between px-3 py-2 text-sm font-semibold text-slate-700 rounded-xl hover:bg-slate-100 transition-colors dark:text-slate-300 dark:hover:bg-slate-800">
@@ -578,7 +581,7 @@ function App() {
           {<Attendances visible={activeMainTab==="atendimentos"} key={user.id} recovery={recovery} onConsumed={()=>setRecovery(null)}
             onDefer={center.reload} />}
           <Suspense fallback={<LoadingIndicator label="Carregando módulo" />} >
-          {activeMainTab === "settings" && <SettingsPage navigate={navigate} onGuard={setGuard} />}
+          {activeMainTab === "settings" && <SettingsPage {...{system,selectSystem}} navigate={navigate} onGuard={setGuard} />}
           {activeMainTab === "leitor" && <LeitorNfe />}
           {activeMainTab === "notes" && (
             <Notes
@@ -604,7 +607,8 @@ function App() {
             <span className="text-[8px] font-bold text-emerald-400 uppercase tracking-widest dark:text-emerald-500">V{version}</span>
             <Terminal size={14} className="text-emerald-400 dark:text-emerald-500" />
           </div>
-          <div className="flex-1 px-4 h-full flex items-center font-mono text-[11px] font-medium tracking-tight text-slate-300 dark:text-slate-400">
+          <div className="flex-1 min-w-0 px-4 h-full flex items-center font-mono text-[11px] font-medium tracking-tight text-slate-300 dark:text-slate-400">
+            <ConsoleContent key={user.id} userId={user.id} blocked={!!displayedAlert || alertState !== 'ready'}>
             {!displayedAlert && alertState === 'loading' ? <LoadingIndicator size="xs" tone="mint" label="Consultando avisos" /> :
              !displayedAlert && alertState === 'failed' ? <span>Avisos indisponíveis.</span> : displayedAlert ? (
               <div
@@ -620,6 +624,7 @@ function App() {
             ) : (
               <span className="text-slate-500">Sistema operacional &mdash; nenhum aviso ativo.</span>
             )}
+            </ConsoleContent>
           </div>
         </footer>
 

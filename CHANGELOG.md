@@ -1,5 +1,10 @@
 # Changelog
 
+## [3.9.0] — System & Console Experience · candidata
+
+- [Sistema em quatro abas, cadastro em modal e Console inferior com acervo compartilhado e histórico individual](RELEASE-3.9.0.md).
+- Migration aditiva obrigatória. Nenhuma alteração de configuração HTTPS.
+
 ## [3.8.1] — Estabilidade
 
 - [Exclusão de atendimentos, proteções do motor e carregamento sob demanda](RELEASE-3.8.1.md).

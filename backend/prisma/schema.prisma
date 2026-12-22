@@ -10,6 +10,8 @@ datasource db {
 // ================= USUÁRIOS E SEGURANÇA =================
 
 model User {
+  consolePreference ConsolePreference?
+  verseHistory BibleHistory[]
   studio AutomationStudio?
   sessions AuthSession[]
   descriptionShortcuts DescriptionShortcut[]
@@ -315,4 +317,76 @@ model AutomationStudio {
   revision Int @default(1)
   configuration Json
   updatedAt DateTime @updatedAt
+}
+
+model ConsolePreference {
+  userId String @id
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  enabled Boolean @default(false)
+  kind String @default("system")
+  minutes Int @default(5)
+  days Int @default(14)
+  abbreviated Boolean @default(false)
+  revision Int @default(0)
+  currentId Int?
+  current BibleVerse? @relation(fields:[currentId],references:[id])
+  token String?
+  until DateTime?
+  confirmed Boolean @default(false)
+}
+
+model BibleTranslation {
+  id String @id
+  name String
+  edition String
+  language String
+  license String
+  attribution String
+  verses BibleVerse[]
+  @@unique([name,edition])
+}
+
+model BibleVerse {
+  id Int @id @default(autoincrement())
+  translationId String
+  translation BibleTranslation @relation(fields:[translationId],references:[id])
+  bookId String
+  bookName String
+  chapter Int
+  verse Int
+  text String
+  provider String
+  acquiredAt DateTime @default(now())
+  enabled Boolean @default(true)
+  history BibleHistory[]
+  current ConsolePreference[]
+  @@unique([translationId,bookId,chapter,verse])
+  @@index([translationId,enabled,id])
+  @@index([text(ops:raw("gin_trgm_ops"))],type:Gin)
+}
+
+model BibleHistory {
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  verseId Int
+  verse BibleVerse @relation(fields:[verseId],references:[id])
+  firstAt DateTime @default(now())
+  lastAt DateTime @default(now())
+  count Int @default(1)
+  @@id([userId,verseId])
+  @@index([userId,lastAt])
+}
+
+model BibleControl {
+  id Int @id
+  config Json @default("{}")
+  revision Int @default(0)
+  stats Json @default("{}")
+  day String @default("")
+  calls Int @default(0)
+  lease String?
+  leaseUntil DateTime?
+  lastCall DateTime?
+  localHits Int @default(0)
+  misses Int @default(0)
 }

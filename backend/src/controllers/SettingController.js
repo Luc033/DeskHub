@@ -36,6 +36,7 @@ module.exports = {
     try {
       const config = await prisma.aiSetting.upsert({where:{id:'ai_config'},create:{id:'ai_config'},update:{}});
       return res.json({
+        status: require('./AiController').status(config),
         id: config.id,
         model: config.model,
         systemPrompt: config.systemPrompt,

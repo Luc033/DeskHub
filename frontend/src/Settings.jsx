@@ -19,25 +19,28 @@ import {
   MessageSquareText,
   Save,
   CheckCircle2,
-  UserPlus,
   Key,
   Bot,
-  Database,
   AlertCircle,
   Upload,
-  Users,
-  Trash2,
   PhoneCall,
   Ticket,
 } from "lucide-react";
 import { AuthContext } from "./contexts/auth";
 
-export default function Settings({navigate,onGuard}) {
+const SystemSettings = lazy(() => import('./features/system/SystemSettings'));
+
+export default function Settings({navigate,onGuard,system,selectSystem}) {
   const { user } = useContext(AuthContext);
-  const isAdmin = user?.role?.toLowerCase() === "admin";
+  const isAdmin = user.role === "admin";
 
   const { pending, track } = usePendingAction();
-  const [activeTab, setActiveTab] = useState("account");
+  const [section, changeSection] = useState("account");
+  const activeTab = system ? "system" : section;
+  function setActiveTab(key) {
+    if (system) selectSystem(null);
+    changeSection(key);
+  }
   const [preset,bind]=useState(null),templates=useRef({})
   function automate(p){bind(p);setActiveTab('studio')}
   const [accountSubTab, setAccountSubTab] = useState("profile");
@@ -45,7 +48,6 @@ export default function Settings({navigate,onGuard}) {
 
   const [profileError, setProfileError] = useState("");
   const [passwordError, setPasswordError] = useState("");
-  const [userError, setUserError] = useState("");
 
   const fileInputRef = useRef(null);
 
@@ -70,50 +72,18 @@ export default function Settings({navigate,onGuard}) {
     confirm: "",
   });
 
-  const [aiSettings, setAiSettings] = useState({
-    geminiKey: "",
-    openaiKey: "",
-    groqKey: "",
-    geminiConfigured: false,
-    openaiConfigured: false,
-    groqConfigured: false,
-    systemPrompt: "",
-  });
-  const [newUserForm, setNewUserForm] = useState({
-    name: "",
-    email: "",
-    password: "",
-    role: "user",
-  });
-
-  const [usersState, setUsersState] = useState('loading');
   const [preferences, setPreferences] = useState('loading');
-  const [aiState, setAiState] = useState('loading');
-  const [usersList, setUsersList] = useState([]);
-
-  // ================= FETCH INICIAL =================
-  const fetchUsers = async () => {
-    try {
-      const res = await apiRequest("/api/users");
-      if (!res.ok) throw Error();
-      const rows = await res.json();
-      if (!Array.isArray(rows)) throw Error();
-      setUsersList(rows);
-      setUsersState('ready');
-    } catch (err) {
-      setUsersState('failed');
-      console.error("Erro ao buscar usuários:", err);
-    }
-  };
-
   useEffect(() => {
+    if(activeTab!=="attendances")return;
+    const controller=new AbortController();
     const localPhone = localStorage.getItem("my_default_tratativa_phone:" + user.id) || "";
     const localTicket = localStorage.getItem("my_default_tratativa_ticket:" + user.id) || "";
     setDefaultTratativas({ phone: localPhone, ticket: localTicket });
 
-    apiRequest("/api/settings/system")
+    apiRequest("/api/settings/system",{signal:controller.signal})
       .then((res) => { if (!res.ok) throw Error(); return res.json(); })
       .then((data) => {
+        if(controller.signal.aborted)return;
         const newTratativas = {
           phone: data.defaultTratativaPhone ?? localPhone,
           ticket: data.defaultTratativaTicket ?? localTicket,
@@ -123,28 +93,10 @@ export default function Settings({navigate,onGuard}) {
         localStorage.setItem("my_default_tratativa_phone:" + user.id, newTratativas.phone);
         localStorage.setItem("my_default_tratativa_ticket:" + user.id, newTratativas.ticket);
       })
-      .catch(() => setPreferences('failed'));
+      .catch(() => {if(!controller.signal.aborted)setPreferences('failed')});
+    return ()=>controller.abort();
 
-    if (isAdmin) {
-      apiRequest("/api/settings/ai")
-        .then((res) => { if (!res.ok) throw Error(); return res.json(); })
-        .then((data) => {
-          setAiState('ready');
-          setAiSettings({
-            geminiKey: "",
-            openaiKey: "",
-            groqKey: "",
-            geminiConfigured: data.geminiKey === '***configured***',
-            openaiConfigured: data.openaiKey === '***configured***',
-            groqConfigured: data.groqKey === '***configured***',
-            systemPrompt: data.systemPrompt || "",
-          });
-        })
-        .catch(() => setAiState('failed'));
-
-      fetchUsers();
-    }
-  }, [isAdmin,user.id]);
+  }, [user.id,activeTab]);
 
   // ================= HANDLERS DE SISTEMA =================
   const handleSaveAttendances = async (e) => {
@@ -169,40 +121,6 @@ export default function Settings({navigate,onGuard}) {
     }
   };
 
-  const handleSaveAiSettings = async (e) => {
-    e.preventDefault();
-    try {
-      const payload = {
-        systemPrompt: aiSettings.systemPrompt,
-      };
-      if (aiSettings.geminiKey !== '') payload.geminiKey = aiSettings.geminiKey;
-      if (aiSettings.openaiKey !== '') payload.openaiKey = aiSettings.openaiKey;
-      if (aiSettings.groqKey !== '') payload.groqKey = aiSettings.groqKey;
-
-      const res = await apiRequest("/api/settings/ai", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setAiSettings(prev => ({
-          ...prev,
-          geminiKey: "",
-          openaiKey: "",
-          groqKey: "",
-          geminiConfigured: data.geminiKey === '***configured***',
-          openaiConfigured: data.openaiKey === '***configured***',
-          groqConfigured: data.groqKey === '***configured***',
-        }));
-        showToast("Configurações da IA atualizadas!");
-      } else showToast('Não foi possível atualizar a IA. Confira os campos.');
-    } catch {
-      showToast("Erro ao salvar configurações da IA.");
-    }
-  };
-
-  // ================= MINHA CONTA: PERFIL =================
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     setProfileError("");
@@ -312,95 +230,6 @@ export default function Settings({navigate,onGuard}) {
   };
 
   // ================= ADMIN: GERENCIAR USUÁRIOS =================
-  const handleCreateUser = async (e) => {
-    e.preventDefault();
-    setUserError("");
-
-    const pwd = newUserForm.password;
-    if (pwd.length < 8)
-      return setUserError("A senha deve ter no mínimo 8 caracteres.");
-    if (!/[A-Z]/.test(pwd))
-      return setUserError("A senha deve ter no mínimo uma letra maiúscula.");
-    if (!/[a-z]/.test(pwd))
-      return setUserError("A senha deve ter no mínimo uma letra minúscula.");
-    if (!/[0-9]/.test(pwd))
-      return setUserError("A senha deve ter no mínimo um número.");
-    if (!/[!@#$%^&*(),.?":{}|<>]/.test(pwd))
-      return setUserError(
-        "A senha deve ter no mínimo um caractere especial (!@#$...).",
-      );
-
-    try {
-      const res = await apiRequest("/api/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newUserForm),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Erro ao cadastrar usuário.");
-
-      showToast(`Usuário ${newUserForm.name} criado com sucesso!`);
-      setNewUserForm({ name: "", email: "", password: "", role: "user" });
-      fetchUsers();
-    } catch (error) {
-      setUserError(error.message);
-    }
-  };
-
-  const handleDeleteUser = async (id, name) => {
-    if (
-      !window.confirm(
-        `Tem certeza absoluta que deseja EXCLUIR o usuário ${name} e todos os seus dados? Esta ação é irreversível.`,
-      )
-    )
-      return;
-
-    try {
-      const res = await apiRequest(`/api/users/${id}`, { method: "DELETE" });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "Erro ao excluir usuário");
-      }
-      showToast("Usuário excluído!");
-      fetchUsers();
-    } catch (e) {
-      setUserError(e.message);
-    }
-  };
-
-  const handleResetPassword = async (id, name) => {
-    const newPassword = window.prompt(
-      `Digite a nova senha provisória para ${name} (Mínimo 8 carac, 1 maiúscula, 1 número, 1 especial):`,
-    );
-    if (!newPassword) return;
-
-    if (
-      newPassword.length < 8 ||
-      !/[A-Z]/.test(newPassword) ||
-      !/[a-z]/.test(newPassword) ||
-      !/[0-9]/.test(newPassword) ||
-      !/[!@#$%^&*(),.?":{}|<>]/.test(newPassword)
-    ) {
-      alert("A senha provisória não atende aos requisitos de segurança.");
-      return;
-    }
-
-    try {
-      const res = await apiRequest(`/api/users/${id}/reset-password`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ newPassword }),
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "Erro ao resetar senha");
-      }
-      showToast(`Senha de ${name} resetada com sucesso!`);
-    } catch (e) {
-      setUserError(e.message);
-    }
-  };
-
   return (
     <div className="flex flex-col md:flex-row gap-4 animate-in fade-in duration-500 w-full max-w-[1980px] mx-auto mt-4 px-4 sm:px-6">
       {toast && (
@@ -431,7 +260,7 @@ export default function Settings({navigate,onGuard}) {
         </button>
 
         <button
-          onClick={() => setActiveTab("kpi")}
+          onClick={() => navigate(()=>setActiveTab("kpi"))}
           className={`flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition-all ${activeTab === "kpi" ? "bg-teal-50 text-teal-800 shadow-sm border border-teal-100 dark:bg-slate-800 dark:border-slate-700 dark:text-[#1FA697]" : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-200"}`}
         >
           <Target size={18} /> KPI
@@ -442,14 +271,12 @@ export default function Settings({navigate,onGuard}) {
           className={'flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm text-left '+(activeTab==='securityCenter'?'bg-teal-50 text-teal-800 dark:bg-slate-800 dark:text-teal-300':'text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800')}>
           <Shield size={18} className="shrink-0"/> Segurança e infraestrutura
         </button>
-        {isAdmin && (
           <button
-            onClick={() => navigate(()=>setActiveTab("system"))}
+            onClick={() => !system && navigate(()=>selectSystem(user.role === "admin" ? "geral" : "console"))}
             className={`flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition-all ${activeTab === "system" ? "bg-white text-[#175676] shadow-sm border border-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:text-[#1FA697]" : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-200"}`}
           >
             <Cpu size={18} /> Sistema
           </button>
-        )}
       </div>
 
       {/* ÁREA DE CONTEÚDO */}
@@ -671,251 +498,10 @@ export default function Settings({navigate,onGuard}) {
 
         {activeTab === "kpi" && <KpiSettings onGuard={onGuard} showToast={showToast} />}
 
-        {/* === ABA: SISTEMA (ADMIN) === */}
-        {activeTab === "system" && isAdmin && (
-          <div className="space-y-12 animate-in fade-in w-full">
-            {/* Secção: Integração IA */}
-            <section className="w-full max-w-5xl">
-              <div className="border-b border-slate-200 pb-3 mb-6 dark:border-slate-700 flex items-center gap-2">
-                <Bot className="text-[#6A2C70] dark:text-[#d8a1de]" />
-                <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200">
-                  Inteligência Artificial — Multi-Provider
-                </h3>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-                Prioridade: <strong>Gemini</strong> → <strong>ChatGPT</strong> → <strong>Llama (Groq)</strong>. Se o Gemini estiver indisponível, o sistema tenta automaticamente o próximo provider.
-              </p>
-              {aiState === 'loading' ? <SkeletonList variant="panel" count={1} label="Carregando configurações de IA" /> : <>
-              {aiState === 'failed' && <p role="alert">Falha ao consultar configurações de IA. Confira os campos antes de salvar.</p>}
-              <form
-                onSubmit={e => track('handleSaveAiSettings', handleSaveAiSettings)(e)}
-                className="space-y-5 w-full"
-              >
-                {/* Gemini */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-green-700 dark:text-green-400 flex items-center gap-1">
-                    Gemini (Google) — Prioridade
-                    {aiSettings.geminiConfigured && <span className="text-[10px] bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300 px-2 py-0.5 rounded-full">configurada</span>}
-                    {aiSettings.geminiConfigured && <button type="button" onClick={() => setAiSettings({...aiSettings, geminiKey: aiSettings.geminiKey===null ? "" : null})}>{aiSettings.geminiKey===null ? "Desfazer remoção" : "Remover ao salvar"}</button>}
-                  </label>
-                  <input
-                    type="password"
-                    placeholder={aiSettings.geminiConfigured ? "••••••••  (chave já configurada)" : "API Key Gemini: AIzaSy..."}
-                    value={aiSettings.geminiKey ?? ""}
-                    onChange={(e) => setAiSettings({ ...aiSettings, geminiKey: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none dark:bg-slate-900/50 dark:border-slate-700 dark:text-slate-200"
-                  />
-                </div>
-
-                {/* ChatGPT */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-blue-700 dark:text-blue-400 flex items-center gap-1">
-                    ChatGPT (OpenAI) — Fallback 1
-                    {aiSettings.openaiConfigured && <span className="text-[10px] bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 px-2 py-0.5 rounded-full">configurada</span>}
-                    {aiSettings.openaiConfigured && <button type="button" onClick={() => setAiSettings({...aiSettings, openaiKey: aiSettings.openaiKey===null ? "" : null})}>{aiSettings.openaiKey===null ? "Desfazer remoção" : "Remover ao salvar"}</button>}
-                  </label>
-                  <input
-                    type="password"
-                    placeholder={aiSettings.openaiConfigured ? "••••••••  (chave já configurada)" : "API Key OpenAI: sk-..."}
-                    value={aiSettings.openaiKey ?? ""}
-                    onChange={(e) => setAiSettings({ ...aiSettings, openaiKey: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none dark:bg-slate-900/50 dark:border-slate-700 dark:text-slate-200"
-                  />
-                </div>
-
-                {/* Groq / Llama */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-orange-700 dark:text-orange-400 flex items-center gap-1">
-                    Llama (Groq) — Fallback 2
-                    {aiSettings.groqConfigured && <span className="text-[10px] bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300 px-2 py-0.5 rounded-full">configurada</span>}
-                    {aiSettings.groqConfigured && <button type="button" onClick={() => setAiSettings({...aiSettings, groqKey: aiSettings.groqKey===null ? "" : null})}>{aiSettings.groqKey===null ? "Desfazer remoção" : "Remover ao salvar"}</button>}
-                  </label>
-                  <input
-                    type="password"
-                    placeholder={aiSettings.groqConfigured ? "••••••••  (chave já configurada)" : "API Key Groq: gsk_..."}
-                    value={aiSettings.groqKey ?? ""}
-                    onChange={(e) => setAiSettings({ ...aiSettings, groqKey: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none dark:bg-slate-900/50 dark:border-slate-700 dark:text-slate-200"
-                  />
-                </div>
-
-                {/* System Prompt */}
-                <textarea
-                  rows="5"
-                  placeholder="Prompt do Sistema (usado por todos os providers)..."
-                  value={aiSettings.systemPrompt}
-                  onChange={(e) =>
-                    setAiSettings({
-                      ...aiSettings,
-                      systemPrompt: e.target.value,
-                    })
-                  }
-                  className="w-full bg-slate-50 border border-slate-200 px-4 py-4 rounded-xl outline-none dark:bg-slate-900/50 dark:border-slate-700 dark:text-slate-200"
-                ></textarea>
-                <button
-                  disabled={pending('handleSaveAiSettings')} aria-busy={pending('handleSaveAiSettings')} type="submit"
-                  className="bg-[#6A2C70] hover:bg-[#4a1e4e] text-white px-8 py-3 rounded-xl text-sm font-bold shadow-sm dark:bg-[#6A2C70]/50 dark:text-[#d8a1de] dark:border dark:border-[#d8a1de]/30 dark:hover:bg-[#6A2C70]"
-                >{pending('handleSaveAiSettings') && <LoadingIndicator tone="inherit" label="Salvando" />}
-                  Atualizar IA
-                </button>
-              </form></>}
-            </section>
-
-            {/* Secção: Gestão de Usuários */}
-            <section className="w-full max-w-5xl">
-              <div className="border-b border-slate-200 pb-3 mb-6 dark:border-slate-700 flex items-center gap-2">
-                <Shield className="text-[#1FA697]" />
-                <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200">
-                  Novo Usuário
-                </h3>
-              </div>
-
-              {userError && (
-                <div className="mb-5 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-xl flex items-center gap-3 text-red-600 dark:text-red-400 text-sm font-bold animate-in slide-in-from-top-2">
-                  <AlertCircle size={18} /> {userError}
-                </div>
-              )}
-
-              <form
-                onSubmit={e => track('handleCreateUser', handleCreateUser)(e)}
-                className="grid grid-cols-1 md:grid-cols-2 gap-5 w-full bg-slate-50 p-6 rounded-2xl border border-slate-200 dark:bg-slate-900/30 dark:border-slate-700"
-              >
-                <input
-                  required
-                  placeholder="Nome Completo"
-                  value={newUserForm.name}
-                  onChange={(e) =>
-                    setNewUserForm({ ...newUserForm, name: e.target.value })
-                  }
-                  className="w-full bg-white border border-slate-200 px-4 py-3 rounded-xl outline-none focus:border-[#1FA697] dark:bg-slate-900/80 dark:border-slate-700 dark:text-slate-200"
-                />
-                <input
-                  type="email"
-                  required
-                  placeholder="E-mail corporativo"
-                  value={newUserForm.email}
-                  onChange={(e) =>
-                    setNewUserForm({ ...newUserForm, email: e.target.value })
-                  }
-                  className="w-full bg-white border border-slate-200 px-4 py-3 rounded-xl outline-none focus:border-[#1FA697] dark:bg-slate-900/80 dark:border-slate-700 dark:text-slate-200"
-                />
-
-                <div>
-                  <input
-                    type="password"
-                    required
-                    placeholder="Senha provisória"
-                    value={newUserForm.password}
-                    onChange={(e) =>
-                      setNewUserForm({
-                        ...newUserForm,
-                        password: e.target.value,
-                      })
-                    }
-                    className="w-full bg-white border border-slate-200 px-4 py-3 rounded-xl outline-none focus:border-[#1FA697] dark:bg-slate-900/80 dark:border-slate-700 dark:text-slate-200"
-                  />
-                  <p className="text-[10px] text-slate-400 mt-1.5 font-medium ml-1">
-                    Requisitos: 8+ caracs, 1 maiúscula, 1 minúscula, 1 número e
-                    1 especial.
-                  </p>
-                </div>
-
-                <select
-                  value={newUserForm.role}
-                  onChange={(e) =>
-                    setNewUserForm({ ...newUserForm, role: e.target.value })
-                  }
-                  className="w-full bg-white border border-slate-200 px-4 py-3 rounded-xl outline-none focus:border-[#1FA697] h-[50px] dark:bg-slate-900/80 dark:border-slate-700 dark:text-slate-200"
-                >
-                  <option value="user">Usuário Padrão</option>
-                  <option value="admin">Administrador</option>
-                </select>
-
-                <div className="md:col-span-2 pt-2 flex justify-end">
-                  <button
-                    disabled={pending('handleCreateUser')} aria-busy={pending('handleCreateUser')} type="submit"
-                    className="bg-[#175676] hover:bg-[#114058] text-white px-8 py-3 rounded-xl text-sm font-bold shadow-sm flex items-center gap-2 dark:bg-[#1FA697] dark:hover:bg-[#188075]"
-                  >{pending('handleCreateUser') ? <LoadingIndicator tone="inherit" label="Salvando" /> : <UserPlus size={18} />} Cadastrar Usuário
-                  </button>
-                </div>
-              </form>
-            </section>
-
-            {/* Secção: Lista de Usuários */}
-            <section className="w-full max-w-5xl mt-12">
-              <div className="border-b border-slate-200 pb-3 mb-6 dark:border-slate-700 flex items-center gap-2">
-                <Users className="text-[#1FA697]" />
-                <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200">
-                  Usuários Cadastrados
-                </h3>
-              </div>
-              <div className="bg-slate-50 rounded-2xl border border-slate-200 dark:bg-slate-900/30 dark:border-slate-700 overflow-hidden">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-100 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400">
-                    <tr>
-                      <th className="px-4 py-3 font-semibold">Nome</th>
-                      <th className="px-4 py-3 font-semibold">E-mail</th>
-                      <th className="px-4 py-3 font-semibold">Nível</th>
-                      <th className="px-4 py-3 font-semibold text-right">
-                        Ações
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-700/50">
-                    {usersList.map((u) => (
-                      <tr
-                        key={u.id}
-                        className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors"
-                      >
-                        <td className="px-4 py-3 text-slate-800 dark:text-slate-200 font-medium">
-                          {u.name}
-                        </td>
-                        <td className="px-4 py-3 text-slate-600 dark:text-slate-400">
-                          {u.email}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase ${u.role === "admin" ? "bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"}`}
-                          >
-                            {u.role}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => handleResetPassword(u.id, u.name)}
-                            className="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 rounded-lg transition-colors dark:hover:bg-amber-500/10"
-                            title="Resetar Senha"
-                          >
-                            <Key size={16} />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteUser(u.id, u.name)}
-                            className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors dark:hover:bg-red-500/10"
-                            title="Excluir Usuário"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                    {usersState !== 'ready' && <tr><td colSpan="4">
-                      {usersState === 'loading' ? <SkeletonList variant="row" label="Carregando usuários" /> : <span role="alert">Falha ao consultar usuários.</span>}
-                    </td></tr>}
-                    {usersState === 'ready' && usersList.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan="4"
-                          className="text-center py-6 text-slate-400"
-                        >
-                          Nenhum usuário encontrado.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </div>
+        {activeTab === "system" && (
+          <Suspense fallback={<SkeletonList variant="panel" count={2} label="Abrindo Sistema" />}>
+            <SystemSettings {...{user, navigate, onGuard, showToast, system, selectSystem}} />
+          </Suspense>
         )}
       </div>
     </div>

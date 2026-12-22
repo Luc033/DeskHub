@@ -39,7 +39,7 @@ module.exports = {
       const hashedPassword = await passwords.hash(password);
 
       const user = await prisma.user.create({
-        data: { name, email, password: hashedPassword, role: 'user' }
+        data: { name, email, password: hashedPassword, role: req.userRole === 'admin' && req.body.role === 'admin' ? 'admin' : 'user' }
       });
 
       const { password: _, ...userWithoutPassword } = user;
@@ -213,7 +213,14 @@ module.exports = {
         return res.status(400).json({ error: 'Você não pode deletar sua própria conta' });
       }
 
-      await prisma.user.delete({ where: { id } });
+      // Serialize competing deletions and recheck the acting admin under the lock.
+      const removed = await prisma.$transaction(async tx => {
+        const admins = await tx.$queryRaw`SELECT id FROM users WHERE role = 'admin' ORDER BY id FOR UPDATE`;
+        if (!admins.some(a => a.id === req.userId)) return false;
+        await tx.user.delete({where:{id}});
+        return true;
+      });
+      if (!removed) return res.sendStatus(403);
       return res.status(204).send();
     } catch (error) {
       logger.error('Erro ao deletar usuário', error);

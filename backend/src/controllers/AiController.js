@@ -39,6 +39,7 @@ async function callGroq(apiKey, prompt) {
 
 // ================= FALLBACK ENGINE =================
 
+const observations = {};
 let active=0;
 const pending=new Map();
 const attempts=[];
@@ -67,9 +68,13 @@ async function categorizeWithFallback(aiConfig, prompt) {
       while(attempts.length && attempts[0]<Date.now()-60000) attempts.shift();
       if (attempts.length>=40) break;
       attempts.push(Date.now());
+      observations[provider.name] = {state:'Testando',at:Date.now(),revision:+aiConfig.updatedAt};
       const category = await provider.fn();
+      observations[provider.name] = {state:'Disponível',at:Date.now(),revision:+aiConfig.updatedAt};
       return { category, provider: provider.name, error: null };
-    } catch {
+    } catch (error) {
+      const state = error.status===401 ? 'Credencial inválida' : error.status===429 ? 'Limite atingido' : 'Indisponível';
+      observations[provider.name]={state,at:Date.now(),revision:+aiConfig.updatedAt};
       continue;
     }
   }
@@ -81,6 +86,9 @@ async function categorizeWithFallback(aiConfig, prompt) {
 
 
 module.exports = {
+  status(config) {
+    return Object.fromEntries(Object.entries(observations).filter(([,o])=>o.revision===+config.updatedAt && Date.now()-o.at<300000));
+  },
   async categorize(req, res) {
     try {
       if(process.env.ALLOW_EXTERNAL_AI!=='true') return res.json({category:'Outros'});

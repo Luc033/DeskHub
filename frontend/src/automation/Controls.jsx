@@ -1,6 +1,6 @@
 import { Timer, Info, ArrowUp, ArrowDown } from 'lucide-react';
-import * as Select from '@radix-ui/react-select';
-import { ChevronDown, Check } from 'lucide-react';
+import {Choice} from '../shared/components/Choice';
+export {Choice};
 import Picker from './Picker';
 import {
   produces,
@@ -29,42 +29,6 @@ export function Input({ label, value, on, type = 'text', ...props }) {
         onChange={(e) => on(type === 'number' ? Number(e.target.value) : e.target.value)}
         {...props}
       />
-    </label>
-  );
-}
-export function Choice({ label, options, value, on, ...props }) {
-  return (
-    <label>
-      {label}
-      <Select.Root value={Object.hasOwn(options, value) ? String(value) : ''} onValueChange={on}>
-        <Select.Trigger className="dh-choice" aria-label={label} {...props}>
-          <Select.Value placeholder="Escolher…" />
-          <Select.Icon>
-            <ChevronDown size={15} />
-          </Select.Icon>
-        </Select.Trigger>
-        <Select.Portal>
-          <Select.Content
-            position="popper"
-            sideOffset={4}
-            collisionPadding={10}
-            className="dh-choice-list"
-          >
-            <Select.Viewport>
-              {Object.entries(options)
-                .filter(([key]) => key)
-                .map(([key, text]) => (
-                  <Select.Item key={key} value={key} data-choice={key} className="dh-option">
-                    <Select.ItemText>{text}</Select.ItemText>
-                    <Select.ItemIndicator>
-                      <Check size={15} />
-                    </Select.ItemIndicator>
-                  </Select.Item>
-                ))}
-            </Select.Viewport>
-          </Select.Content>
-        </Select.Portal>
-      </Select.Root>
     </label>
   );
 }

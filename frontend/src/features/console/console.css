@@ -1,0 +1,58 @@
+.console-verse {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  height: 100%;
+  animation: verse-in 0.35s ease-out;
+  color: #e2e8f0;
+  cursor: help;
+}
+.console-ref {
+  flex-shrink: 0;
+  max-width: 65%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #5eead4;
+}
+.console-credit {
+  position: fixed;
+  bottom: 32px;
+  left: clamp(10px, 10vw, 160px);
+  width: min(570px, 85vw);
+  max-height: 60vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid #334155;
+  border-radius: 14px;
+  background: #0f172a;
+  color: #f1f5f9;
+  font:
+    14px/1.55 Inter,
+    sans-serif;
+  box-shadow: 0 10px 28px #02061733;
+}
+.console-credit strong {
+  color: #5eead4;
+}
+.console-credit small {
+  color: #cbd5e1;
+}
+@keyframes verse-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .console-verse {
+    animation: none;
+  }
+}
