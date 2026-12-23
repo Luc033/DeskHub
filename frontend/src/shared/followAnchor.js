@@ -5,7 +5,7 @@ export function followAnchor(reference, node, placement = 'bottom-start') {
   node.style.visibility = 'hidden';
   const update = async () => {
     const current = ++generation;
-    const { x, y } = await computePosition(reference, node, {
+    const { x, y, placement: side } = await computePosition(reference, node, {
       placement,
       strategy: 'fixed',
       middleware: [
@@ -22,6 +22,11 @@ export function followAnchor(reference, node, placement = 'bottom-start') {
         }),
       ],
     });
+    if (current === generation && node.getAttribute('role') === 'tooltip') {
+      const rect = reference.getBoundingClientRect();
+      node.dataset.side = side.split('-')[0];
+      node.style.setProperty('--tip-x', rect.left + rect.width / 2 - x + 'px');
+    }
     if (current === generation)
       Object.assign(node.style, { left: x + 'px', top: y + 'px', visibility: 'visible' });
   };

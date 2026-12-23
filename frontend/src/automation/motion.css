@@ -1,0 +1,97 @@
+@keyframes dh-status-search {
+  0%,
+  100% {
+    transform: translate(-0.8px, 0.5px);
+  }
+  40% {
+    transform: translate(0.8px, -0.8px);
+  }
+  70% {
+    transform: translate(0.8px, 0.5px);
+  }
+}
+@keyframes dh-status-halo {
+  from {
+    opacity: 0.48;
+    transform: scale(0.84);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.38);
+  }
+}
+@keyframes dh-status-check {
+  0% {
+    transform: scale(0.65);
+    opacity: 0.4;
+  }
+  55% {
+    transform: scale(1.14);
+  }
+}
+.dh-badge-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+.dh-badge-icon svg {
+  width: 15px;
+  height: 15px;
+  overflow: visible;
+}
+.dh-dot-mark {
+  display: inline-flex;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dh-dot-mark {
+    animation: dh-status-in 0.2s ease-out;
+  }
+
+  [data-run-state='io'] .dh-dot-mark {
+    animation: dh-status-search 1.45s ease-in-out infinite;
+  }
+
+  [data-run-state='completed'] .dh-dot-mark {
+    animation: dh-status-check 0.38s ease-out;
+  }
+
+  [data-run-state='completed'] :is(.dh-dot, .dh-badge-icon)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    border: 2px solid var(--tint);
+    animation: dh-status-halo 0.52s ease-out both;
+  }
+
+  :is(.dh-bot, .dh-current)[data-paused] :is(.dh-dot, .dh-badge-icon)::after,
+  :is(.dh-bot, .dh-current)[data-paused] .dh-dot-mark,
+  :is(.dh-bot, .dh-current)[data-paused] .dh-dot-mark * {
+    animation-play-state: paused;
+  }
+}
+
+.dh-motion {
+  display: block;
+  overflow: visible;
+}
+.dh-motion .case,
+.dh-motion .hand {
+  transform-origin: 12px 13.5px;
+}
+.dh-motion .point {
+  transform-origin: 12px 16px;
+}
+.dh-motion .key {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.dh-motion .row {
+  transform-origin: 10px center;
+}

@@ -575,10 +575,10 @@ function App() {
           {activeMainTab === "hub" && activeHubSubTab === "categories" && <Categories searchQuery={hubSearchQuery} refreshKey={hubRefreshKey} />}
           {activeMainTab === "quicklinks" && <QuickLinks />}
           {activeMainTab === "cep" && <Cep />}
-          {<Attendances visible={activeMainTab==="atendimentos"} key={user.id} recovery={recovery} onConsumed={()=>setRecovery(null)}
+          {<Attendances onManage={()=>navigate(()=>setActiveMainTab("automationSettings"))} visible={activeMainTab==="atendimentos"} key={user.id} recovery={recovery} onConsumed={()=>setRecovery(null)}
             onDefer={center.reload} />}
           <Suspense fallback={<LoadingIndicator label="Carregando módulo" />} >
-          {activeMainTab === "settings" && <SettingsPage navigate={navigate} onGuard={setGuard} />}
+          {["settings", "automationSettings"].includes(activeMainTab) && <SettingsPage key={activeMainTab} initialTab={activeMainTab === "automationSettings" ? "studio" : "account"} navigate={navigate} onGuard={setGuard} />}
           {activeMainTab === "leitor" && <LeitorNfe />}
           {activeMainTab === "notes" && (
             <Notes
@@ -592,7 +592,7 @@ function App() {
           )}
           {activeMainTab === "kpi" && <Kpi key={user.id} />}
           </Suspense>
-          {activeMainTab !== "hub" && activeMainTab !== "quicklinks" && activeMainTab !== "atendimentos" && activeMainTab !== "cep" && activeMainTab !== "settings" && activeMainTab !== "leitor" && activeMainTab !== "notes" && activeMainTab !== "kpi" && (
+          {activeMainTab !== "hub" && activeMainTab !== "quicklinks" && activeMainTab !== "atendimentos" && activeMainTab !== "cep" && activeMainTab !== "settings" && activeMainTab !== "automationSettings" && activeMainTab !== "leitor" && activeMainTab !== "notes" && activeMainTab !== "kpi" && (
             <div className="text-center py-12 text-slate-500">Modulo {activeMainTab} em construcao.</div>
           )}
         </div>

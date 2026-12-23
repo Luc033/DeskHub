@@ -4,7 +4,7 @@ const db = require('../lib/prisma');
 const validatePreset = require('../lib/descriptionShortcut');
 const {
   ensure,
-  idOK,
+  idOK, maxHubResults,
   dataKinds, delayMs, limits,
   destinations,
   checkSpans,
@@ -36,6 +36,7 @@ async function library(tx, userId) {
         kind,
         command: r.command,
         title: r.title ?? r.name,
+        ...(table === "message" ? {topic:r.topic} : {}),
         text: r.content ?? r.value ?? r.url,
       });
   }
@@ -165,6 +166,13 @@ function parse(body, lib) {
             list(n.parts || [], 40) &&
             list(n.rules || [], 20),
         );
+        if(n.results!==undefined) {
+          ensure(n.kind==='lookup' && list(n.results,maxHubResults));
+          for(const r of n.results){
+            ensure(r && idOK(r.id) && typeof r.property==='string' && typeof r.name==='string');
+            ensure((r.slot==null||typeof r.slot==='string') && (r.optional==null||typeof r.optional==='boolean') && (r.fallback==null||typeof r.fallback==='string'));
+          }
+        }
         if (n.kind==='delay') ensure(delayMs(n)>0,'Espera inválida. Use de 1 ms a 60 s.');
         if (n.kind === 'action')
           ensure(own(modes, n.mode) && own(fields, n.field) && Array.isArray(n.parts));
@@ -195,7 +203,7 @@ function parse(body, lib) {
           if (p.kind === 'output' || p.kind === 'field')
             ensure(
               typeof p.ref === 'string' &&
-                (!p.port || ['value', 'found', 'item', 'command'].includes(p.port)),
+                (!p.port || ['value','found','item','command','registered','title','topic'].includes(p.port) || (typeof p.port==='string' && p.port.startsWith('result:') && idOK(p.port.slice(7)))),
             );
           if (p.kind === 'text') ensure(typeof p.text === 'string');
           if (p.kind === 'hub' && p.ref) ensure(refs.has(p.ref), 'Item do Hub indisponível.');

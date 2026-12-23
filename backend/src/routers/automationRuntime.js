@@ -88,7 +88,9 @@ async function hub(query, user, refs, kind, command) {
       const filter = kind
         ? Prisma.sql`lower(regexp_replace(normalize(btrim(command), NFD), '[\u0300-\u036f]', '', 'g'))=${command}`
         : Prisma.sql`id IN (${Prisma.join(refs)})`;
-      return Prisma.sql`SELECT id, ${k}::text AS kind, command, ${Prisma.raw(column)} AS text
+      return Prisma.sql`SELECT id, ${k}::text AS kind, command, ${Prisma.raw(column)} AS text,
+       ${table === "Emoji" ? Prisma.sql`name` : Prisma.sql`title`} AS title,
+       ${table === "Message" ? Prisma.sql`topic` : Prisma.sql`NULL::text`} AS topic
        FROM ${Prisma.raw('"' + table + '"')} WHERE "userId"=${user}
        ${table === 'Emoji' ? Prisma.sql`AND "archivedAt" IS NULL` : Prisma.empty} AND ${filter}`;
     });
@@ -96,8 +98,9 @@ async function hub(query, user, refs, kind, command) {
   const rows = await query(
     (tx) => tx.$queryRaw`
     WITH items AS (SELECT * FROM (${Prisma.join(selects, ' UNION ALL ')}) h LIMIT ${kind ? 2 : refs.length + 1}),
-    sized AS (SELECT *,sum(octet_length(text)+coalesce(octet_length(command),0)) OVER () AS bytes FROM items)
-    SELECT id,kind,CASE WHEN bytes<=${L.bytes} THEN command END AS command,
+    sized AS (SELECT *,sum(octet_length(text)+octet_length(title)+coalesce(octet_length(topic),0)+coalesce(octet_length(command),0)) OVER () AS bytes FROM items)
+    SELECT id,kind,CASE WHEN bytes<=${L.bytes} THEN title END AS title,
+      CASE WHEN bytes<=${L.bytes} THEN topic END AS topic,CASE WHEN bytes<=${L.bytes} THEN command END AS command,
       CASE WHEN bytes<=${L.bytes} THEN text END AS text FROM sized`,
   );
   if (rows.some((r) => r.text == null)) reject('limit', 'Resultado do Hub muito grande.');

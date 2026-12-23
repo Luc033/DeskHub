@@ -1,5 +1,7 @@
 import {
   limits,
+  hubResults,
+  hubProperties,
   delayMs,
   produces,
   checkSpans,
@@ -181,7 +183,11 @@ export function* program({
         'Confirmação incompatível com o fluxo atual.',
       );
       m.dynamic = { ...m.dynamic, source: form[confirmed], values: [] };
-    } else if (flow.nodes.some((n) => n.slot) && m.dynamic?.flow === flow.id) delete m.dynamic;
+    } else if (
+      flow.nodes.some((n) => n.slot || n.results?.some((r) => r.slot)) &&
+      m.dynamic?.flow === flow.id
+    )
+      delete m.dynamic;
     let id = resume ? gate.next : flow.first;
     while (id !== 'end') {
       const n = flow.nodes.find((x) => x.id === id);
@@ -254,13 +260,15 @@ export function* program({
           let text = input,
             spans = [],
             item = '',
-            command = '';
+            command = '',
+            record;
           if (n.kind === 'extract') text = extract(input, n);
           if (n.kind === 'transform') text = transform(input, n);
           if (n.kind === 'lookup') {
             lookup ??= createLookup(lib);
             const hit =
               !n.byId && meter.remote ? yield { kind: 'lookup', node: n, input } : lookup(n, input);
+            record = hit.item;
             text = hit.item?.text || '';
             spans = hit.spans;
             item = hit.item?.id || '';
@@ -274,9 +282,11 @@ export function* program({
           const found = n.kind === 'lookup' ? !!item : text !== '';
           if (!found) {
             event.result = 'Ausente';
-            text = n.fallback || '';
+            text = n.results
+              ? n.results.find((r) => r.id === 'primary' && r.property === 'value')?.fallback || ''
+              : n.fallback || '';
             ensure(
-              n.optional || text,
+              n.results || n.optional || text,
               n.kind === 'lookup'
                 ? 'Nenhuma correspondência exata no Hub.'
                 : 'Valor de origem ausente.',
@@ -291,18 +301,51 @@ export function* program({
           budget -= text.length + output.length + input.length;
           ensure(budget >= 0, 'Limite de resultados excedido.');
           const ports = { value: output, found, item, command };
+          const publications = [];
+          const publishedResults = [];
+          if (n.kind === 'lookup') {
+            ports.title = record?.title ?? '';
+            ports.registered = record?.command ?? '';
+            if (n.entity === 'Mensagem') ports.topic = record?.topic ?? '';
+            for (const r of hubResults(n)) {
+              const property = hubProperties(n.entity)[r.property];
+              const raw = !found && r.property === 'value' && n.results ? '' : ports[r.property];
+              const missing = raw == null || raw === '';
+              const value = missing ? r.fallback || '' : raw;
+              ensure(
+                !n.results || !missing || r.optional || value,
+                found
+                  ? 'Propriedade ausente no Hub - ' + property
+                  : 'Nenhuma correspondência exata no Hub.',
+              );
+              const content = r.property === 'value' && found && !missing;
+              if (n.results) {
+                budget -= String(value).length;
+                ensure(budget >= 0, 'Limite de resultados excedido.');
+                ports['result:' + r.id] = value;
+              }
+              publishedResults.push({ property, name: r.name, slot: r.slot, value, missing });
+              if (r.slot)
+                publications.push({
+                  id: r.slot,
+                  text: content ? text : bounded(String(value)),
+                  spans: content ? spans : [],
+                });
+            }
+          } else if (n.slot) publications.push({ id: n.slot, text, spans });
           meter.charge(input, text, ports);
           results.set(n.id, ports);
           event.state = found ? 'success' : text ? 'fallback' : 'absent';
+          if (publishedResults.length) event.results = publishedResults;
           event.ports = ports;
           event.output = output;
-          if (n.slot) {
+          if (publications.length) {
             if (!m.dynamic || m.dynamic.flow !== flow.id) {
               ensure(!m.dynamic, 'Já existe um contexto vinculado. Desvincule antes de trocar.');
               m.dynamic = { flow: flow.id, values: [] };
             }
             cache = null;
-            m.dynamic.values.push({ id: n.slot, text, spans });
+            m.dynamic.values.push(...publications);
           }
           continue;
         }

@@ -282,3 +282,60 @@
 }
 .dh-picker .dh-clear-hub:hover { background: #14b8a622; }
 .dh-picker .dh-clear-hub:focus-visible { outline: 2px solid #0d9488; }
+
+.dh-automation-header{container-type:inline-size;column-gap:8px;padding-block:12px}
+.dh-run-controls,.hub-result-tools{display:flex;align-items:center;gap:6px;min-width:0}
+.dh-run-controls{flex:none;--surface:#f8fafc;--panel:white}
+.dark .dh-run-controls{--surface:#1e293b;--panel:#1e293b}
+.dh-run-controls .dh-bot{position:relative;white-space:nowrap;height:35px;padding:6px 10px;border:1px solid #95d7cc;color:#006a63;background:#edfcf8;transition:background-color .15s,color .15s}
+.dh-run-controls .dh-bot:is(:hover,[aria-expanded=true]){background:#ccfbf1;color:#006a52}
+.dark .dh-run-controls .dh-bot{border-color:#316761;color:#99f6e4;background:#134e4a}
+.dark .dh-run-controls .dh-bot:is(:hover,[aria-expanded=true]){background:#115e59}
+.dh-bot[aria-expanded=true]>.lucide-chevron-down{transform:rotate(180deg)}
+.dh-run-controls .dh-bot:focus-visible{outline-offset:3px}
+.dh-dot,.dh-current{display:inline-flex;align-items:center;justify-content:center;color:var(--ink);background:color-mix(in srgb,var(--tint) 21%,var(--panel))}
+.dark .dh-run-controls :is(.dh-dot,.dh-current){color:var(--light)}
+.dh-dot svg{width:17px;height:17px}
+.dh-dot .dh-loading svg{width:18px;height:18px}
+.dh-dot{position:absolute;top:-10px;right:-10px;width:24px;height:24px;border-radius:50%;box-shadow:0 0 0 2px var(--surface)}
+.dh-dot::before{content:"";position:absolute;inset:-2px;border-radius:50%}
+.dh-current{display:flex;gap:5px;width:fit-content;border-radius:8px;padding:4px 8px;margin:7px 0;font-size:12px;font-weight:600}
+.dh-menu.dh-central{width:min(332px,96vw);max-height:min(75dvh,var(--available-height,75dvh));font-size:13px;overflow-wrap:anywhere;white-space:normal}
+.dh-central section{padding:5px 4px 7px;border-bottom:1px solid #94a3b844;margin-bottom:4px}
+.dh-central h3{font-size:12px;letter-spacing:.02em;font-weight:600;opacity:.78;margin:4px 0 6px}
+.dh-central small{display:block;font-size:12px;opacity:.82}
+.dh-central svg{flex:none}
+.dh-central summary{cursor:pointer;font-weight:500;padding:6px 0}
+.dh-central details>div{font-size:12px;line-height:1.5;margin:4px 0;font-weight:400;overflow-wrap:anywhere}
+.dh-central details strong{font-weight:650}
+.dh-central button span{min-width:0;overflow-wrap:anywhere}
+.dh-central>button{font-weight:600;color:#006a63}
+.dark .dh-central>button:not(:hover,:focus-visible){color:#99f6e4}
+.dh-run-tip{position:fixed;margin:0;inset:auto;overflow:visible;padding:5px 9px;border:0;border-radius:7px;font-size:12px;font-weight:600;background:#1e293b;color:white;pointer-events:none}
+.dark .dh-run-tip{background:#e2e8f0;color:#0f172a}
+.dh-run-tip:after{content:"";position:absolute;width:7px;height:7px;bottom:-3px;left:var(--tip-x,50%);transform:translateX(-50%) rotate(45deg);background:inherit}
+.dh-run-tip[data-side=bottom]:after{top:-3px;bottom:auto}
+@container(max-width:640px){.dh-bot-label{display:none}.dh-run-controls .dh-bot{padding:6px}}
+@keyframes dh-status-in {
+  from { opacity: .3; transform: scale(.88); }
+}
+@media (prefers-reduced-motion:no-preference){.dh-run-tip:popover-open{animation:dh-status-in .18s ease-out}}
+@media(prefers-reduced-motion:reduce){.dh-run-controls .dh-bot{transition:none}}
+.dh-run-controls [data-tone=ok]{--ink:#065f46;--tint:#10b981;--light:#6ee7b7}
+.dh-run-controls [data-tone=info]{--ink:#1e40af;--tint:#60a5fa;--light:#bfdbfe}
+.dh-run-controls [data-tone=teal]{--ink:#115e59;--tint:#14b8a6;--light:#99f6e4}
+.dh-run-controls [data-tone=warn]{--ink:#92400e;--tint:#fbbf24;--light:#fde68a}
+.dh-run-controls [data-tone=neutral]{--ink:#334155;--tint:#94a3b8;--light:#e2e8f0}
+.dh-run-controls [data-tone=error]{--ink:#991b1b;--tint:#fb7185;--light:#fecaca}
+.dh-approval{white-space:normal;overflow-wrap:anywhere;margin:auto;color:#1e293b;background:white;padding:22px;width:min(94vw,420px);border-radius:16px}
+.dh-approval::backdrop{background:#0f172a66}
+.dh-approval h3{font-weight:700;font-size:18px;margin:10px 0}
+.dh-approval p{font-size:14px;margin-bottom:18px}
+.dh-approval button{border:1px solid #94a3b8}
+.dh-approval button:last-child{background:#00796f;color:white;border-color:transparent}
+.dh-approval button:last-child:hover{background:#006a52}
+.dark .dh-approval{background:#1e293b;color:#f1f5f9}
+.hub-results summary{cursor:pointer;font-weight:600;padding:6px 0}
+.hub-result-tools strong{flex:1}
+.hub-result-tools button{padding:5px}
+.hub-results .dh-row{min-width:0;margin:6px 0}

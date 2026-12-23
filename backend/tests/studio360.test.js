@@ -384,6 +384,7 @@ for (const firefox of [false, true])
       });
     await selection();
     assert.deepEqual(await p.evaluate(() => window.copied), []);
+    await p.click('.dh-bot');
     await click('Desfazer automação');
     await wait(450);
     await p.evaluate(() => {

@@ -32,12 +32,12 @@ import {
 } from "lucide-react";
 import { AuthContext } from "./contexts/auth";
 
-export default function Settings({navigate,onGuard}) {
+export default function Settings({navigate,onGuard,initialTab="account"}) {
   const { user } = useContext(AuthContext);
   const isAdmin = user?.role?.toLowerCase() === "admin";
 
   const { pending, track } = usePendingAction();
-  const [activeTab, setActiveTab] = useState("account");
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [preset,bind]=useState(null),templates=useRef({})
   function automate(p){bind(p);setActiveTab('studio')}
   const [accountSubTab, setAccountSubTab] = useState("profile");

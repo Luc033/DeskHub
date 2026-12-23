@@ -205,7 +205,10 @@ export function resolve(text, spans = [], values, from = 0, to = text.length) {
     i = from;
   for (const s of spans)
     if (s.from >= from && s.to <= to) {
-      out = appendText(appendText(out, text.slice(i, s.from)), own(values, s.id) ? values[s.id] : '');
+      out = appendText(
+        appendText(out, text.slice(i, s.from)),
+        own(values, s.id) ? values[s.id] : '',
+      );
       i = s.to;
     }
   return spans.length ? appendText(out, text.slice(i, to)) : text.slice(from, to);
@@ -304,6 +307,48 @@ export const dataKinds = {
   switch: 'Múltiplos casos',
   stop: 'Interromper',
 };
+export const maxHubResults = 8;
+export function hubProperties(entity) {
+  const label = { Mensagem: 'Conteúdo', Rota: 'Conteúdo', Emoji: 'Emoji', Link: 'URL' }[entity];
+  return {
+    value: label || 'Valor',
+    title: entity === 'Emoji' ? 'Nome' : 'Título',
+    ...(entity === 'Mensagem' ? { topic: 'Categoria' } : {}),
+    registered: 'Comando cadastrado',
+    command: 'Comando utilizado',
+    item: 'ID do item',
+    found: 'Encontrado',
+  };
+}
+// Single-output definitions stay untouched until the user edits their results.
+export function hubResults(n) {
+  return (
+    n.results ?? [
+      {
+        id: 'primary',
+        property: 'value',
+        name: n.name,
+        slot: n.slot,
+        optional: n.optional,
+        fallback: n.fallback,
+      },
+    ]
+  );
+}
+export function outputChoices(n) {
+  const base = { value: 'Valor', found: 'Encontrado (true / false)' };
+  if (n.kind !== 'lookup') return base;
+  return {
+    ...hubProperties(n.entity),
+    ...base,
+    ...Object.fromEntries(
+      (n.results || []).map((r) => [
+        'result:' + r.id,
+        r.name + ' · ' + (hubProperties(n.entity)[r.property] || 'Inválida'),
+      ]),
+    ),
+  };
+}
 export const produces = (n) => ['extract', 'transform', 'assign', 'lookup'].includes(n?.kind);
 export const destinations = (n) => [
   n.next,
@@ -370,17 +415,37 @@ function inspectData(flow, lib, fail) {
       }
     }
     if (produces(n)) {
-      if (n.parts?.some((p) => p.kind === 'field' && p.ref === n.field && n.slot))
-        bad('Não use um resultado como a própria origem.');
-      if (!nameOK(n.name) || names.has(n.name) || native.includes(n.name))
-        bad('Use um nome de saída único em minúsculas.');
-      names.add(n.name);
-      if (n.slot) {
-        if (slots.has(n.slot) || !lib.vars.some((v) => v.kind === 'slot' && v.id === n.slot))
-          bad('Escolha um vínculo disponível, sem escrita duplicada.');
-        slots.add(n.slot);
-        if (waits.length && !after.has(n.id)) bad('Publique vínculos depois da confirmação.');
+      const outputs = n.kind === 'lookup' ? hubResults(n) : [n];
+      if (!Array.isArray(outputs) || !outputs.length || outputs.length > maxHubResults) {
+        bad('Configure de 1 a 8 resultados.');
+        continue;
       }
+      const ids = new Set();
+      for (const r of outputs) {
+        if (n.kind === 'lookup') {
+          if (!r || !idOK(r.id) || ids.has(r.id)) {
+            bad('Identificador de resultado inválido ou repetido.');
+            continue;
+          }
+          ids.add(r.id);
+          if (!own(hubProperties(n.entity), r.property))
+            bad('Propriedade incompatível com o catálogo.');
+          if (r.fallback && r.property === 'found')
+            bad('Encontrado é booleano e não aceita texto alternativo.');
+        }
+        if (n.parts?.some((p) => p.kind === 'field' && p.ref === n.field && r.slot))
+          bad('Não use um resultado como a própria origem.');
+        if (!nameOK(r.name) || names.has(r.name) || native.includes(r.name))
+          bad('Use um nome de saída único em minúsculas.');
+        names.add(r.name);
+        if (r.slot) {
+          if (slots.has(r.slot) || !lib.vars.some((v) => v.kind === 'slot' && v.id === r.slot))
+            bad('Escolha um vínculo disponível, sem escrita duplicada.');
+          slots.add(r.slot);
+          if (waits.length && !after.has(n.id)) bad('Publique vínculos depois da confirmação.');
+        }
+      }
+      if (slots.size > 50) bad('Limite de 50 vínculos por atendimento.');
     }
     if (n.kind === 'extract') {
       if (
@@ -431,13 +496,12 @@ function inspectData(flow, lib, fail) {
     for (const p of parts) {
       if (p.kind === 'output') {
         const src = available.find((x) => x.id === p.ref);
-        if (
-          !src ||
-          !['value', 'found', ...(src.kind === 'lookup' ? ['command', 'item'] : [])].includes(
-            p.port || 'value',
-          )
-        )
-          bad('Saída indisponível em um dos caminhos desta etapa.');
+        if (!src || !own(outputChoices(src), p.port || 'value'))
+          bad(
+            'Saída indisponível em um dos caminhos desta etapa. Revise ' +
+              (n.name || n.field || dataKinds[n.kind] || n.id) +
+              '.',
+          );
       } else if (p.kind === 'field' && !own(fields, p.ref)) bad('Campo de origem inválido.');
       else if (p.kind === 'variable' && !catalog(lib.vars).some((v) => v.id === p.ref))
         bad('Variável indisponível.');

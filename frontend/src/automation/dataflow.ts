@@ -1,19 +1,45 @@
 export type Part =
   | { kind: 'text'; text: string }
   | { kind: 'field' | 'variable' | 'hub'; ref: string }
-  | { kind: 'output'; ref: string; port?: 'value' | 'command' | 'item' | 'found' };
+  | { kind: 'output'; ref: string; port?: HubPort | `result:${string}` };
 type Span = { from: number; to: number; id: string; token: string };
 type Content = { text: string; spans: Span[] };
-type Item = { id: string; kind: string; command?: string; text: string };
+type Item = {
+  id: string;
+  kind: string;
+  command?: string;
+  title?: string;
+  topic?: string;
+  text: string;
+};
 type Library = { hub: Item[]; bindings?: Record<string, Content> };
 type Options = { method: string; left?: string; right?: string; index?: number; count?: number };
-export type Ports = { value: string; found: boolean; item?: string; command?: string };
+type HubPort = 'value' | 'command' | 'item' | 'found' | 'title' | 'topic' | 'registered';
+export type HubResult = {
+  id: string;
+  property: HubPort;
+  name: string;
+  slot?: string;
+  optional?: boolean;
+  fallback?: string;
+};
+export type Ports = {
+  value: string;
+  found: boolean;
+  item?: string;
+  command?: string;
+  title?: string;
+  topic?: string;
+  registered?: string;
+  [key: `result:${string}`]: string | boolean;
+};
 export type DataNode = Options & {
   id: string;
   kind: 'extract' | 'transform' | 'assign' | 'lookup' | 'switch' | 'stop' | 'await';
   parts: Part[];
   slot?: string;
-  entity?: string;
+  entity?: 'Mensagem' | 'Rota' | 'Link' | 'Emoji';
+  results?: HubResult[];
   byId?: boolean;
   ref?: string;
   fallback?: string;
@@ -103,6 +129,7 @@ export function createLookup(lib: Library) {
 export function readPort(p: Extract<Part, { kind: 'output' }>, outputs: Map<string, Ports>) {
   const ports = outputs.get(p.ref);
   if (!ports) throw Error('Resultado indisponível neste caminho.');
+  if (!Object.hasOwn(ports, p.port || 'value')) throw Error('Saída removida.');
   const value = ports[p.port || 'value'];
   if (value === undefined) throw Error('Porta indisponível.');
   return String(value);

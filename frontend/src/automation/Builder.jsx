@@ -123,7 +123,12 @@ export default function Builder({ lib, preset, save, guard, busy }) {
         (n.kind === 'delay'
           ? 'Aguardar ' + n.duration + ' ' + n.unit
           : dataKinds[n.kind]
-            ? dataKinds[n.kind] + (n.name ? ' · ' + n.name : '')
+            ? n.kind === 'lookup'
+              ? 'Consultar Hub · ' +
+                (n.results?.length ?? 1) +
+                ' ' +
+                ((n.results?.length ?? 1) === 1 ? 'resultado' : 'resultados')
+              : dataKinds[n.kind] + (n.name ? ' · ' + n.name : '')
             : n.kind === 'if'
               ? n.rules
                   .map(
@@ -454,7 +459,21 @@ export default function Builder({ lib, preset, save, guard, busy }) {
             add(
               node.kind === 'action' || node.kind === 'if'
                 ? node
-                : { ...node, slot: '', name: 'saida_' + (flow.nodes.length + 1) },
+                : {
+                    ...node,
+                    slot: '',
+                    name: 'saida_' + (flow.nodes.length + 1),
+                    ...(node.results
+                      ? {
+                          results: node.results.map((r, i) => ({
+                            ...r,
+                            id: uid(),
+                            slot: '',
+                            name: 'saida_' + (flow.nodes.length + 1) + '_' + (i + 1),
+                          })),
+                        }
+                      : {}),
+                  },
             )
           }
           connect={(edge, id) =>
