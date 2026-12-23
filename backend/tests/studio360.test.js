@@ -478,7 +478,7 @@ for (const firefox of [false, true])
     await shot('361-tools-dark');
     await p.waitForSelector('[data-internal-id]');
     await p.reload();
-    await p.waitForSelector('[data-attendance-open=restore]')
+    await p.waitForSelector('[data-attendance-open=restore][data-workspace-phase=open]')
     assert.equal(await p.$eval('#attendance-client',el=>el.value),'Lia')
     await p.click('.ws-tab[data-active=true] button[aria-label^="Fechar aba"]')
     await p.waitForSelector('#attendance-form',{hidden:true})
