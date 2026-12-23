@@ -87,7 +87,7 @@ test('HTTPS 5173, login, CSRF, duas sessões, abas, clipboard e autosave',
   await click(one,'Segurança e infraestrutura');
   await one.waitForFunction(()=>document.body.innerText.includes('Este dispositivo'));
   await one.waitForFunction(()=>document.body.innerText.includes('Última atividade aproximada'));
-  assert.equal(await one.evaluate(()=>document.body.innerText.includes('Diagnóstico do sistema · DeskHub')),false);
+  assert.equal(await one.evaluate(()=>document.body.innerText.includes('Diagnóstico do sistema - DeskHub')),false);
   await db.user.update({where:{id},data:{role:'admin'}});
   await two.bringToFront();
   await two.reload();

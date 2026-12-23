@@ -10,12 +10,27 @@ export async function simulateScenario(input, signal) {
   if (!value) return first;
   const flow = input.flows.find((f) => f.id === gate.flow);
   const { lib, now, model, type } = input;
-  const second = await simulate({
-    source: { ...first.form, [gate.field]: value },
-    confirmed: gate.field,
-    flows: [flow],
-    lib, now, model, type,
-  }, signal);
+  const confirmedTrace = first.trace.map((t) =>
+    t.node === gate.entry && t.flowId === gate.flow
+      ? { ...t, result: 'Alteração confirmada', output: value }
+      : t,
+  );
+  const second = await simulate(
+    {
+      source: { ...first.form, [gate.field]: value },
+      confirmed: gate.field,
+      flows: [flow],
+      lib,
+      now,
+      model,
+      type,
+    },
+    signal,
+  ).catch((error) => {
+    if (signal?.aborted) throw error;
+    error.trace = [...confirmedTrace, ...(error.trace || [])];
+    throw error;
+  });
   return {
     ...second,
     usage: {
@@ -23,11 +38,7 @@ export async function simulateScenario(input, signal) {
       wait: first.usage.wait + second.usage.wait,
       bytes: first.usage.bytes + second.usage.bytes,
     },
-    trace: [
-      ...first.trace.map((t) => t.node === gate.entry && t.flowId === gate.flow
-        ? { ...t, result: 'Alteração confirmada', output: value } : t),
-      ...second.trace,
-    ],
+    trace: [...confirmedTrace, ...second.trace],
     warnings: [...first.warnings, ...second.warnings],
     focus: second.focus ?? first.focus,
     overwrites: [...new Set([...first.overwrites, ...second.overwrites])],

@@ -75,6 +75,7 @@ export default function Builder({ lib, preset, save, guard, busy }) {
     [tools, palette] = useState(true),
     [config, inspect] = useState(true),
     [check, report] = useState(false);
+  const simulation = useRef(null);
   const viewport = useRef(null),
     panel = useRef(null);
   const row = lib.flows.find((x) => x.draft.id === flow.id);
@@ -157,6 +158,7 @@ export default function Builder({ lib, preset, save, guard, busy }) {
   function choose(f, force = false) {
     if (preset?.pending) return alert('Salve o atalho e a automação antes de trocar de fluxo.');
     if (!force && dirty && !confirm('Descartar alterações não salvas?')) return;
+    simulation.current = null;
     put(f);
     back([]);
     forward([]);
@@ -167,6 +169,20 @@ export default function Builder({ lib, preset, save, guard, busy }) {
   function set(changes) {
     if (!node) return change(changes);
     change({ nodes: flow.nodes.map((x) => (x === node ? { ...x, ...changes } : x)) });
+  }
+  function locate(id) {
+    select(id);
+    requestAnimationFrame(() => {
+      const map = viewport.current;
+      const target = map?.querySelector('[aria-pressed=true]');
+      if (!target) return;
+      const box = target.getBoundingClientRect();
+      const frame = map.getBoundingClientRect();
+      map.scrollBy({
+        left: box.left - frame.left + (box.width - frame.width) / 2,
+        top: box.top - frame.top + (box.height - frame.height) / 2,
+      });
+    });
   }
   function go({ node: id, field }) {
     select(id);
@@ -506,12 +522,12 @@ export default function Builder({ lib, preset, save, guard, busy }) {
                   : dataKinds[node.kind] || 'Configuração da ação'}
           </h3>
         </header>
-        <div className="dh-scroll">
+        <div className={test ? "sim-host" : "dh-scroll"}>
           {test ? (
             <Simulator
               library={lib}
               pending={preset?.pending ? preset : null}
-              {...{ flow, go, describe }}
+              {...{ flow, locate, simulation }}
               close={() => simulate(false)}
             />
           ) : (

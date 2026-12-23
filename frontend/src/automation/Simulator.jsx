@@ -1,26 +1,42 @@
 import { LoadingIndicator } from '../shared/components/LoadingIndicator';
-import { ArrowLeft } from 'lucide-react';
+import SimulationResults from './SimulationResults';
+import './simulation.css';
+import { ArrowLeft, ClipboardCheck, SlidersHorizontal, Play, RefreshCw } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
-import { fields, clock, valuesFor, catalog, tokenFor, ensure } from './engine';
+import { fields, clock, valuesFor, ensure } from './engine';
 import { simulateScenario } from './scenario';
 import { contextFor, withMeta, readMeta } from './run';
 import { Input, Choice } from './Controls';
 
-export default function Simulator({ library, flow, go, describe, close, pending }) {
-  const [sample, set] = useState({
-    type: flow.type === 'ticket' ? 'ticket' : 'phone',
-    clientName: 'Mariana',
-    descricao: 'Rejeição XXX em NF-e',
-    cnpj: '',
-    ticket: '#001',
-    tratativa: '',
-    notes: '',
-    time: clock(new Date()),
-    opened: '2026-12-21T09:00',
-    day: '1',
-  });
-  const [test, result] = useState(null);
+export default function Simulator({ library, flow, locate, simulation, close, pending }) {
+  const [saved] = useState(() => simulation.current);
+  const [tab, switchTab] = useState(saved?.tab || 'scenario');
+  const [sample, set] = useState(
+    saved?.sample ?? {
+      type: flow.type === 'ticket' ? 'ticket' : 'phone',
+      clientName: 'Mariana',
+      descricao: 'Rejeição XXX em NF-e',
+      cnpj: '',
+      ticket: '#001',
+      tratativa: '',
+      notes: '',
+      time: clock(new Date()),
+      opened: '2026-12-21T09:00',
+      day: '1',
+    },
+  );
+  const [test, result] = useState(saved?.test ?? null);
+  useEffect(() => {
+    simulation.current = { sample, test, tab };
+  }, [simulation, sample, test, tab]);
+  const stale = test && (test.pending !== pending || test.sample !== sample || test.flow !== flow);
+  const scroll = useRef(null);
+  const showing = tab === 'result';
+  useEffect(() => {
+    scroll.current?.scrollTo(0, 0);
+  }, [tab, test]);
   const prop = (k) => ({ value: sample[k], on: (v) => set({ ...sample, [k]: v }) });
+  const [runId, bump] = useState(0);
   const [running, setRunning] = useState(false);
   const active = useRef(null);
   useEffect(() => () => active.current?.abort(), []);
@@ -82,6 +98,7 @@ export default function Simulator({ library, flow, go, describe, close, pending 
           Object.keys(fields).map((k) => [k, { from: 0, to: sample[k].length }]),
         ),
       });
+      if (controller.signal.aborted) return;
       result({
         ...plan,
         sample,
@@ -92,170 +109,92 @@ export default function Simulator({ library, flow, go, describe, close, pending 
       });
     } catch (e) {
       if (controller.signal.aborted) return;
-      result({ sample, pending, flow, error: e.message, node: e.node, trace: e.trace });
+      result({
+        sample,
+        pending,
+        flow,
+        lib: library,
+        error: e.message,
+        code: e.code,
+        node: e.node,
+        trace: e.trace ?? [],
+      });
     } finally {
-      if (!controller.signal.aborted) setRunning(false);
+      if (!controller.signal.aborted) {
+        setRunning(false);
+        bump((id) => id + 1);
+        switchTab('result');
+      }
     }
   }
   return (
-    <section>
-      <button onClick={close}>
-        <ArrowLeft size={15} aria-hidden="true" /> Configuração
-      </button>
-      <h3>Cenário fictício</h3>
-      <small>Simula seleção integral de cada campo e relógio local do navegador.</small>
-      <Choice label="Tipo" options={{ phone: 'Ligação', ticket: 'Ticket' }} {...prop('type')} />
-      {Object.entries(fields).map(([k, label]) => (
-        <Input
-          key={k}
-          label={label}
-          type={['notes', 'tratativa'].includes(k) ? 'area' : 'text'}
-          {...prop(k)}
-        />
-      ))}
-      {flow.nodes.some((n) => n.kind === 'await') && (
-        <>
-          <Input
-            data-confirmation="true"
-            label="Após confirmação · campo completo (opcional)"
-            {...prop('confirmed')}
-          />
-          <small>
-            Em branco, usa o valor informado no campo do cenário. Sem os dois valores, aguarda
-            confirmação.
-          </small>
-        </>
-      )}
-      <Input label="Abertura" type="datetime-local" {...prop('opened')} />
-      <Input label="Horário do teste" type="time" {...prop('time')} />
-      <Input label="Dia (0 domingo a 6 sábado)" type="number" min="0" max="6" {...prop('day')} />
-      <button className="primary" disabled={running} onClick={run}>
-        {running && <LoadingIndicator tone="inherit" label="Simulando fluxo" />}
-        Simular
-      </button>
-      {test &&
-        (test.pending !== pending || test.sample !== sample || test.flow !== flow ? (
-          <p>Resultado desatualizado</p>
+    <section className="sim">
+      <nav aria-label="Simulação">
+        <button aria-pressed={!showing} onClick={() => switchTab('scenario')}>
+          <SlidersHorizontal size={16} /> Cenário
+        </button>
+        <button aria-pressed={showing} disabled={!test} onClick={() => switchTab('result')}>
+          <ClipboardCheck size={16} /> Resultado
+        </button>
+      </nav>
+      <div ref={scroll} className="dh-scroll" aria-busy={running}>
+        {showing ? (
+          <SimulationResults key={runId} test={test} stale={stale} locate={locate} />
         ) : (
-          <>
-            {test.usage && (
-              <p>
-                Simulação · {test.usage.steps} passos · espera virtual de {test.usage.wait} ms ·{' '}
-                {test.usage.bytes} bytes lógicos
-              </p>
-            )}
-            {test.error && (
-              <button role="alert" onClick={() => go({ node: test.node || 'root' })}>
-                {test.error}
-              </button>
-            )}
-            {test.trace?.map((t) => (
-              <details
-                data-state={t.state || 'success'}
-                key={t.flowId + ':' + t.node}
-                className="dh-result"
-              >
-                <summary>
-                  {t.flowId === flow.id
-                    ? describe(flow.nodes.find((n) => n.id === t.node))
-                    : t.flow}{' '}
-                  · {t.result}
-                </summary>
-                <pre>
-                  Entrada · {t.input ?? '—'}
-                  {'\n'}Dependências ·{' '}
-                  {t.dependencies
-                    ?.map(
-                      (id) =>
-                        flow.nodes.find((n) => n.id === id)?.name ||
-                        fields[id] ||
-                        catalog(library.vars).find((v) => v.id === id)?.label ||
-                        library.hub.find((h) => h.id === id)?.title ||
-                        id,
-                    )
-                    .join(', ') || '—'}
-                  {'\n'}Saída · {t.output ?? '—'}
-                  {'\n'}
-                  {t.results && (
-                    <>
-                      {'\n'}Simulação com catálogo carregado ·{' '}
-                      {t.ports.found ? 'Correspondência única' : 'Ausente'}
-                      {t.results.map((r) => (
-                        <span key={r.name} className="block whitespace-pre-wrap break-words">
-                          {r.property} · {r.name} →{' '}
-                          {library.vars.find((v) => v.id === r.slot)?.name ||
-                            'Somente nesta execução'}
-                          {'\n'}
-                          {r.missing ? 'Ausente · ' : ''}
-                          {String(r.value) || '—'}
-                        </span>
-                      ))}
-                    </>
-                  )}
-                  {t.ports && (
-                    <>
-                      Valor encontrado · {t.ports.found ? 'Sim' : 'Não'}
-                      {t.ports.command && (
-                        <>
-                          {'\n'}Comando · {t.ports.command}
-                        </>
-                      )}
-                      {t.ports.item && (
-                        <>
-                          {'\n'}Item ·{' '}
-                          {library.hub.find((h) => h.id === t.ports.item)?.title || t.ports.item}
-                        </>
-                      )}
-                    </>
-                  )}
-                </pre>
-                {t.flowId === flow.id && (
-                  <button onClick={() => go({ node: t.node })}>Localizar bloco</button>
-                )}
-              </details>
+          <fieldset disabled={running}>
+            <button onClick={close}>
+              <ArrowLeft size={15} aria-hidden="true" /> Configuração
+            </button>
+            <h3>Cenário fictício</h3>
+            <small>Simula seleção integral de cada campo e relógio local do navegador.</small>
+            <Choice
+              label="Tipo"
+              options={{ phone: 'Ligação', ticket: 'Ticket' }}
+              {...prop('type')}
+            />
+            {Object.entries(fields).map(([k, label]) => (
+              <Input
+                key={k}
+                label={label}
+                type={['notes', 'tratativa'].includes(k) ? 'area' : 'text'}
+                {...prop(k)}
+              />
             ))}
-            {test.form && (
+            {flow.nodes.some((n) => n.kind === 'await') && (
               <>
-                {test.warnings.map((w, i) => (
-                  <button
-                    className="warning"
-                    key={i}
-                    onClick={() => go({ node: w.node || 'root' })}
-                  >
-                    {w.message}
-                  </button>
-                ))}
-                <h3>Antes → Depois</h3>
-                {Object.entries(fields).map(([k, l]) => (
-                  <pre key={k}>
-                    {l} - {sample[k] || '∅'} → {(test.resolved[k] ?? test.form[k]) || '∅'}
-                  </pre>
-                ))}
-                <p>
-                  Confirmação - {test.overwrites.map((k) => fields[k]).join(', ') || 'Dispensada'}
-                </p>
-                <p>
-                  Foco -{' '}
-                  {test.focus
-                    ? fields[test.focus.field] + ' [' + test.focus.from + ', ' + test.focus.to + ']'
-                    : 'Preservado'}
-                </p>
-                <p>
-                  Não percorridos -{' '}
-                  {flow.nodes
-                    .filter((n) => !test.trace.some((t) => t.flowId === flow.id && t.node === n.id))
-                    .map(describe)
-                    .join(' - ') || 'Nenhum'}
-                </p>
-                {catalog(test.lib.vars).map((v) => (
-                  <p key={v.id}>
-                    {tokenFor(v)} → {test.values[v.id] || '∅'}
-                  </p>
-                ))}
+                <Input
+                  data-confirmation="true"
+                  label="Após confirmação - campo completo (opcional)"
+                  {...prop('confirmed')}
+                />
+                <small>
+                  Em branco, usa o valor informado no campo do cenário. Sem os dois valores, aguarda
+                  confirmação.
+                </small>
               </>
             )}
-          </>
-        ))}
+            <Input label="Abertura" type="datetime-local" {...prop('opened')} />
+            <Input label="Horário do teste" type="time" {...prop('time')} />
+            <Input
+              label="Dia (0 domingo a 6 sábado)"
+              type="number"
+              min="0"
+              max="6"
+              {...prop('day')}
+            />
+          </fieldset>
+        )}
+      </div>
+      <button className="sim-run" disabled={running} onClick={run}>
+        {running ? (
+          <LoadingIndicator tone="inherit" label="Simulando fluxo" />
+        ) : showing ? (
+          <RefreshCw size={15} />
+        ) : (
+          <Play size={15} />
+        )}
+        {showing ? 'Simular novamente' : 'Simular'}
+      </button>
     </section>
   );
 }

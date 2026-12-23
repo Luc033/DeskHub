@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, useEffect } from 'react';
 import { sessionMarker } from '../lib/api';
 import { newRun, checkFlows } from './runtime';
 import { fault } from './budget';
-import { empty } from './client';
+import { empty, rememberFlowNames } from './client';
 import { binding, fields, editors, valuesFor, resolve } from './engine';
 import { executePlan, readMeta, withMeta } from './run';
 import { writeEditor } from './bindings';
@@ -194,6 +194,7 @@ export default function useAutomation({
       );
       run.bindings = data.bindings;
       if (!fresh() || id !== requestId.current) throw fault('cancelled', 'Edição preservada.');
+      rememberFlowNames(data.flows, type);
       set(data);
       run.loadingLibrary = false;
       if (trigger !== 'load' && latest.current !== source)

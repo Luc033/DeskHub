@@ -1,5 +1,9 @@
 # Changelog
 
+## [3.9.1] — Simulação e diagnóstico de automações
+
+- [Simulador com comparação por campo e diagnóstico de atividade do motor](RELEASE-3.9.1.md).
+
 ## [3.9.0] — System & Console Experience
 
 - [Sistema em quatro abas, cadastro em modal e Console inferior com acervo compartilhado e histórico individual](RELEASE-3.9.0.md).

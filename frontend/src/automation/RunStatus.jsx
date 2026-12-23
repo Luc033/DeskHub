@@ -164,7 +164,7 @@ function StatusIcon({ state }) {
   );
 }
 
-function StatusBadge({ state }) {
+export function StatusBadge({ state, children }) {
   const badge = useRef(null);
   useIndicatorVisibility(badge);
   const [label, tone] = states[state];
@@ -173,7 +173,7 @@ function StatusBadge({ state }) {
       <span className="dh-badge-icon" aria-hidden>
         <StatusIcon key={state} state={state} />
       </span>
-      {label}
+      {children ?? label}
     </div>
   );
 }

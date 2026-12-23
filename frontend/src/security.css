@@ -70,11 +70,26 @@
 }
 .security-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(182px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 182px), 1fr));
   gap: 10px;
   margin: 12px 0;
 }
+.security-report, .security-report span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.security-report {
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.security-report svg {
+  color: #069e7d;
+}
 .security-grid > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
   position: relative;
 }
 .security-grid button {

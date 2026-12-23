@@ -275,7 +275,9 @@ for (const firefox of [false, true])
     await p.click('.dh-strip [title=Inspetor]');
     assert.equal(await p.$eval(sampleInput,e=>e.value),sampleValue);
     await click('Simular');
-    await p.waitForFunction(() => document.body.innerText.includes('Foco - Descrição'));
+    await p.waitForSelector('.sim-report');
+    await p.click('.sim-report > details > summary');
+    await p.waitForFunction(() => [...document.querySelectorAll('.sim-line')].some(el=>el.querySelector('b')?.textContent==='Foco' && el.textContent.includes('Descrição')));
     await resize(1366, 768);
     await p.waitForFunction(() => !document.body.innerText.includes('Configuração salva.'));
     await shot('01-notebook');

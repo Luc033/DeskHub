@@ -520,7 +520,6 @@
   padding: 5px;
 }
 .dh-formula,
-.dh-result,
 .dh-studio [role='alert'] {
   padding: 10px;
   border: 1px solid var(--line);
@@ -534,10 +533,7 @@
   padding: 2px 4px;
   border-radius: 5px;
 }
-.dh-result summary {
-  cursor: pointer;
-  font-weight: 600;
-}
+
 .dh-studio [role='alert'] {
   background: #ef444414;
   border-color: #ef44446b;
@@ -556,19 +552,6 @@
   box-shadow: inset 0 0 0 3px var(--box);
 }
 
-.dh-result {
-  border-left: 3px solid var(--teal);
-  background: #1fa69708;
-}
-.dh-result[data-state='skipped'] {
-  border-left-color: #8494aa;
-}
-.dh-result:is([data-state='fallback'], [data-state='absent']) {
-  border-left-color: #d69815;
-}
-.dh-result[data-state='error'] {
-  border-left-color: #dc4545;
-}
 .dh-studio .dh-node-actions {
   background: transparent;
 }

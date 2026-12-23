@@ -38,7 +38,6 @@ import { SiBrave, SiVivaldi, SiSamsung, SiGooglechrome } from 'react-icons/si';
 import './security.css';
 import { apiCall, setSession } from './lib/api';
 import { readDraft } from './lib/attendanceDraftStorage';
-import { version } from '../package.json';
 
 const date = (value) => new Date(value).toLocaleString('pt-BR');
 const button =
@@ -138,7 +137,7 @@ function Health({ title, icon, state, reason, time }) {
   return (
     <div onMouseLeave={() => set(false)}>
       <button
-        aria-label={title + ' · ' + status[state]}
+        aria-label={title + ' - ' + status[state]}
         aria-expanded={show}
         onMouseEnter={() => set(true)}
         onFocus={() => set(true)}
@@ -157,7 +156,7 @@ function Health({ title, icon, state, reason, time }) {
       {show && (
         <div role="tooltip">
           <strong>
-            {title} · {status[state]}
+            {title} - {status[state]}
           </strong>
           <p>{reason}</p>
           <small>{time ? date(time) : 'Sem verificação recente'}</small>
@@ -183,13 +182,13 @@ function Diagnostics({ report }) {
   const why = (k) =>
     !o
       ? 'Relatório local ausente, inválido ou inacessível. Confira o monitor.'
-      : (o.stale ? 'Relatório desatualizado. Último resultado · ' : 'Monitor local · ') + states[o[k]];
+      : (o.stale ? 'Relatório desatualizado. Último resultado - ' : 'Monitor local - ') + (states[o[k]] || states.unknown);
   const tls = location.protocol === 'https:';
   return (
     <>
       <h3>
         <Layers />
-        Diagnóstico do sistema · DeskHub {version}
+        Diagnóstico do sistema - DeskHub
       </h3>
       <div className="security-grid">
         <Health
@@ -240,10 +239,6 @@ function Diagnostics({ report }) {
           time={o?.checked}
         />
       </div>
-      <p>
-        {o ? 'Relatório de ' + date(o.checked) : 'Relatório do servidor indisponível.'}{' '}
-        {o?.stale && 'Relatório desatualizado há mais de 26 horas.'}
-      </p>
       <div className="security-grid mt-3">
         {['storage', 'docker', 'latest', 'restored'].map((key, i) => {
           const title = [
@@ -259,7 +254,7 @@ function Diagnostics({ report }) {
                   ?.map(
                     (x) =>
                       x.scope +
-                      ' · ' +
+                      ' - ' +
                       x.free +
                       ' GiB livres de ' +
                       x.total +
@@ -267,9 +262,9 @@ function Diagnostics({ report }) {
                       x.used +
                       '% usados)',
                   )
-                  .join(' / ')
+                  .join(' - ')
               : key === 'docker'
-                ? o?.usage?.join(' · ')
+                ? o?.usage?.join(' - ')
                 : null;
           return (
             <div key={key}>
@@ -288,14 +283,18 @@ function Diagnostics({ report }) {
                 }
                 reason={[label, details, o?.stale ? 'Atualize o relatório.' : '']
                   .filter(Boolean)
-                  .join(' · ')}
+                  .join(' - ')}
               />
               <small>{details || label}</small>
             </div>
           );
         })}
       </div>
-      <AutomationHealth/>
+      <div className="security-report">
+        <span><CalendarDays size={14} />{o?.checked ? 'Relatório de infraestrutura de ' + date(o.checked) : 'Relatório de infraestrutura indisponível'}</span>
+        {o?.stale && <span>Relatório desatualizado há mais de 26 horas.</span>}
+      </div>
+      <AutomationHealth />
     </>
   );
 }

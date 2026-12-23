@@ -285,19 +285,21 @@ Se precisar de qualquer coisa, estamos à disposição!`
     await p.waitForFunction(() =>
       document.querySelector('.dh-config').textContent.includes('Mensagem A'),
     );
-    await p.evaluate(() => (document.querySelectorAll('details.dh-result').item(5).open = true));
+    await p.evaluate(() => document.querySelectorAll('.sim-step > button').item(5).click());
     await p.evaluate(() =>
-      document.querySelectorAll('details.dh-result').item(5).scrollIntoView({ block: 'center' }),
+      document.querySelectorAll('.sim-step').item(5).scrollIntoView({ block: 'center' }),
     );
     await shot('370-simulador');
     if(multi && process.env.EVIDENCE){
+      await click('Cenário');
       await p.click('.dh-config [data-confirmation]',{clickCount:3});
       await p.keyboard.type(description('539'));
       await click('Simular');
       await p.waitForFunction(()=>document.querySelector('.dh-config').textContent.includes('Mensagem B'));
-      await p.evaluate(()=>document.querySelectorAll('details.dh-result').item(5).scrollIntoView({block:'center'}));
+      await p.evaluate(()=>document.querySelectorAll('.sim-step').item(5).scrollIntoView({block:'center'}));
       await shot('simulador-539');
     }
+    await click('Cenário');
     await click('Configuração');
     await click('Aguardar');
     await p.waitForSelector('.dh-wait');

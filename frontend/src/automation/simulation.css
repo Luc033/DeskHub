@@ -1,0 +1,398 @@
+.sim-host,
+.sim {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.dh-config:has(.sim) {
+  overflow: hidden;
+}
+.sim {
+  container-type: inline-size;
+  --accent: #007862;
+  --soft: #0eb58312;
+  --muted: #516479;
+  --warning: #995500;
+  --danger: #b72237;
+  font-size: 12px;
+}
+.dark .sim {
+  --accent: #6ee7c5;
+  --muted: #baccda;
+  --warning: #fcd78c;
+  --danger: #ffadba;
+}
+.sim nav,
+.sim-metrics,
+.sim-row,
+.sim-pair,
+.sim-line b,
+.sim-var,
+.sim-fold summary,
+.sim-old {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.sim nav {
+  padding-block: 3px 10px;
+}
+.sim nav button {
+  flex: 1;
+  background: #8192ad10;
+}
+.sim nav button[aria-pressed='true'] {
+  color: white;
+  background: linear-gradient(115deg, #008765, #006d65);
+}
+.sim nav button[aria-pressed='true'] svg {
+  color: white;
+}
+.sim button:disabled {
+  opacity: 0.55;
+}
+.sim .dh-scroll {
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+.sim .sim-run {
+  margin-block: 8px;
+  color: var(--accent);
+  border-color: currentColor;
+}
+.sim-report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  animation: sim-in 0.17s ease-out;
+}
+.sim-report > *,
+.sim-report span,
+.sim-report div,
+.sim-report b,
+.sim fieldset {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sim-report h3 {
+  font-size: 14px;
+  margin: 10px 0 3px;
+}
+.sim-report .dh-current {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 11px;
+  margin: 0 0 3px;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 11px;
+}
+.sim-report .dh-current svg,
+.sim-report .sim-var svg {
+  color: inherit;
+}
+.sim-report .dh-current .dh-badge-icon {
+  transform: scale(1.22);
+}
+.dark .sim-report .dh-current {
+  color: var(--light);
+}
+.sim-old,
+.sim-error {
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--warning);
+  background: #f59e0b15;
+}
+.sim-error {
+  color: var(--danger);
+  background: #f43f5e10;
+}
+.sim-metrics {
+  align-items: stretch;
+  gap: 5px;
+}
+.sim-metrics div {
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+  background: linear-gradient(130deg, var(--soft), transparent);
+}
+.sim-metrics span,
+.sim-muted,
+.sim-step small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.sim-metrics strong {
+  font-size: 14px;
+}
+.sim-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.sim-report button.sim-more {
+  font-size: 11px;
+  gap: 4px;
+  color: var(--accent);
+  padding: 4px 5px;
+  box-shadow: none;
+}
+.sim-track {
+  list-style: none;
+  margin: 0 0 0 6px;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--line);
+  display: grid;
+  gap: 6px;
+}
+.sim-step,
+.sim-fold {
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #8192ad08;
+}
+.sim-step {
+  position: relative;
+  --tone: var(--accent);
+}
+.sim-step:not([data-state='success']) {
+  --tone: var(--warning);
+}
+.sim-step[data-state='skipped'],
+.sim-change[data-change='same'] {
+  --tone: var(--muted);
+}
+.sim-step[data-state='error'],
+.sim-change[data-change='removed'] {
+  --tone: var(--danger);
+}
+.sim-step:before {
+  content: '';
+  position: absolute;
+  top: 19px;
+  left: -19px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 0 3px var(--box);
+}
+.sim-step > button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  box-shadow: none;
+  gap: 6px;
+  padding: 8px;
+  justify-content: flex-start;
+}
+.sim-step > button span:nth-child(3) {
+  flex: 1;
+}
+.sim-step > button small {
+  font-weight: 400;
+}
+.sim-count,
+.sim-pill {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tone) 10%, transparent);
+  color: var(--tone);
+  font-size: 11px;
+  padding: 2px 5px;
+  font-weight: 650;
+}
+.sim-count {
+  font-size: 12px;
+}
+.sim-detail,
+.sim-fold[open] > .sim-line {
+  padding: 7px 9px;
+}
+.sim-detail {
+  display: grid;
+  gap: 7px;
+  background: var(--soft);
+  border-radius: 8px;
+}
+.sim-detail button {
+  justify-self: end;
+}
+.sim-line b {
+  color: var(--ink);
+  margin-bottom: 2px;
+  font-weight: 650;
+}
+.sim-line > div {
+  white-space: pre-wrap;
+}
+.sim-value {
+  white-space: pre-wrap;
+  flex: 1;
+}
+.sim-value a {
+  text-decoration: underline;
+  color: var(--accent);
+}
+.sim-value button.sim-more {
+  margin-top: 3px;
+  border: none;
+  padding: 1px;
+}
+.sim-change {
+  --tone: var(--accent);
+  background: color-mix(in srgb, var(--tone) 6%, transparent);
+  border-radius: 9px;
+  padding: 8px;
+}
+.sim-change .sim-fold {
+  border: 0;
+  background: none;
+}
+.sim-change .sim-fold summary {
+  padding: 0;
+}
+.sim-pair {
+  margin-top: 5px;
+}
+.sim-pair div:last-child {
+  color: var(--tone);
+}
+.sim-fold summary {
+  cursor: pointer;
+  list-style: none;
+  font-weight: 650;
+  padding: 10px;
+}
+.sim-fold summary::-webkit-details-marker {
+  display: none;
+}
+.sim-fold summary svg:last-child {
+  margin-left: auto;
+}
+.sim-fold[open] > summary svg:last-child,
+.sim button[aria-expanded='true'] > .lucide-chevron-down {
+  transform: rotate(180deg);
+}
+.sim-var {
+  border-bottom: 1px solid var(--line);
+  padding: 4px 0 7px;
+  color: var(--accent);
+}
+.sim-var[data-state='empty'] {
+  color: var(--muted);
+}
+.sim-var[data-state='error'] {
+  color: var(--danger);
+}
+.sim-var .dh-variable {
+  padding: 2px 5px;
+  max-width: 52%;
+  cursor: default;
+}
+.sim-var > div {
+  flex: 1;
+}
+.sim-var .sim-value {
+  color: var(--ink);
+}
+.sim-detail,
+.sim-fold[open] > .sim-line {
+  animation: sim-in 0.16s ease;
+}
+.sim .lucide-chevron-down {
+  transition: transform 0.15s;
+}
+.sim :is(button, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@container (max-width:350px) {
+  .sim-step > button {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+  }
+  .sim-step > button .sim-pill {
+    grid-column: 3;
+    justify-self: start;
+  }
+  .sim-step > button svg:last-child {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .sim-metrics div {
+    padding: 5px;
+  }
+  .sim-metrics span {
+    min-height: 32px;
+  }
+  .sim-metrics strong {
+    font-size: 12px;
+  }
+  .sim nav button {
+    padding: 5px 2px;
+  }
+}
+@keyframes sim-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sim-report,
+  .sim-detail,
+  .sim-fold[open] > .sim-line {
+    animation: none;
+  }
+  .sim .lucide-chevron-down {
+    transition: none;
+  }
+}
+.sim-change .sim-fold .sim-fold {
+  margin: 6px 0;
+  background: var(--box);
+  border: 1px solid var(--line);
+  padding: 7px;
+  color: var(--muted);
+}
+.sim-report .sim-line .sim-value {
+  color: var(--ink);
+}
+.sim-report .sim-line a {
+  font-weight: 600;
+}
+.dark .sim-report .dh-variable {
+  background: #134e4a;
+  color: #99f6e4;
+}
+.dark .sim button:not([aria-pressed='true']):hover {
+  color: #ccfbf1;
+  background: #134e4a;
+}
+.sim-report .sim-step[data-state='error'] .sim-detail {
+  background: #f43f5e0c;
+}
+.sim-report .sim-var .dh-variable {
+  cursor: default;
+}
+.sim nav button[aria-pressed='true']:focus-visible {
+  outline-color: white;
+}
+@media (max-width: 1140px) {
+  .dh-builder .dh-config:has(.sim) {
+    height: min(75dvh, 570px);
+    width: 100%;
+  }
+}
+
+.sim-change > .sim-row b {
+  margin-right: auto;
+}
