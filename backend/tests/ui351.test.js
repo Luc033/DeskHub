@@ -50,6 +50,7 @@ for (const firefox of [false, true])
             closedAt: i === 1 ? new Date(+openedAt + 720000) : null,
             companyName: i === 2 ? null : 'Empresa de demonstração ' + (i + 1),
             ticket: i === 1 ? '#1234' : null,
+            tratativa: i === 1 ? 'Orientação de teste concluída.' : null,
           },
         });
       }
@@ -212,6 +213,7 @@ for (const firefox of [false, true])
         await p.waitForSelector('[data-workspace-phase="open"] #attendance-form');
         await click('Copiar e fechar');
         await p.waitForSelector('#attendance-form', {hidden:true});
+        assert.equal(await p.evaluate(() => window.copied.at(-1)), 'Orientação de teste concluída.');
         assert.equal(await p.evaluate(() => window.exits.length), 2);
         await p.emulateMediaFeatures([]);
       }
