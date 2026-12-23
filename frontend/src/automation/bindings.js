@@ -32,13 +32,7 @@ export const spans = StateField.define({
 export function variables(initial, handlers, tip) {
   function preview(e) {
     const target = e.target.closest?.('[data-variable]');
-    if (!target) return tip(null);
-    const { left, bottom } = target.getBoundingClientRect();
-    tip({
-      id: target.dataset.variable,
-      left: Math.max(4, Math.min(left, innerWidth - 244)),
-      top: Math.min(bottom + 5, innerHeight - 72),
-    });
+    if (target) tip({ id: target.dataset.variable, anchor: {current: target} });
   }
   return [
     spans.init(() => initial || []),
@@ -49,7 +43,9 @@ export function variables(initial, handlers, tip) {
       mouseover: preview,
       focusin: preview,
       click: preview,
-      mouseleave: () => tip(null),
+      mouseout(e) {
+        if (e.target.closest?.('[data-variable]')) tip(null, true);
+      },
       focusout: () => tip(null),
       keydown: () => tip(null),
       copy(e, view) {

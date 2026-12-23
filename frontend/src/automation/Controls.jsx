@@ -1,9 +1,14 @@
-import { Timer, Info, ArrowUp, ArrowDown } from 'lucide-react';
+import { newDraftId as uid } from '../lib/attendanceDraftStorage';
+import { Timer, Info, ArrowUp, ArrowDown, Trash2, Plus } from 'lucide-react';
 import {Choice} from '../shared/components/Choice';
 export {Choice};
 import Picker from './Picker';
 import {
   produces,
+  hubProperties,
+  hubResults,
+  maxHubResults,
+  outputChoices,
   dataKinds,
   delayMs,
   units,
@@ -90,7 +95,10 @@ export function Parts({ lib, list, on, simple = false, short = false, editor = f
             ) : (
               <code key={i}>
                 {p.kind === 'output'
-                  ? lib.available.find((n) => n.id === p.ref)?.name || 'Indisponível'
+                  ? outputLabel(
+                      lib.available.find((n) => n.id === p.ref),
+                      p,
+                    )
                   : fields[p.ref] ||
                     varsFor(lib)[p.ref] ||
                     lib.hub.find((h) => h.id === p.ref)?.title ||
@@ -163,7 +171,10 @@ function Port({ p, set, available }) {
       <Choice
         label="Resultado anterior"
         options={Object.fromEntries(
-          available.map((n) => [n.id, dataKinds[n.kind] + ' · ' + n.name]),
+          available.map((n) => [
+            n.id,
+            dataKinds[n.kind] + ' · ' + (n.results?.map((r) => r.name).join(', ') || n.name),
+          ]),
         )}
         value={p.ref}
         on={(ref) => set({ kind: 'output', ref })}
@@ -171,11 +182,7 @@ function Port({ p, set, available }) {
       {node ? (
         <Choice
           label="Saída"
-          options={{
-            value: 'Valor',
-            found: 'Encontrado (true / false)',
-            ...(node.kind === 'lookup' ? { command: 'Comando utilizado', item: 'ID do item' } : {}),
-          }}
+          options={outputChoices(node)}
           value={p.port || 'value'}
           on={(port) => set({ ...p, port })}
         />
@@ -183,6 +190,128 @@ function Port({ p, set, available }) {
         <small role="alert">Escolha um resultado produzido em todos os caminhos anteriores.</small>
       )}
     </>
+  );
+}
+function outputLabel(n, p) {
+  if (!n) return 'Indisponível';
+  return p.port && p.port !== 'value'
+    ? outputChoices(n)[p.port] || 'Saída removida'
+    : n.name || 'Valor';
+}
+function HubResults({ n, set, options, lib }) {
+  const rows = hubResults(n);
+  const save = (results) =>
+    set({ results, name: undefined, slot: undefined, optional: undefined, fallback: undefined });
+  const properties = hubProperties(n.entity);
+  const preview = n.byId ? lib.hub.find((h) => h.id === n.ref && h.kind === n.entity) : null;
+  function add() {
+    const property =
+      Object.keys(properties).find((k) => !rows.some((r) => r.property === k)) || 'value';
+    const base = {
+      value: 'conteudo',
+      title: 'titulo',
+      topic: 'categoria',
+      registered: 'cadastrado',
+      command: 'comando_hub',
+      item: 'id_item',
+      found: 'encontrado',
+    }[property];
+    let name = base,
+      i = 2;
+    while (rows.some((r) => r.name === name)) name = base + '_' + i++;
+    save([...rows, { id: uid(), property, name }]);
+  }
+  return (
+    <details open className="hub-results">
+      <summary>Resultados ({rows.length})</summary>
+      {rows.map((r, i) => {
+        const update = (patch) => save(rows.map((x) => (x === r ? { ...r, ...patch } : x)));
+        const move = (j) => {
+          const a = rows.slice();
+          a.splice(i, 1);
+          a.splice(j, 0, r);
+          save(a);
+        };
+        const sample =
+          preview &&
+          {
+            value: preview.text,
+            title: preview.title,
+            topic: preview.topic,
+            registered: preview.command,
+            command: preview.command,
+            item: preview.id,
+            found: 'Sim',
+          }[r.property];
+        return (
+          <section key={r.id} className="dh-row">
+            <div
+              className="hub-result-tools"
+              role="group"
+              aria-label={'Organizar resultado ' + (i + 1)}
+            >
+              <strong>Resultado {i + 1}</strong>
+              <button type="button" title="Mover acima" disabled={!i} onClick={() => move(i - 1)}>
+                <ArrowUp size={15} />
+              </button>
+              <button
+                type="button"
+                title="Mover abaixo"
+                disabled={i === rows.length - 1}
+                onClick={() => move(i + 1)}
+              >
+                <ArrowDown size={15} />
+              </button>
+              <button
+                type="button"
+                title="Remover resultado"
+                onClick={() => save(rows.filter((x) => x !== r))}
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+            <Choice
+              label="Propriedade"
+              options={properties}
+              value={r.property}
+              on={(property) => update({ property, fallback: '' })}
+            />
+            <Input label="Nome da saída" value={r.name} on={(name) => update({ name })} />
+            <Choice
+              label="Publicar em"
+              options={{ temp: 'Somente nesta execução', ...options }}
+              value={r.slot || 'temp'}
+              on={(slot) => update({ slot: slot === 'temp' ? '' : slot })}
+            />
+            {sample && <small className="line-clamp-2 break-words">Prévia · {sample}</small>}
+            {r.property !== 'found' && (
+              <details open={!!(r.optional || r.fallback)}>
+                <summary>Se ausente</summary>
+                <Input
+                  label="Valor alternativo"
+                  value={r.fallback}
+                  on={(fallback) => update({ fallback })}
+                />
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!r.optional}
+                    onChange={(e) => update({ optional: e.target.checked })}
+                  />{' '}
+                  Permitir ausência
+                </label>
+              </details>
+            )}
+          </section>
+        );
+      })}
+      <button className="flex items-center" disabled={rows.length >= maxHubResults} onClick={add}>
+        <Plus size={15} /> Adicionar resultado
+      </button>
+      <small>
+        Até {maxHubResults} resultados. Duplicidade ou referência excluída interrompe a execução.
+      </small>
+    </details>
   );
 }
 function DataInspector({ n, set, props, lib, targets }) {
@@ -218,7 +347,9 @@ function DataInspector({ n, set, props, lib, targets }) {
   return (
     <>
       <h4>{dataKinds[n.kind]}</h4>
-      {produces(n) && <small>{n.slot ? 'Persistente no atendimento' : 'Saída temporária'}</small>}
+      {produces(n) && !lookup && (
+        <small>{n.slot ? 'Persistente no atendimento' : 'Saída temporária'}</small>
+      )}
       {n.kind === 'await' ? (
         <Choice
           label="Campo confirmado"
@@ -331,23 +462,28 @@ function DataInspector({ n, set, props, lib, targets }) {
             </>
           ) : (
             <>
-              <Input label="Nome da saída" {...props('name')} />
-              <Choice
-                label="Publicar em"
-                options={{ temp: 'Somente nesta execução', ...options }}
-                value={n.slot || 'temp'}
-                on={(slot) => set({ slot: slot === 'temp' ? '' : slot })}
-              />
-              <Input label="Valor alternativo" {...props('fallback')} />
-              <label>
-                <input
-                  type="checkbox"
-                  checked={!!n.optional}
-                  onChange={(e) => set({ optional: e.target.checked })}
-                />{' '}
-                Permitir ausência
-              </label>
-              {lookup && <small>Duplicidade ou referência excluída interrompe a execução.</small>}
+              {lookup ? (
+                <HubResults {...{ n, set, options, lib }} />
+              ) : (
+                <>
+                  <Input label="Nome da saída" {...props('name')} />
+                  <Choice
+                    label="Publicar em"
+                    options={{ temp: 'Somente nesta execução', ...options }}
+                    value={n.slot || 'temp'}
+                    on={(slot) => set({ slot: slot === 'temp' ? '' : slot })}
+                  />
+                  <Input label="Valor alternativo" {...props('fallback')} />
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!!n.optional}
+                      onChange={(e) => set({ optional: e.target.checked })}
+                    />{' '}
+                    Permitir ausência
+                  </label>
+                </>
+              )}
             </>
           )}
         </>

@@ -192,6 +192,22 @@ export default function Simulator({ library, flow, go, describe, close, pending 
                     .join(', ') || '—'}
                   {'\n'}Saída · {t.output ?? '—'}
                   {'\n'}
+                  {t.results && (
+                    <>
+                      {'\n'}Simulação com catálogo carregado ·{' '}
+                      {t.ports.found ? 'Correspondência única' : 'Ausente'}
+                      {t.results.map((r) => (
+                        <span key={r.name} className="block whitespace-pre-wrap break-words">
+                          {r.property} · {r.name} →{' '}
+                          {library.vars.find((v) => v.id === r.slot)?.name ||
+                            'Somente nesta execução'}
+                          {'\n'}
+                          {r.missing ? 'Ausente · ' : ''}
+                          {String(r.value) || '—'}
+                        </span>
+                      ))}
+                    </>
+                  )}
                   {t.ports && (
                     <>
                       Valor encontrado · {t.ports.found ? 'Sim' : 'Não'}

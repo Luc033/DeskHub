@@ -1,16 +1,13 @@
 import { LoadingIndicator } from '../shared/components/LoadingIndicator';
 import Symbol from '../features/emojis/Symbol';
-import {followAnchor} from '../shared/followAnchor'
-import { useRef, useState, useEffect } from 'react';
-import { ArrowLeft, MessageSquare, PlusCircle, Link, Smile, Route, Braces, Bot } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ArrowLeft, MessageSquare, PlusCircle, Link, Smile, Route, Braces } from 'lucide-react';
 import HubIcon from '../HubIcon';
 import { catalog, tokenFor, link } from './engine';
 import { insert } from './bindings';
 function Menu({ title, icon, children, disabled, change }) {
   const anchor = useRef(null),
     menu = useRef(null);
-  const stop=useRef(null)
-  useEffect(()=>()=>stop.current?.(),[])
   function close() {
     document.querySelector('.dh-menu:popover-open')?.hidePopover();
     change?.(false);
@@ -21,12 +18,6 @@ function Menu({ title, icon, children, disabled, change }) {
     if (node.matches(':popover-open')) return close();
     const rect = anchor.current.getBoundingClientRect();
     node.showPopover();
-    if(title==='Automações'){
-      stop.current?.()
-      stop.current=followAnchor(anchor.current,node)
-      requestAnimationFrame(()=>{if(node.matches(':popover-open'))node.querySelector('button,input')?.focus()})
-      return
-    }
     if (title.startsWith('Hub')) {
       const parent = anchor.current.closest('.dh-editor-tools')?.parentElement;
       const bounds = parent?.getBoundingClientRect();
@@ -68,7 +59,7 @@ function Menu({ title, icon, children, disabled, change }) {
         popover="auto"
         className="dh-menu"
         onClick={(e) => e.stopPropagation()}
-        onBeforeToggle={(e) => {if(e.newState==='closed')stop.current?.();change?.(e.newState === 'open')}}
+        onBeforeToggle={(e) => {change?.(e.newState === 'open')}}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.preventDefault();
@@ -81,46 +72,6 @@ function Menu({ title, icon, children, disabled, change }) {
         {children(close)}
       </div>
     </>
-  );
-}
-export function Manual({ status, lib, type, execute, change }) {
-  const list = lib.flows
-    .map((x) => x.live)
-    .filter((f) => f?.trigger === 'manual' && ['both', type].includes(f.type));
-  return (
-    <Menu
-      title="Automações"
-      icon={
-        <>
-          {status === 'loading' ? <LoadingIndicator label="Carregando automações" /> : <Bot size={17} />} Automações
-        </>
-      }
-      change={change}
-    >
-      {(close) =>
-        !list.length && status === 'loading' ? <LoadingIndicator label="Consultando automações" /> :
-        !list.length && status === 'failed' ? <p role="alert">Automações indisponíveis.</p> : list.length ? (
-          list.map((f) => (
-            <button
-              type="button"
-              key={f.id}
-              onClick={() => {
-                close();
-                execute('manual', f.id);
-              }}
-            >
-              <span>
-                {f.name}
-                <br />
-                {f.description}
-              </span>
-            </button>
-          ))
-        ) : (
-          <p>Sem automações manuais ativas. Configure em Automações e Hub.</p>
-        )
-      }
-    </Menu>
   );
 }
 const items = [

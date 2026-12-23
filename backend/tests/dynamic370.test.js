@@ -10,8 +10,12 @@ const db = require('../src/lib/prisma');
 const { issue } = require('../src/lib/sessions');
 const { headers, signIn } = require('./browserSession');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-for (const firefox of [false, true])
-  test('Dinâmicas · ' + (firefox ? 'Firefox' : 'Chromium'), async (t) => {
+for (const { firefox, multi } of [
+  { firefox: false, multi: false },
+  { firefox: true, multi: false },
+  { firefox: false, multi: true },
+])
+  test('Dinâmicas · ' + (multi ? 'Hub múltiplo' : firefox ? 'Firefox' : 'Chromium'), async (t) => {
     const id = randomUUID(),
       other = randomUUID();
     const app = express().use(express.json()).use(express.static('../frontend/dist'));
@@ -62,8 +66,12 @@ for (const firefox of [false, true])
           defaultTratativaPhone: 'Olá, ',
         },
       });
+    const first = multi ? '481' : '528';
+    const description = (code) =>
+      multi ? 'rejeição ' + code + ' em nota fiscal' : 'Rejeição ' + code + ' em NF-e';
+    const prefix = multi ? 'rej-' : 'rejeicao-';
     const p0 = await db.descriptionShortcut.create({
-      data: { userId: id, name: 'Rejeição NF-e', description: 'Rejeição XXX em NF-e', digit: 1 },
+      data: { userId: id, name: 'Rejeição NF-e', description: description('XXX'), digit: 1 },
     });
     const token = await issue(id, null, 'Firefox / Linux');
     const request = (route, data, method = 'PUT', csrf = true) =>
@@ -84,13 +92,37 @@ for (const firefox of [false, true])
       label: name,
       kind: 'slot',
     }));
-    const text = 'Código {{codigo_rejeicao}} - {{resolucao_rejeicao}}';
+    if (multi)
+      vars.push({ id: randomUUID(), name: 'titulo_rejeicao', label: 'Título', kind: 'slot' });
+    const text = multi
+      ? `Olá, tudo bem?
+
+Me chamo {{usuario}} e, conforme conversamos por telefone, pudemos verificar que a nota fiscal retornou:
+
+{{titulo_rejeicao}}
+
+Orientamos como corrigir a nota fiscal e questão foi resolvida.
+
+{{resolucao_rejeicao}}
+
+Esperamos que tenha ficado satisfeito(a) com o nosso atendimento.
+
+Se precisar de qualquer coisa, estamos à disposição!`
+      : 'Código {{codigo_rejeicao}} - {{resolucao_rejeicao}}';
     const msg = (title, content, command, userId = id) =>
       db.message.create({ data: { userId, title, topic: 'QA', content, command } });
     const base = await msg('Modelo', text, null);
-    await msg('A', 'Mensagem A', 'rejeicao-528');
-    await msg('B', 'Mensagem B', 'rejeicao-539');
-    await msg('Privada', 'Não mostrar', 'rejeicao-528', other);
+    const title = (code) => '[REJEIÇÃO] ' + code + ' - Teste';
+    const expected = (code, letter) =>
+      (multi
+        ? text
+            .replace('{{usuario}}', 'Operador Teste')
+            .replace('{{titulo_rejeicao}}', title(code))
+            .replace('{{resolucao_rejeicao}}', 'Mensagem ' + letter)
+        : 'Código ' + code + ' - Mensagem ' + letter) + ' manual';
+    await msg(title(first), 'Mensagem A', prefix + first);
+    await msg(title('539'), 'Mensagem B', prefix + '539');
+    await msg('Privada', 'Não mostrar', prefix + first, other);
     const draft = {
       id: 'dynamic',
       name: 'Orientação dinâmica',
@@ -101,6 +133,17 @@ for (const firefox of [false, true])
       first: 'base',
       nodes: example(p0, base.id, vars),
     };
+    if (multi) {
+      draft.nodes[3].method = 'between';
+      draft.nodes[4].parts[0].text = prefix;
+      const lookup = draft.nodes[5];
+      lookup.results = [
+        { id: 'content', property: 'value', slot: vars[1].id, name: 'orientacao' },
+        { id: 'title', property: 'title', slot: vars[2].id, name: 'titulo' },
+      ];
+      delete lookup.slot;
+      delete lookup.name;
+    }
     const body = {
       vars,
       version: 1,
@@ -108,7 +151,13 @@ for (const firefox of [false, true])
       flows: [{ draft }],
       activate: draft.id,
       bindings: {
-        [base.id]: { text, spans: vars.map((v) => link(v, text.indexOf('{{' + v.name))) },
+        [base.id]: {
+          text,
+          spans: [...vars, { name: 'usuario', id: 'usuario' }]
+            .filter((v) => text.includes('{{' + v.name))
+            .map((v) => link(v, text.indexOf('{{' + v.name)))
+            .sort((a, b) => a.from - b.from),
+        },
       },
     };
     const saved = await request('studio', body);
@@ -153,6 +202,11 @@ for (const firefox of [false, true])
     const resize = (w, h) => require('./viewport')(p, w, h);
     await resize(1680, 960);
     await signIn(p, origin, token);
+    const profile=!firefox && !!process.env.DH_PROFILE;
+    if(profile)await p.evaluateOnNewDocument(()=>{
+      window.qaCommits=0;
+      window.__REACT_DEVTOOLS_GLOBAL_HOOK__={supportsFiber:true,inject:()=>1,onCommitFiberRoot:()=>{window.qaCommits++},onCommitFiberUnmount:()=>{},onPostCommitFiberRoot:()=>{}};
+    });
     await p.goto(origin);
     await p.evaluate(() => {
       window.copied = [];
@@ -162,6 +216,7 @@ for (const firefox of [false, true])
       });
     });
     async function click(text) {
+      if (['Desvincular','Desfazer automação','Recalcular','Cancelar execução'].includes(text)) await p.click('.dh-bot');
       const b = await p.waitForFunction(
         (s) =>
           [...document.querySelectorAll('button')].find(
@@ -173,7 +228,13 @@ for (const firefox of [false, true])
       await b.evaluate((el) => el.click());
     }
     async function shot(name) {
-      if (!process.env.EVIDENCE || firefox) return;
+      if (
+        !process.env.EVIDENCE ||
+        firefox ||
+        (multi && name.startsWith('370-') && !['370-message', '370-simulador'].includes(name))
+      )
+        return;
+      if (multi) name = 'hub-' + name;
       await wait(350);
       await p.screenshot({ path: process.env.EVIDENCE + '/' + name + '.png' });
     }
@@ -190,9 +251,36 @@ for (const firefox of [false, true])
     for (const node of ['gate', 'number', 'command', 'message']) {
       await p.click('[data-node=' + node + ']');
       await shot('370-' + node);
+      if (node === 'message' && process.env.EVIDENCE && !firefox) {
+        await p.$eval('.hub-results', (el) => el.scrollIntoView({ block: 'start' }));
+        await shot('resultados');
+        if (multi) {
+          await p.$eval('.hub-results section:last-of-type', (el) =>
+            el.scrollIntoView({ block: 'center' }),
+          );
+          await shot('titulo');
+        }
+      }
+    }
+    if (multi && process.env.EVIDENCE) {
+      for (const label of ['Propriedade', 'Publicar em']) {
+        const selector = '.hub-results [aria-label="' + label + '"]';
+        await p.click(selector);
+        await shot(label === 'Propriedade' ? 'propriedades' : 'destinos');
+        await p.keyboard.press('Escape');
+      }
+      await p.click('.hub-results [aria-label="Propriedade"]');
+      await p.click('[data-choice="topic"]');
+      await p.click('[aria-label="Catálogo"]');
+      await p.click('[data-choice="Link"]');
+      await p.click('.dh-board header button');
+      await shot('incompativel');
+      await p.click('.dh-board header button');
+      await p.click('.dh-board [title=Desfazer]');
+      await p.click('.dh-board [title=Desfazer]');
     }
     await click('Testar');
-    await p.type('.dh-config [data-confirmation]', 'Rejeição 528 em NF-e');
+    await p.type('.dh-config [data-confirmation]', description(first));
     await click('Simular');
     await p.waitForFunction(() =>
       document.querySelector('.dh-config').textContent.includes('Mensagem A'),
@@ -202,6 +290,14 @@ for (const firefox of [false, true])
       document.querySelectorAll('details.dh-result').item(5).scrollIntoView({ block: 'center' }),
     );
     await shot('370-simulador');
+    if(multi && process.env.EVIDENCE){
+      await p.click('.dh-config [data-confirmation]',{clickCount:3});
+      await p.keyboard.type(description('539'));
+      await click('Simular');
+      await p.waitForFunction(()=>document.querySelector('.dh-config').textContent.includes('Mensagem B'));
+      await p.evaluate(()=>document.querySelectorAll('details.dh-result').item(5).scrollIntoView({block:'center'}));
+      await shot('simulador-539');
+    }
     await click('Configuração');
     await click('Aguardar');
     await p.waitForSelector('.dh-wait');
@@ -230,25 +326,25 @@ for (const firefox of [false, true])
     await p.keyboard.type('Mariana');
     const stateOfRun = () =>
       p.evaluate(
-        () => document.querySelector('button[aria-label*=" · Bloco "]')?.title || 'Sem bloco',
+        () => document.querySelector(".dh-bot")?.dataset.runState || 'Sem bloco',
       );
     const waitFlow = async () => {
-      await p.click('[title="Automações"]');
+      await p.click('button[aria-label="Automações"]');
       await click('Espera QA');
-      await p.waitForSelector('[aria-label^="Aguardando ·"]').catch(async (e) => {
+      await p.waitForSelector('[data-run-state="waiting"]').catch(async (e) => {
         throw Error('Início da espera - ' + (await stateOfRun()), { cause: e });
       });
     };
     await waitFlow();
     await shot('380-espera');
     assert.ok(!(await p.evaluate(() => document.body.innerText.includes('Executada'))));
-    await p.click('[aria-label="Cancelar automação"]');
-    await p.waitForSelector('[aria-label^="Cancelada"]');
+    await click('Cancelar execução');
+    await p.waitForSelector('[data-run-state="cancelled"]');
     await wait(500);
     await waitFlow();
     await p.focus('#attendance-client');
     await p.keyboard.type('x');
-    await p.waitForSelector('[aria-label^="Cancelada"]');
+    await p.waitForSelector('[data-run-state="cancelled"]');
     await p.keyboard.press('Backspace');
     await wait(500);
     await waitFlow();
@@ -265,8 +361,12 @@ for (const firefox of [false, true])
     await p.evaluate(() => {
       window.longTasks = [];
       window.qaMutations = 0;
-      window.qaMutationObserver = new MutationObserver(()=>window.qaMutations++);
-      window.qaMutationObserver.observe(document.querySelector('#attendance-form'),{childList:true,subtree:true,characterData:true});
+      window.qaMutationObserver = new MutationObserver(() => window.qaMutations++);
+      window.qaMutationObserver.observe(document.querySelector('#attendance-form'), {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
       if (PerformanceObserver.supportedEntryTypes.includes('longtask')) {
         window.qaObserver = new PerformanceObserver((list) =>
           window.longTasks.push(...list.getEntries().map((e) => e.duration)),
@@ -275,9 +375,19 @@ for (const firefox of [false, true])
       }
     });
     await p.waitForSelector('[data-workspace-phase="open"]');
+    if (multi) {
+      await p.focus('#tratativa-textarea');
+      await p.keyboard.type('Teste');
+    }
     await p.click('[title="Atalhos de descrição"]');
     await p.waitForSelector('#ds-menu:popover-open [role=option]:enabled');
     await p.click('#ds-menu [role=option]:enabled');
+    if (multi) {
+      await p.waitForSelector('dialog.dh-approval[open]');
+      await shot('confirmacao');
+      assert.ok(await p.$eval('dialog[open]', (el) => el.scrollWidth <= el.clientWidth));
+      await click('Substituir conteúdo');
+    }
     const selection = () =>
       p.waitForFunction(() => {
         const el = document.activeElement;
@@ -296,17 +406,27 @@ for (const firefox of [false, true])
         { cause: e },
       );
     });
-    await p.keyboard.type('528');
+    if (multi) {
+      await shot('preenchimento');
+      assert.ok(!(await p.$('[data-run-state="completed"]')));
+    }
+    if(profile)await p.evaluate(()=>{window.qaCommits=0;performance.clearResourceTimings()});
+    await p.keyboard.type(first);
     await p.keyboard.press('Tab');
-    const ready = () =>
-      p.waitForFunction(() =>
-        [...document.querySelectorAll('button')].some(
-          (b) => b.textContent === 'Recalcular' && !b.disabled,
-        ),
-      );
+    const ready = () => p.waitForSelector('.dh-bot[data-linked="true"][data-busy="false"]');
     await ready();
+    if(profile){
+      const metrics=await p.evaluate(()=>{
+        const calls=performance.getEntriesByType('resource').filter(r=>r.name.endsWith('/runtime/lookup'));
+        return {commits:window.qaCommits,calls:calls.length,bytes:calls[0]?.decodedBodySize,latency:calls[0]?.duration};
+      });
+      console.log({multi,...metrics});
+      assert.equal(metrics.calls,1);
+    }
     await p.focus('#tratativa-textarea');
+    await p.keyboard.down('Control');
     await p.keyboard.press('End');
+    await p.keyboard.up('Control');
     const cpu = !firefox && p.metrics ? await p.metrics() : null;
     const typingStart = performance.now();
     await p.keyboard.type(' manual');
@@ -318,8 +438,11 @@ for (const firefox of [false, true])
     );
     console.log({
       typingToFramesMs: performance.now() - typingStart,
-      taskMs: cpu ? ((await p.metrics()).TaskDuration - cpu.TaskDuration)*1000 : null,
-      domBatches: await p.evaluate(()=>{window.qaMutationObserver.disconnect();return window.qaMutations}),
+      taskMs: cpu ? ((await p.metrics()).TaskDuration - cpu.TaskDuration) * 1000 : null,
+      domBatches: await p.evaluate(() => {
+        window.qaMutationObserver.disconnect();
+        return window.qaMutations;
+      }),
       longTasks: await p.evaluate(() => {
         window.qaObserver?.disconnect();
         return window.qaObserver ? window.longTasks : null;
@@ -327,9 +450,45 @@ for (const firefox of [false, true])
     });
     const copy = async (expected) => {
       await p.click('[aria-label="Copiar Tratativa Final"]');
-      await p.waitForFunction((s) => window.copied.at(-1) === s, {}, expected);
+      await p.waitForFunction((s) => window.copied.at(-1) === s, {}, expected).catch(async cause=>{
+        throw Error('Cópia não corresponde ao resultado - '+await stateOfRun(),{cause});
+      });
     };
-    await copy('Código 528 - Mensagem A manual');
+    await copy(expected(first, 'A'));
+    if (multi) {
+      await p.waitForSelector('[data-run-state="completed"]');
+      await shot('concluida');
+      await p.click('.dh-bot');
+      await p.waitForSelector('.dh-central summary');
+      await p.click('.dh-central summary');
+      await shot('central');
+      await p.keyboard.press('Escape');
+      await click('Desvincular');
+      await p.waitForSelector('dialog[open]');
+      await p.click('dialog[open] button:last-child');
+      await p.waitForFunction(() => !document.querySelector('.dh-bot[data-linked="true"]'));
+      await copy(expected(first, 'A'));
+      await click('Desfazer automação');
+      await ready();
+    }
+    if (multi) {
+      await shot('restaurada');
+      await resize(860, 740);
+      await p.evaluate(() => document.documentElement.classList.add('dark'));
+      await shot('compacta');
+      for (const width of [390, 768, 1024, 1280]) {
+        await resize(width, 800);
+        await p.waitForFunction(
+          () => document.querySelector('.dh-automation-header').clientWidth > 0,
+        );
+        assert.ok(
+          await p.$eval('.dh-automation-header', (el) => el.scrollWidth <= el.clientWidth + 1),
+          'Barra em ' + width,
+        );
+      }
+      await p.evaluate(() => document.documentElement.classList.remove('dark'));
+      await resize(1680, 960);
+    }
     await shot('370-atendimento');
     const replace = async (code) => {
       await p.focus('#attendance-description');
@@ -343,6 +502,7 @@ for (const firefox of [false, true])
     await replace('539');
     const release = await Promise.race([delayed, wait(6000).then(() => null)]);
     assert.ok(release);
+    if (multi) await shot('execucao');
     intercept = (res) => res.status(503).json({ error: 'Falha de comunicação simulada' });
     await replace('629');
     await p.waitForFunction(() =>
@@ -351,39 +511,27 @@ for (const firefox of [false, true])
     // Deliver the delayed request only after the replacement has actually failed.
     release();
     await wait(350);
-    assert.equal(
-      await p.$eval('#attendance-description', (el) => el.value),
-      'Rejeição 629 em NF-e',
-    );
+    assert.equal(await p.$eval('#attendance-description', (el) => el.value), description('629'));
     await shot('370-comunicacao');
     await replace('539');
     await ready().catch(async (cause) => {
-      const status = await p.evaluate(() => document.querySelector('[role="status"] .dh-trigger')?.title);
+      const status = await p.evaluate(
+        () => document.querySelector(".dh-bot")?.dataset.runState,
+      );
       throw Error('Retomada após falha de comunicação - ' + status, { cause });
     });
-    await copy('Código 539 - Mensagem B manual');
+    await copy(expected('539', 'B'));
     await click('Desfazer automação');
-    await click('Vínculo pendente · Recalcular');
+    await p.waitForSelector('[data-run-state="pending"]');
+    if (multi) await shot('pendente');
+    await click('Recalcular');
     await ready();
-    await copy('Código 539 - Mensagem B manual');
+    await copy(expected('539', 'B'));
     await p.waitForSelector('[data-internal-id]');
     await wait(2200);
     const row = await db.attendance.findFirstOrThrow({ where: { userId: id } });
-    assert.equal(JSON.parse(row.automationMeta).dynamic.source, 'Rejeição 539 em NF-e');
+    assert.equal(JSON.parse(row.automationMeta).dynamic.source, description('539'));
     await p.reload();
-    await p.waitForSelector('[data-attendance-open=restore]');
-    await p.waitForSelector('#attendance-description');
-    await wait(800);
-    await ready();
-    await replace('999');
-    await p.waitForFunction(() => document.body.innerText.includes('Nenhuma correspondência'));
-    await shot('370-ausente');
-    await msg('A2', 'Duplicada', 'REJEICAO-528');
-    await replace('528');
-    await p.waitForFunction(() => document.body.innerText.includes('Comando duplicado'));
-    await shot('370-duplicado');
-    await replace('539');
-    await ready();
     await p.evaluate(() => {
       window.copied = [];
       Object.defineProperty(navigator, 'clipboard', {
@@ -391,11 +539,48 @@ for (const firefox of [false, true])
         value: { writeText: async (text) => window.copied.push(text) },
       });
     });
+    await p.waitForSelector('[data-attendance-open=restore]');
+    await p.waitForSelector('#attendance-description');
+    await wait(800);
+    await ready();
+    if (multi) {
+      intercept = (res) =>
+        res.status(503).json({ code: 'timeout', error: 'Tempo limite excedido.' });
+      await click('Recalcular');
+      await p.waitForSelector('[data-run-state="timeout"]');
+      await p.click('.dh-bot');
+      await p.waitForSelector('.dh-central summary');
+      assert.ok(await p.$eval('.dh-central',el=>el.innerText.includes('Vínculo pendente') && el.innerText.includes('Tempo esgotado')));
+      await shot('timeout');
+      await p.keyboard.press('Escape');
+      await p.click('[aria-label="Copiar Tratativa Final"]');
+      assert.equal(await p.evaluate(() => window.copied.length), 0);
+      await click('Recalcular');
+      await ready();
+      await copy(expected('539', 'B'));
+    }
+    await replace('999');
+    await p.waitForFunction(() => document.body.innerText.includes('Nenhuma correspondência')).catch(async cause=>{
+      throw Error('Consulta sem correspondência - '+await stateOfRun(),{cause});
+    });
+    await shot('370-ausente');
+    await msg('A2', 'Duplicada', prefix.toUpperCase() + first);
+    await replace(first);
+    await p.waitForFunction(() => document.body.innerText.includes('Comando duplicado')).catch(async cause=>{
+      throw Error('Consulta com duplicidade - '+await stateOfRun(),{cause});
+    });
+    await shot('370-duplicado');
+    await replace('539');
+    await ready();
+
     // A resposta de uma automação iniciada em A chega com B em primeiro plano.
     const late = new Promise((resolve) => {
       intercept = (_, next) => resolve(next);
     });
     await replace('539');
+    // A resposta é retida antes de chegar ao servidor. Aguarde o autosave para
+    // testar a troca de abas sem misturar uma mudança de revisão nessa janela.
+    await p.waitForFunction(() => document.querySelector('.ws-save-trigger')?.getAttribute('aria-label') === 'Salvo');
     // Mesmo código não dispara confirmação. Solicitar explicitamente a atualização.
     await click('Recalcular');
     const deliver = await Promise.race([late, wait(6000).then(() => null)]);
@@ -411,28 +596,44 @@ for (const firefox of [false, true])
     assert.equal(await p.evaluate(() => document.activeElement.value), 'Teste B');
     await p.evaluate(() => document.querySelector('.ws-tab [role=tab]').click());
     await ready();
+    assert.equal(await stateOfRun(), 'completed', 'O recálculo iniciado na primeira aba deve terminar antes da finalização.');
     await click('Finalizar');
     await p.waitForFunction(
       () =>
         document.querySelectorAll('.ws-tab').length === 1 &&
         document.querySelector('#attendance-client')?.value === 'Teste B',
-    );
+    ).catch(async cause=>{
+      const context = await p.evaluate(()=>({
+        tabs:document.querySelectorAll('.ws-tab').length,
+        saving:document.querySelector('.ws-save-trigger')?.getAttribute('aria-label'),
+        client:document.querySelector('#attendance-client')?.value
+      }));
+      throw Error('Finalização da primeira aba - '+JSON.stringify(context),{cause});
+    });
     await wait(1600);
     assert.equal(await db.attendance.count({ where: { userId: id, status: 'in_progress' } }), 1);
     const final = await db.attendance.findUniqueOrThrow({ where: { id: row.id } });
-    assert.equal(
-      JSON.parse(final.automationMeta).snapshot.tratativa,
-      'Código 539 - Mensagem B manual',
-    );
-    const remaining=await db.attendance.findFirstOrThrow({where:{userId:id,status:'in_progress'}});
+    assert.equal(JSON.parse(final.automationMeta).snapshot.tratativa, expected('539', 'B'));
+    const remaining = await db.attendance.findFirstOrThrow({
+      where: { userId: id, status: 'in_progress' },
+    });
+    if (multi) {
+      await p.click('.dh-bot');
+      await click('Gerenciar automações');
+      await p.waitForSelector('.dh-board');
+      await shot('gerenciar');
+      await p.click('.ws-dock');
+      await p.waitForSelector('#attendance-client');
+      assert.equal(await p.$eval('#attendance-client', el=>el.value),'Teste B');
+    }
     await p.focus('#tratativa-textarea');
     await p.keyboard.type('Encerrado');
     await waitFlow();
     await click('Finalizar');
-    await p.waitForSelector('.ws-bar',{hidden:true});
+    await p.waitForSelector('.ws-bar', { hidden: true });
     await wait(2100);
-    const closed=await db.attendance.findUniqueOrThrow({where:{id:remaining.id}});
-    assert.equal(closed.status,'finalized');
-    assert.notEqual(closed.notes,'Executada');
+    const closed = await db.attendance.findUniqueOrThrow({ where: { id: remaining.id } });
+    assert.equal(closed.status, 'finalized');
+    assert.notEqual(closed.notes, 'Executada');
     assert.deepEqual(errors, []);
   });

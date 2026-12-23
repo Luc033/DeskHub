@@ -25,7 +25,7 @@ import {insert} from './automation/bindings'
 import {resolve,binding} from './automation/engine'
 import {snapshot as freeze,readMeta,withMeta,contextFor} from './automation/run'
 import useAutomation from './automation/useAutomation'
-import {EditorMenus,Manual} from './automation/Menus'
+import {EditorMenus} from './automation/Menus'
 import './automation/style.css'
 import {descriptionText,writeText} from './lib/attendanceClipboard';
 import {normalizeCNPJ,isValidCNPJ,maskCNPJ} from './lib/cnpj';
@@ -50,7 +50,7 @@ import {
   Route,
   Link as LinkIcon,
   Copy,
-  Undo2,
+
   Zap,
   Search,
   CheckSquare,
@@ -118,7 +118,7 @@ const CATEGORY_STYLES = {
   },
 };
 
-export default function Attendances({visible,recovery,onConsumed,onDefer}) {
+export default function Attendances({visible,recovery,onConsumed,onDefer,onManage}) {
   const {user} = useContext(AuthContext);
   const [attendances, setAttendances] = useState([]);
   const [toast, setToast] = useState(null);
@@ -294,7 +294,7 @@ export default function Attendances({visible,recovery,onConsumed,onDefer}) {
  useEffect(()=>{if(w.ready&&restoring.current){restoring.current=false;announceWorkspace()}},[w.ready])
  const restore=useEffectEvent(draft=>{w.open(null,null,draft);onConsumed()})
  useEffect(()=>{if(recovery&&w.ready)restore(recovery)},[recovery,w.ready])
- const shared={user,attendances,setAttendances,reloadAttendances,selectedDate,showToast,emojis,hubLists,hubData,hubStates,dynamicCategories}
+ const shared={onManage,user,attendances,setAttendances,reloadAttendances,selectedDate,showToast,emojis,hubLists,hubData,hubStates,dynamicCategories}
  return <>
        {toast && (
         <div className="fixed bottom-28 left-1/2 -translate-x-1/2 w-max max-w-[92vw] pointer-events-none break-words bg-slate-800 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 z-[100] dark:bg-slate-800 dark:border dark:border-slate-700">
@@ -482,7 +482,7 @@ export default function Attendances({visible,recovery,onConsumed,onDefer}) {
  {w.mini&&w.tabs.length>0&&<Dock w={w}/>}
  </>
 }
-function AttendancePanel({tab,w,active,user,attendances,setAttendances,reloadAttendances,selectedDate,showToast,emojis,hubLists,hubData,hubStates,dynamicCategories}){
+function AttendancePanel({tab,w,active,onManage,user,attendances,setAttendances,reloadAttendances,selectedDate,showToast,emojis,hubLists,hubData,hubStates,dynamicCategories}){
  const pristine=useRef(null)
  const opened=useRef(false)
  const lastFocus=useRef(null)
@@ -577,6 +577,10 @@ function AttendancePanel({tab,w,active,user,attendances,setAttendances,reloadAtt
   }
 
   async function copyToClipboard(text, success = 'Copiado com sucesso!') {
+    if (!text?.trim()) {
+      showToast(auto.stale ? 'Recalcule o vínculo antes de copiar.' : 'Sem conteúdo disponível para copiar.', 'warning');
+      return false;
+    }
     const copied = await writeText(text);
     showToast(copied ? success : 'Não foi possível copiar. Selecione o texto e copie manualmente.',copied?'success':'error');
     return copied;
@@ -728,6 +732,7 @@ function AttendancePanel({tab,w,active,user,attendances,setAttendances,reloadAtt
   const minimizing = active && w.phase === 'minimizing';
   const exiting = !!closing || minimizing;
 
+  const manageAfterExit = useRef(false);
   function startExit(minimize, defer = false) {
     const backdrop = modalBackdrop.current;
     if (!backdrop || exiting || (submitting.current && minimize)) return;
@@ -748,6 +753,10 @@ function AttendancePanel({tab,w,active,user,attendances,setAttendances,reloadAtt
       w.remove([tab.id],defer===true ? context.id||context.draftId : defer||null);
     } else if (minimizing) {
       w.setPhase('minimized');
+      if (manageAfterExit.current) {
+        manageAfterExit.current = false;
+        onManage();
+      }
     } else if (active && w.phase === 'opening') {
       w.setPhase('open');
     }
@@ -972,8 +981,8 @@ function AttendancePanel({tab,w,active,user,attendances,setAttendances,reloadAtt
                   setRetryCount(n=>n+1);
                 }}/>
  </TabBar>}
-             <div className="px-6 py-4 min-h-[69px] border-b border-slate-200 flex justify-between items-center bg-slate-50 shrink-0 max-md:flex-wrap max-md:px-3 max-md:py-2 max-md:gap-y-1 dark:bg-slate-800 dark:border-slate-800">
-              <div className="flex items-center gap-2 min-w-0 flex-1 pr-2 max-md:flex-wrap max-md:basis-full">
+             <div className="dh-automation-header px-6 py-4 min-h-[69px] border-b border-slate-200 flex justify-between items-center bg-slate-50 shrink-0 max-md:px-3 max-md:py-2 dark:bg-slate-800 dark:border-slate-800">
+              <div className="flex items-center gap-2 min-w-0 flex-1 pr-2 max-md:flex-wrap">
                 {isCurrentlyFinalized ? (
                   <span className="bg-[#1FA697]/10 text-[#1FA697] px-3 py-1.5 rounded-md text-sm font-bold flex items-center gap-2 shrink-0 dark:bg-[#1FA697]/20">
                     <Lock size={16} /> Finalizado
@@ -1064,14 +1073,14 @@ function AttendancePanel({tab,w,active,user,attendances,setAttendances,reloadAtt
                   )}
                 </div>
 </>}              </div>
-{active&&<><RunStatus auto={auto}/>               {auto.meta.dynamic&&!isCurrentlyFinalized&&<>
-          {auto.meta.dynamic.field&&<button type="button" className="dh-trigger" disabled={auto.status==='loading'} onClick={()=>auto.execute('confirm',auto.meta.dynamic.field)}>{auto.stale?'Vínculo pendente · ':''}Recalcular</button>}
-          <button type="button" className="dh-trigger" disabled={!auto.lib.version||auto.status==='loading'} onClick={()=>{if(window.confirm('Remover os vínculos dinâmicos e manter os valores disponíveis como texto?'))auto.detach()}}>Desvincular</button>
-        </>}
-        {auto.undo&&!isCurrentlyFinalized&&<button type="button" onClick={auto.revert} className="dh-trigger text-xs" title={auto.undo.plain?'Desfazer':'Desfazer automação'}><Undo2 size={16}/><span className="max-md:sr-only">{auto.undo.plain?'Desfazer':'Desfazer automação'}</span></button>}
-              {!isCurrentlyFinalized&&<Manual status={auto.status} lib={auto.lib} type={editorType} execute={auto.execute} change={setMenu}/>}
-
-</>}            </div>
+{active&&!isCurrentlyFinalized&&<div className="dh-run-controls">
+                <RunStatus auto={auto} type={editorType} change={setMenu} manage={() => {
+                  if (exiting || submitting.current) return;
+                  manageAfterExit.current = true;
+                  startExit(true);
+                }}/>
+              </div>}
+            </div>
 {active&&<>            <form
               inert={isSubmitting}
               key={isCurrentlyFinalized ? "finalized" : "editing"}

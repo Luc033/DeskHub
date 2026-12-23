@@ -1,5 +1,5 @@
 import {variables,spans,silent} from '../../../automation/bindings'
-import {createPortal} from 'react-dom'
+import { AnchoredPopover } from '../../../shared/components/AnchoredPopover'
 import { useCatalog } from '../../emojis/catalog';
 
 import { run, shortcut } from './formatCommands';
@@ -46,6 +46,22 @@ export default function AttendanceEditor({
   const [warning, setWarning] = useState('');
 
   const [tip,setTip]=useState(null);
+  const closeTimer = useRef(null);
+  function showPreview(next, leaving = false) {
+    clearTimeout(closeTimer.current);
+    // Allow the pointer to cross the gap between the mark and the popover.
+    if (leaving) closeTimer.current = setTimeout(() => setTip(null), 250);
+    else setTip(next);
+  }
+  useLayoutEffect(() => () => clearTimeout(closeTimer.current), []);
+  useLayoutEffect(() => {
+    if (!tip) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) showPreview(null);
+    });
+    observer.observe(tip.anchor.current);
+    return () => observer.disconnect();
+  }, [tip]);
   const initialRefs=useRef(callbacks.spans);
   const host = useRef(null);
   const initial = useRef(initialValue);
@@ -64,7 +80,7 @@ export default function AttendanceEditor({
       parent: host.current,
       doc: initial.current,
       extensions: [
-        theme,variables(initialRefs.current,handlers,setTip),
+        theme,variables(initialRefs.current,handlers,showPreview),
         visualsField,
         presentation.of(initialMode.current ? formatting(setLink) : []),
         EditorState.readOnly.of(readOnly),
@@ -163,7 +179,17 @@ export default function AttendanceEditor({
   }, [visuals, editorRef, id, label, hint, readOnly]);
   return (
     <>
-      {tip&&createPortal(<div role="tooltip" style={{top:tip.top,left:tip.left}} className="fixed z-[9999] max-w-60 max-h-16 overflow-auto pointer-events-none px-3 py-2 shadow-lg border rounded-xl bg-white dark:bg-slate-900 text-sm break-words">{callbacks.values[tip.id]||<span className="text-red-600 dark:text-red-300">⚠ Variável sem valor</span>}</div>,document.body)}
+      {tip && (
+        <AnchoredPopover anchor={tip.anchor} placement="bottom-start" role="tooltip"
+          onDismiss={() => showPreview(null)}
+          onMouseEnter={() => clearTimeout(closeTimer.current)}
+          onMouseLeave={() => showPreview(null, true)}
+          onMouseDown={e => e.preventDefault()}
+          style={{width:'min(24rem, var(--available-width, 90vw))',maxHeight:'min(38dvh, var(--available-height, 38dvh))',overflowWrap:'anywhere'}}
+          className="fixed m-0 overflow-auto overscroll-contain whitespace-pre-wrap px-3 py-2 shadow-lg border rounded-xl bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100 text-sm">
+          {callbacks.values[tip.id] || <span className="text-red-600 dark:text-red-300">⚠ Variável sem valor</span>}
+        </AnchoredPopover>
+      )}
       {warning && (
         <button
           type="button"

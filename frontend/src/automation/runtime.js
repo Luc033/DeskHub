@@ -52,7 +52,7 @@ export function newRun(editor, source, display) {
   };
   globalThis.window?.addEventListener('pagehide', cancel, { signal });
   globalThis.window?.addEventListener('deskhub:session', onSession, { signal });
-  const show = (state, detail, extra) => display({ state, detail, node: meter.node, ...extra });
+  const show = (state, detail, extra) => display({ state, detail, flow:meter.flow, node: meter.node, elapsedMs: Math.round(meter.clock() - meter.start), ...extra });
   async function send(action, extra = {}, ms = L.backend) {
     const release = action === 'release';
     if (marker !== sessionMarker()) throw fault('cancelled', 'Sessão alterada.');
@@ -153,7 +153,7 @@ export function newRun(editor, source, display) {
         const abort = () => done(false);
         const timer = setTimeout(abort, meter.remaining());
         signal.addEventListener('abort', abort, { once: true });
-        show('confirm', detail, { accept: () => done(true) });
+        show('confirm', detail, { accept: () => {done(true);show('running','Validando alteração')} });
       });
     },
     async finish(state, label) {

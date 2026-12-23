@@ -76,7 +76,13 @@ test('Isolamento, revisão, saturação, duplicidade, orçamento e liberação',
   assert.equal((await start()).status, 429);
   const lookup = (command) => send('lookup', { ...ctx, command, kind: 'Mensagem' });
   assert.equal((await lookup('agua')).hub.length, 2);
-  assert.equal((await lookup('item0')).hub.length, 1);
+  const countBefore = durations.length;
+  const lookupStart = performance.now();
+  const hubResult = await lookup('item0');
+  assert.equal(hubResult.hub.length,1);
+  const {title,topic,text}=hubResult.hub[0];
+  assert.deepEqual([title,topic,text],['QA','QA','A']);
+  console.log({lookupSQL:durations.length-countBefore,lookupMs:performance.now()-lookupStart,lookupBytes:Buffer.byteLength(JSON.stringify(hubResult))});
   assert.equal((await lookup('item')).hub.length, 0);
   await db.attendance.update({ where: { id }, data: { clientName: 'Outra edição' } });
   assert.equal((await send('verify', ctx)).code, 'stale');

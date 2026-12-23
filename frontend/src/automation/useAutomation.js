@@ -70,6 +70,7 @@ export default function useAutomation({
       m[k] = kept;
     }
     delete m.dynamic;
+    display(null);
     const after = withMeta(next, m);
     requestId.current++;
     setStatus('ready');
@@ -117,6 +118,7 @@ export default function useAutomation({
   function revert() {
     if (form !== undo.after)
       return notify('Edição posterior preservada. Não é seguro desfazer.', 'warning');
+    display(null);
     apply(form, undo.before);
     remember(null);
   }
@@ -160,7 +162,9 @@ export default function useAutomation({
     previous?.cancel();
     const id = ++requestId.current;
     const run = newRun(active, source, (info) => {
-      if (id === requestId.current) display(info);
+      if (id !== requestId.current) return;
+      const owner = trigger === 'confirm' && linked?.field === key ? linked.flow : undefined;
+      display({ ...info, trigger, flow: info.flow ?? (trigger === 'manual' ? key : owner) });
     });
     run.event = event;
     run.loadingLibrary = trigger === 'load' || trigger === 'create';
@@ -195,7 +199,6 @@ export default function useAutomation({
       if (trigger !== 'load' && latest.current !== source)
         throw fault('cancelled', 'Edição preservada.');
       if (trigger === 'load') return;
-      run.show('running', 'Validando automações');
       const flows = data.flows
         .map((x) => x.live)
         .filter(
@@ -233,8 +236,9 @@ export default function useAutomation({
           tratativa: binding(data, 'tratativa-' + type, source.tratativa),
         });
       } else if (!flows.length && !preset) return;
-      checkFlows(flows);
       run.meter.flow = flows[0]?.id;
+      checkFlows(flows);
+      if (flows.length) run.show('running', 'Validando automações');
 
       const plan = await executePlan(
         {
@@ -280,9 +284,31 @@ export default function useAutomation({
             ? 'limit'
             : 'failed';
       detail =
-        e instanceof TypeError || e instanceof SyntaxError
+        e instanceof TypeError ||
+        e instanceof SyntaxError ||
+        !e.message ||
+        e.message.length > 240 ||
+        /[\r\n]|stack trace|prisma|https?:|postgres|token|[A-Z]:\\/i.test(e.message)
           ? 'Erro ao processar a automação.'
           : e.message;
+      if (
+        trigger === 'confirm' &&
+        linked?.field === key &&
+        latest.current === source &&
+        fresh() &&
+        id === requestId.current
+      ) {
+        setForm(
+          withMeta(source, {
+            ...readMeta(source),
+            dynamic: { ...linked, source: null, values: [] },
+          }),
+        );
+        remember(null);
+      }
+      if (visible.current && fresh() && id === requestId.current && ['timeout','limit','paused','contract','blocked'].includes(state)) {
+        notify(detail || 'Confira os detalhes em Automações.', 'warning');
+      }
       if (state === 'blocked') run.show(state, detail, { key: e.key });
       if (
         ['paused', 'contract', 'frequency', 'duplicate'].includes(state) ||
@@ -294,20 +320,6 @@ export default function useAutomation({
       )
         return;
       if (fresh() && id === requestId.current) {
-        if (
-          trigger === 'confirm' &&
-          linked?.field === key &&
-          latest.current === source &&
-          linked.source === source[key]
-        ) {
-          setForm(
-            withMeta(source, {
-              ...readMeta(source),
-              dynamic: { ...linked, source: null, values: [] },
-            }),
-          );
-          remember(null);
-        }
         notify(detail || 'Falha na automação. Edição preservada.', 'warning');
       }
     } finally {
@@ -376,7 +388,7 @@ export default function useAutomation({
     meta,
     values: values || {},
     output,
-    undo,
+    undo: undo?.after === form ? undo : null,
     revert,
   };
 }

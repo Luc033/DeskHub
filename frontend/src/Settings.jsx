@@ -30,12 +30,12 @@ import { AuthContext } from "./contexts/auth";
 
 const SystemSettings = lazy(() => import('./features/system/SystemSettings'));
 
-export default function Settings({navigate,onGuard,system,selectSystem}) {
+export default function Settings({navigate,onGuard,initialTab="account",system,selectSystem}) {
   const { user } = useContext(AuthContext);
   const isAdmin = user.role === "admin";
 
   const { pending, track } = usePendingAction();
-  const [section, changeSection] = useState("account");
+  const [section, changeSection] = useState(initialTab);
   const activeTab = system ? "system" : section;
   function setActiveTab(key) {
     if (system) selectSystem(null);
