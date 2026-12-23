@@ -55,7 +55,7 @@ Na raiz da instalação use os nomes de variáveis do exemplo sanitizado. Nunca 
 
 ## DeskHub 3.9.0
 
-[System & Console Experience — versão candidata](RELEASE-3.9.0.md)
+[System & Console Experience](RELEASE-3.9.0.md)
 
 Em **Configurações → Sistema → Console inferior**, habilite o conteúdo adicional e selecione **Versículos bíblicos**. Um administrador pode atualizar o acervo ou ativar a aquisição sob demanda. Ambos os recursos começam desativados. Avisos operacionais sempre têm prioridade.
 

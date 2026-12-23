@@ -1,6 +1,13 @@
 # DeskHub 3.9.0 — System & Console Experience
 
-Versão candidata, baseada na 3.8.1 (`e346f68`).
+## Novidades
+- Configurações de Sistema organizadas em Geral, IA Multi-Provider, Console inferior e Usuários, com carregamento sob demanda e proteção de alterações pendentes.
+- Console com versículos opcionais, prioridade dos avisos operacionais, histórico individual, acervo compartilhado no PostgreSQL e controle de repetição.
+- Filtro Livro específico com os 66 livros via Bible API. A aquisição e a seleção local respeitam a mesma escolha.
+- Simulador de automações usa o campo do cenário quando a confirmação opcional fica vazia e exibe a tratativa resolvida uma única vez.
+
+## Atualização
+Faça um backup antes de aplicar a migration aditiva `20261222000100_system_console`. Confira as permissões do banco e atualize backend e frontend juntos. O HTTPS permanece na porta 5173.
 
 ## Escopo e auditoria
 
@@ -30,7 +37,7 @@ As verificações de dezembro de 2026 abrangeram os metadados, os termos públic
 
 ## Atualização após homologação
 
-1. Compare a branch de destino com `e346f68`. Reconcilie as mudanças simultâneas em App, Settings, controles da automação e manifestos. A candidata não inclui o trabalho não commitado em outra pasta.
+1. Verifique a versão instalada e preserve eventuais configurações locais.
 2. Confira o estado das migrations com `./scripts/migrate.ps1 -Operation status`, as funções de acesso e a extensão pg_trgm já instalada pela migration de busca. Use o ambiente e as credenciais de migração da instalação. Prepare a imagem candidata antes de aplicar o SQL.
 3. Na raiz do projeto, execute `./scripts/protected-backup.ps1 -Recipient <destinatário-age>` com PowerShell 7.4 ou superior. Use uma pasta de saída externa ao repositório e mantenha a identidade de recuperação separada. Valide o arquivo e confira a restauração em ambiente separado antes de prosseguir. Preserve segredos, HTTPS e volumes.
 4. Com a imagem candidata, execute `./scripts/migrate.ps1 -Operation deploy`. Confira a migration `20261222000100_system_console`, as permissões em `scripts/grants.sql` e o cliente Prisma gerado para o novo schema. Atualize backend e frontend juntos pelo procedimento existente.

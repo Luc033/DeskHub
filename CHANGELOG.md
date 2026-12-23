@@ -1,8 +1,9 @@
 # Changelog
 
-## [3.9.0] — System & Console Experience · candidata
+## [3.9.0] — System & Console Experience
 
 - [Sistema em quatro abas, cadastro em modal e Console inferior com acervo compartilhado e histórico individual](RELEASE-3.9.0.md).
+- Seleção por livro e correção da confirmação e da prévia no simulador.
 - Migration aditiva obrigatória. Nenhuma alteração de configuração HTTPS.
 
 ## [3.8.1] — Estabilidade

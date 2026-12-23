@@ -37,6 +37,7 @@ const chapters = [
 ];
 const books = Object.fromEntries(ids.map((id, i) => [id, names[i]]));
 const scopes = {
+  ...Object.fromEntries(ids.map((id) => [id, [id]])),
   all: ids,
   ot: ids.slice(0, 39),
   nt: ids.slice(39),
@@ -75,7 +76,7 @@ const configSchema = z
     (c) =>
       (c.primary !== 'none' || (!c.automatic && c.secondary === 'none')) &&
       (c.secondary === 'none' || (c.primary !== c.secondary && c.attempts === 2)) &&
-      (c.translation === 'bpm' || ![c.primary, c.secondary].includes('midvash')),
+      ((c.translation === 'bpm' && !ids.includes(c.scope)) || ![c.primary, c.secondary].includes('midvash')),
   );
 
 function invalid(code = 'invalid') {
@@ -120,6 +121,7 @@ const adapters = {
         EXO: 'exodus',
         ACT: 'acts',
       };
+      if (ids.includes(c.scope)) invalid('incompatible');
       const allowed = scopes[c.scope].filter((k) => slugs[k]);
       const bookId = allowed[randomInt(allowed.length)],
         chapter = randomInt(1, chapters[ids.indexOf(bookId)] + 1);

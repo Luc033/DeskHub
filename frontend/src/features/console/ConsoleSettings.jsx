@@ -23,6 +23,7 @@ const translations = { blivre: 'Bíblia Livre · TR 2018', bpm: 'Bíblia Portugu
 const sources = { none: 'Nenhum', bible: 'Bible API', midvash: 'Midvash' };
 const scopes = {
   all: 'Todos os livros',
+  single: 'Livro específico',
   ot: 'Antigo Testamento',
   nt: 'Novo Testamento',
   gospels: 'Evangelhos',
@@ -115,7 +116,10 @@ function Editor({ user, admin, onGuard, showToast, data, replace }) {
     };
   }, [data, replace]);
   const { total, seen, newCount } = data.counts;
-  const allowed = config?.translation === 'bpm' ? sources : { none: 'Nenhum', bible: 'Bible API' };
+  const allowed =
+    config?.translation === 'bpm' && !data.books?.[config.scope]
+      ? sources
+      : { none: 'Nenhum', bible: 'Bible API' };
   return (
     <div className="sys-stack">
       <fieldset className="sys-columns" disabled={!!busy}>
@@ -223,7 +227,7 @@ function Editor({ user, admin, onGuard, showToast, data, replace }) {
                   disabled={
                     config.primary === 'none' ||
                     config.attempts === 1 ||
-                    config.translation === 'blivre'
+                    config.translation === 'blivre' || !!data.books[config.scope]
                   }
                   on={(secondary) => update({ secondary })}
                 />
@@ -251,6 +255,7 @@ function Editor({ user, admin, onGuard, showToast, data, replace }) {
       {modal === 'advanced' && admin && (
         <Advanced
           config={config}
+          books={data.books}
           diagnostic={data.diagnostic}
           close={() => open('')}
           apply={(next) => {
@@ -307,8 +312,9 @@ function ProviderStatus({ data, config, busy }) {
   );
 }
 
-function Advanced({ config, diagnostic, apply, close }) {
+function Advanced({ config, books, diagnostic, apply, close }) {
   const [c, set] = useState(config);
+  const single = c.scope === 'single' || !!books[c.scope];
   const edit = (key) => (value) => set({ ...c, [key]: value });
   return (
     <PanelDialog
@@ -327,7 +333,24 @@ function Advanced({ config, diagnostic, apply, close }) {
               value={c.translation}
               on={(translation) => set({ ...c, translation, primary: 'bible', secondary: 'none' })}
             />
-            <Field label="Livros elegíveis" options={scopes} value={c.scope} on={edit('scope')} />
+            <Field
+              label="Livros elegíveis"
+              options={scopes}
+              value={single ? 'single' : c.scope}
+              on={(scope) => set({
+                ...c,
+                scope,
+                ...(scope === 'single' && c.primary !== 'none' && { primary: 'bible', secondary: 'none' }),
+              })}
+            />
+            {single && (
+              <Field
+                label="Livro da Bíblia"
+                options={{ single: 'Selecione um livro', ...books }}
+                value={c.scope}
+                on={edit('scope')}
+              />
+            )}
             <Field
               label="Consultas por dia"
               options={choices([1, 5, 10, 25, 50, 100], 'consulta')}
@@ -360,7 +383,7 @@ function Advanced({ config, diagnostic, apply, close }) {
           />
           <p>
             A expansão requer aquisição automática. A Bíblia Livre usa apenas Bible API. Midvash
-            está habilitado somente para BPM. O ciclo termina em até 12 segundos.
+            está habilitado somente para BPM em grupos de livros. Livro específico usa apenas Bible API. O ciclo termina em até 12 segundos.
           </p>
           <h3>Diagnóstico</h3>
           <p>
@@ -379,7 +402,11 @@ function Advanced({ config, diagnostic, apply, close }) {
             <button className="dh-btn" onClick={dismiss}>
               Cancelar
             </button>
-            <button className="dh-btn dh-primary" onClick={() => apply(c)}>
+            <button
+              className="dh-btn dh-primary"
+              disabled={c.scope === 'single'}
+              onClick={() => apply(c)}
+            >
               Aplicar parâmetros
             </button>
           </div>

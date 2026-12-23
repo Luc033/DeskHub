@@ -38,7 +38,7 @@ async function summary(req) {
     counts: await counts(req.userId, config),
     translation: translations[config.translation],
     ...(req.userRole === 'admin'
-      ? { config, revision: row.revision, diagnostic: diagnostic(row) }
+      ? { config, books, revision: row.revision, diagnostic: diagnostic(row) }
       : {}),
   };
 }
@@ -68,11 +68,18 @@ router.put('/', async (req, res) => {
         if (!changed.count) throw conflict;
       }
       if (config) {
+        const previous = settings(await tx.bibleControl.findUniqueOrThrow({ where }));
         const changed = await tx.bibleControl.updateMany({
           where: { ...where, revision, OR: [{ lease: null }, { leaseUntil: { lt: new Date() } }] },
           data: { config, revision: { increment: 1 } },
         });
         if (!changed.count) throw conflict;
+        if (previous.scope !== config.scope || previous.translation !== config.translation) {
+          await tx.consolePreference.updateMany({
+            where: { currentId: null, until: { not: null } },
+            data: { until: null },
+          });
+        }
       }
     });
   } catch (error) {

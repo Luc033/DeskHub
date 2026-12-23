@@ -120,7 +120,15 @@ async function run() {
     await shot('05-vazio');
     await button('Parâmetros avançados').click();
     await shot('06-avancado');
-    await button('Cancelar').click();
+    await page.getByRole('combobox', { name: 'Livros elegíveis' }).click();
+    await page.getByRole('option', { name: 'Livro específico' }).click();
+    assert.ok(await button('Aplicar parâmetros').isDisabled());
+    await page.getByRole('combobox', { name: 'Livro da Bíblia' }).click();
+    await page.getByRole('option', { name: 'João', exact: true }).click();
+    await button('Aplicar parâmetros').click();
+    await button('Salvar alterações').click();
+    await page.getByText('Alterações pendentes', { exact: true }).waitFor({ state: 'hidden' });
+    assert.equal((await db.bibleControl.findUniqueOrThrow({ where: { id: 1 } })).config.scope, 'JHN');
     await page.locator('dialog').waitFor({ state: 'hidden' });
     if (process.env.QA_LIVE === '1') {
       const result = page.waitForResponse((r) => r.url().endsWith('/console/acquire'));

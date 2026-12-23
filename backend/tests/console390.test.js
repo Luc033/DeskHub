@@ -86,6 +86,21 @@ test('Contrato, escopo, licença, edição, preservação e cancelamento', async
   ])
     assert.equal(configSchema.safeParse({ ...defaults, ...patch }).success, false);
 });
+test('Livro específico limita a aquisição aos 66 livros cadastrados', async () => {
+  const { books } = require('../src/services/bible/providers');
+  assert.equal(Object.keys(books).length, 66);
+  for (const scope of Object.keys(books)) {
+    const c = configSchema.parse({ ...defaults, scope });
+    const v = await consult('bible', c, new AbortController().signal, async (url) => {
+      assert.equal(url, 'https://bible-api.com/data/blivre/random/' + scope);
+      return { ...payload, random_verse: { ...payload.random_verse, chapter: 1, book_id: scope } };
+    });
+    assert.equal(v.bookId, scope);
+    if (scope !== 'JHN') assert.throws(() => normalize('bible', payload, c));
+  }
+  for (const scope of ['single', 'XYZ', 'JHN,GEN'])
+    assert.equal(configSchema.safeParse({ ...defaults, scope }).success, false);
+});
 test('Suspensão após três falhas, Retry-After e recuperação', () => {
   let state = {};
   for (let i = 0; i < 3; i++) state = record(state, 'failed', 10, 0, 1000);
@@ -158,5 +173,12 @@ test(
       sample.text,
     );
     assert.equal(await db.bibleHistory.count(), 1);
+    const specific = { ...defaults, translation: 'bpm', scope: 'GEN' };
+    await db.bibleControl.update({ where, data: { config: specific } });
+    assert.equal(await store(db, { ...verse, bookId: 'GEN', bookName: 'Gênesis' }), 'added');
+    assert.equal((await counts(a, specific)).total, 1);
+    assert.equal((await next(a)).verse.bookId, 'GEN');
+    assert.equal((await next(b)).verse.bookId, 'GEN');
+    assert.equal(await db.bibleVerse.count(), 3);
   },
 );

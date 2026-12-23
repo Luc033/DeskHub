@@ -2,7 +2,8 @@ import { LoadingIndicator } from '../shared/components/LoadingIndicator';
 import { ArrowLeft } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import { fields, clock, valuesFor, catalog, tokenFor, ensure } from './engine';
-import { simulate, contextFor, withMeta, readMeta } from './run';
+import { simulateScenario } from './scenario';
+import { contextFor, withMeta, readMeta } from './run';
 import { Input, Choice } from './Controls';
 
 export default function Simulator({ library, flow, go, describe, close, pending }) {
@@ -27,7 +28,7 @@ export default function Simulator({ library, flow, go, describe, close, pending 
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
-    const prepare = (input) => simulate(input, controller.signal);
+    const prepare = (input) => simulateScenario(input, controller.signal);
     setRunning(true);
     try {
       const lib = { ...library, presets: [...library.presets] };
@@ -68,7 +69,7 @@ export default function Simulator({ library, flow, go, describe, close, pending 
                 (flow.trigger !== 'confirm' || f.field === flow.field),
             )
         : [];
-      let plan = await prepare({
+      const plan = await prepare({
         source,
         type: sample.type,
         flows: [flow, ...parallel],
@@ -81,29 +82,6 @@ export default function Simulator({ library, flow, go, describe, close, pending 
           Object.keys(fields).map((k) => [k, { from: 0, to: sample[k].length }]),
         ),
       });
-      const gate = readMeta(plan.form).dynamic?.field;
-      if (gate && sample.confirmed) {
-        const second = await prepare({
-          source: { ...plan.form, [gate]: sample.confirmed },
-          confirmed: gate,
-          flows: [flow],
-          lib,
-          now,
-          model,
-          type: sample.type,
-        });
-        plan = {
-          ...second,
-          usage: {
-            steps: plan.usage.steps + second.usage.steps,
-            wait: plan.usage.wait + second.usage.wait,
-            bytes: plan.usage.bytes + second.usage.bytes,
-          },
-          trace: [...plan.trace, ...second.trace],
-          focus: plan.focus,
-          overwrites: [...plan.overwrites, ...second.overwrites],
-        };
-      }
       result({
         ...plan,
         sample,
@@ -136,11 +114,17 @@ export default function Simulator({ library, flow, go, describe, close, pending 
         />
       ))}
       {flow.nodes.some((n) => n.kind === 'await') && (
-        <Input
-          data-confirmation="true"
-          label="Após confirmação · campo completo"
-          {...prop('confirmed')}
-        />
+        <>
+          <Input
+            data-confirmation="true"
+            label="Após confirmação · campo completo (opcional)"
+            {...prop('confirmed')}
+          />
+          <small>
+            Em branco, usa o valor informado no campo do cenário. Sem os dois valores, aguarda
+            confirmação.
+          </small>
+        </>
       )}
       <Input label="Abertura" type="datetime-local" {...prop('opened')} />
       <Input label="Horário do teste" type="time" {...prop('time')} />
@@ -244,8 +228,7 @@ export default function Simulator({ library, flow, go, describe, close, pending 
                 <h3>Antes → Depois</h3>
                 {Object.entries(fields).map(([k, l]) => (
                   <pre key={k}>
-                    {l} - {sample[k] || '∅'} → {test.form[k] || '∅'}{' '}
-                    {test.resolved[k] && ' ⇒ ' + test.resolved[k]}
+                    {l} - {sample[k] || '∅'} → {(test.resolved[k] ?? test.form[k]) || '∅'}
                   </pre>
                 ))}
                 <p>
