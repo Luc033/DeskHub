@@ -52,25 +52,35 @@ async function run(){
  if(process.env.QA_DENSE){
    const form=new FormData();
    form.append('file',new Blob([fs.readFileSync(process.env.QA_DENSE)]),'dense.zip');
+   // Use the same staged upload as the batch workspace for large archives.
+   form.append('staged','1');
    const start=performance.now();
    const reply=await post('import',form);
    console.log('Dense HTTP',reply.status,Math.round(performance.now()-start));
    assert.equal(reply.status,200);
-   const pending=await reply.json();
+   let pending=await reply.json();
+   assert.ok(pending.ticket);
+   for(let i=0;pending.ticket && i<900;i++){
+     await new Promise(resolve=>setTimeout(resolve,1500));
+     const progress=await post('progress',pending);
+     assert.equal(progress.status,200);
+     pending=await progress.json();
+   }
+   assert.ok(!pending.ticket);
    assert.equal(pending.documents.length,101);
    assert.equal(pending.errors.length,0);
    const active=await(await post('confirm',{id:pending.id})).json();
    const imported=performance.now();
-   const key='infNFe/det/prod/vProd';
-   const payload={id:active.id,revision:active.revision,scope:'item',columns:['numero',key],page:4000,size:25};
+   const productValuePath='infNFe/det/prod/vProd';
+   const payload={id:active.id,revision:active.revision,scope:'item',columns:['numero',productValuePath],page:4000,size:25};
    const result=await(await post('query',payload)).json();
    assert.equal(result.count,100091);
-   assert.equal(result.totals[key],'125113.75');
+   assert.equal(result.totals[productValuePath],'125113.75');
    const queried=performance.now();
    const response=await post('export',{...payload,format:'json',range:'page',totals:true,metadata:true});
    const data=await response.json();
    assert.equal(data.rows.length,25);
-   assert.equal(data.totais[key],'31.25');
+   assert.equal(data.totais[productValuePath],'31.25');
    const elapsed={importMs:imported-start,queryMs:queried-imported,exportMs:performance.now()-queried,totalMs:performance.now()-start};
    fs.writeFileSync(folder+'dense.json',JSON.stringify(elapsed));
    console.log(elapsed);
@@ -85,17 +95,17 @@ async function run(){
    assert.equal(pending.errors.length,0);
    const active=await(await post('confirm',{id:pending.id})).json();
    const imported=performance.now();
-   const key='infNFe/det/prod/vProd';
-   const payload={id:active.id,revision:active.revision,scope:'item',columns:['numero',key],size:25};
+   const productValuePath='infNFe/det/prod/vProd';
+   const payload={id:active.id,revision:active.revision,scope:'item',columns:['numero',productValuePath],size:25};
    const result=await(await post('query',payload)).json();
    assert.equal(result.count,1200);
-   assert.equal(result.totals[key],'1500.00');
+   assert.equal(result.totals[productValuePath],'1500.00');
    const queried=performance.now();
    const response=await post('export',{...payload,format:'json',range:'all',totals:true,metadata:true});
    assert.ok(!response.headers.get('content-disposition').includes('parcial'));
    const data=await response.json();
    assert.equal(data.rows.length,1200);
-   assert.equal(data.totais[key],'1500.00');
+   assert.equal(data.totais[productValuePath],'1500.00');
    const elapsed={importMs:imported-before,queryMs:queried-imported,exportMs:performance.now()-queried,totalMs:performance.now()-before};
    fs.writeFileSync(folder+'http.json',JSON.stringify(elapsed));
    console.log(elapsed);

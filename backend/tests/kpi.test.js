@@ -1014,6 +1014,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
           if (label === 'Atendimentos') {
             await other.waitForSelector('.dh-collapsed button');
             await other.click('.dh-collapsed button');
+            await other.waitForSelector('input[aria-label="Pesquisa histórica"]', { visible: true });
             await other.type('input[aria-label="Pesquisa histórica"]', 'rejeicao 225');
             await other.waitForSelector('.dh-results mark');
             await other.keyboard.press('Escape');

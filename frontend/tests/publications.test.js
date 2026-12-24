@@ -193,3 +193,40 @@ test('A leitura após a junção usa a publicação do ramo efetivamente executa
   delete flow.nodes[1].slot;
   assert.ok(validate(flow, input.lib).some(e => e.node === 'read'));
 });
+
+test('A terceira publicação lê a segunda e preserva as duas saídas originais', () => {
+  for (const auto of [true, false]) {
+    const input = fiscal(auto);
+    const { nodes } = input.flows[0];
+    nodes[5].next = 'third';
+    nodes.push({
+      id: 'third', name: 'terceira', kind: 'assign', slot: 'codigo-rejeicao', next: 'end',
+      parts: [{kind:'variable',ref:'codigo-rejeicao'}, {kind:'text',text:'!'}],
+    });
+    const plan = run(input);
+    assert.equal(plan.trace[0].ports.value, '539');
+    assert.equal(plan.trace[2].ports['result:title'], 'Duplicidade');
+    assert.equal(plan.trace.at(-1).ports.value, 'Duplicidade!');
+    const before = auto ? 'Código Duplicidade! → Ver Duplicidade! manual' : 'Código 539 → Ver 539 manual';
+    assert.equal(plan.resolved.tratativa, before);
+    const frozen = snapshot(plan.form, valuesFor(plan.form, readMeta(plan.form), input.lib.vars));
+    input.lib.hub[1].text = 'Outro conteúdo';
+    nodes[5].results.reverse();
+    input.flows[0].autoUpdateVariables = !auto;
+    assert.equal(readMeta(frozen).snapshot.tratativa, before);
+    assert.deepEqual(valuesFor(frozen, readMeta(frozen), []), readMeta(frozen).snapshot.values);
+    assert.throws(() => prepare({ ...input, source: frozen }), /finalizado/);
+  }
+});
+
+test('Rejeita ciclo por composição e transformação e profundidade excessiva', async () => {
+  const { pendingBindings, limits } = await import('../src/automation/engine.js');
+  const refs = [{id:'a', spans:[{id:'b'}]}];
+  const vars = [{id:'b',kind:'compose',parts:[{ref:'c'}]}, {id:'c',kind:'transform',ref:'a'}];
+  assert.throws(() => pendingBindings(refs, vars), /Ciclo/);
+  const chain = Array.from({length: limits.depth}, (_, i) => ({
+    id: 'v' + i, spans: i ? [{id:'v'+(i-1)}] : [],
+  }));
+  assert.doesNotThrow(() => pendingBindings(chain));
+  assert.throws(() => pendingBindings([...chain,{id:'extra',spans:[{id:chain.at(-1).id}]}]), /Profundidade/);
+});
