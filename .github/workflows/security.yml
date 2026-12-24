@@ -39,7 +39,7 @@ jobs:
           "$RUNNER_TEMP/gitleaks" dir --redact=100 .
           if ! git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null; then BASE=$(git rev-parse v3.5.5^{commit}); fi
           "$RUNNER_TEMP/gitleaks" git --redact=100 --log-opts="$BASE..HEAD" .
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
           package-manager-cache: false
