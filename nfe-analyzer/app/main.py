@@ -23,13 +23,25 @@ from app.query_engine import (
     run_analysis,
 )
 from app.schemas import AnalysisConfig
+from app.sessions import manager, routes
 
 
 # ============================================================
 # APP
 # ============================================================
 
+from contextlib import asynccontextmanager
+
+@asynccontextmanager
+async def lifespan(app):
+    manager.start()
+    try:
+        yield
+    finally:
+        manager.shutdown()
+
 app = FastAPI(
+    lifespan=lifespan,
     title="DeskHub NF-e Analyzer",
     description=(
         "Serviço interno para leitura individual e análise em lote "
@@ -42,6 +54,10 @@ app = FastAPI(
 # ============================================================
 # CONFIGURAÇÕES
 # ============================================================
+
+app.include_router(routes.router)
+
+
 
 def get_limits():
     max_zip_size_mb = int(
@@ -151,6 +167,8 @@ def validate_uploaded_xml(file):
             detail="O arquivo XML está vazio.",
         )
 
+    limits["maxSingleXmlMb"] = int(os.getenv("MAX_NFE_XML_SIZE_MB", "5"))
+    limits["maxSingleXmlBytes"] = limits["maxSingleXmlMb"] * 1024**2
     if file_size > limits["maxSingleXmlBytes"]:
         raise HTTPException(
             status_code=413,

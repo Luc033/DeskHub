@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState, useRef } from 'react';
 
 function readRoute() {
   const system = new URL(location.href).searchParams.get('sistema');
-  return { system, activeMainTab: system ? 'settings' : history.state?.deskMain || 'hub' };
+  return { system, activeMainTab: system ? 'settings' : location.hash.startsWith('#fiscal/') ? 'leitor' : history.state?.deskMain || 'hub' };
 }
 
 export function useSystemNavigation(navigate) {

@@ -3,12 +3,13 @@ const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const fs=require('node:fs');
 
-test('HTTPS 5173, login, CSRF, duas sessões, abas, clipboard e autosave',
+const port=Number(process.env.TEST_HTTPS_PORT || 5173);
+test('HTTPS '+port+', login, CSRF, duas sessões, abas, clipboard e autosave',
   {skip:!process.env.TEST_CERT}, async t=>{
   const url=new URL(process.env.DATABASE_URL);
   assert.equal(url.hostname,'127.0.0.1');
   assert.equal(url.pathname,'/deskhub_test');
-  const origin='https://127.0.0.1:5173';
+  const origin='https://127.0.0.1:'+port;
   process.env.CORS_ORIGINS=origin;
   process.env.JWT_SECRET=randomUUID();
   const db=require('../src/lib/prisma');
@@ -33,7 +34,7 @@ test('HTTPS 5173, login, CSRF, duas sessões, abas, clipboard e autosave',
     await db.$disconnect();
   });
   await db.user.create({data:{id,name:'QA',email,password:await require('../src/lib/password').hash(pass)}});
-  server.listen(5173,'127.0.0.1');await require('node:events').once(server,'listening');
+  server.listen(port,'127.0.0.1');await require('node:events').once(server,'listening');
   async function open(){
     const browser=await require('puppeteer').launch({executablePath:process.env.CHROME_BIN,args:process.env.CHROME_TEST_ARGS?.split(' ')??[]});
     browsers.push(browser);

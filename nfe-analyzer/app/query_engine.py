@@ -180,6 +180,9 @@ def build_records(
             == "CANCELADA"
         )
 
+        if not cancelled and nfe.get("status") != "AUTORIZADA":
+            continue
+
         if (
             cancelled
             and not include_cancelled

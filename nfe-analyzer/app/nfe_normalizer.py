@@ -1,3 +1,5 @@
+from app.fiscal.document import amount, child, value, total as exact_sum
+import re
 from decimal import Decimal, InvalidOperation
 
 
@@ -44,11 +46,11 @@ def get_text(root, tag_name, default=None):
 
 
 def get_money(root, tag_name):
-    return get_text(root, tag_name, "0.00")
+    return get_text(root, tag_name)
 
 
 def get_percent(root, tag_name):
-    return get_text(root, tag_name, "0")
+    return get_text(root, tag_name)
 
 
 def find_tax_child(root, prefixes):
@@ -70,24 +72,10 @@ def find_tax_child(root, prefixes):
     return root
 
 
-def decimal_value(value):
-    try:
-        return Decimal(str(value or "0"))
-    except (InvalidOperation, ValueError, TypeError):
-        return Decimal("0")
-
-
-def decimal_to_text(value):
-    return format(value, "f")
-
-
 def sum_item_field(items, field):
-    total = Decimal("0")
-
-    for item in items:
-        total += decimal_value(item.get(field))
-
-    return decimal_to_text(total)
+    values = [item[field] for item in items if item.get(field) is not None]
+    n = exact_sum(values)
+    return format(n, "f") if n is not None else None
 
 
 def format_address(address):
@@ -135,7 +123,7 @@ def format_address(address):
 # ============================================================
 
 def extract_status(root):
-    inf_prot = find_first(root, "infProt")
+    inf_prot = child(root, "protNFe/infProt")
 
     if inf_prot is None:
         return {
@@ -151,12 +139,14 @@ def extract_status(root):
 
     if c_stat in {"100", "150"}:
         status = "AUTORIZADA"
-    elif c_stat in {"101", "151", "135"}:
+    elif c_stat in {"101", "151"}:
         status = "CANCELADA"
     elif c_stat in {"110", "205", "301", "302", "303"}:
         status = "DENEGADA"
-    else:
+    elif motivo.casefold().startswith("rejei") and c_stat.isdigit():
         status = "REJEITADA"
+    else:
+        status = "DESCONHECIDA"
 
     return {
         "status": status,
@@ -178,7 +168,7 @@ def extract_nfe_key(inf_nfe):
 
     key = raw_id.replace("NFe", "").strip()
 
-    if len(key) == 44 and key.isdigit():
+    if re.fullmatch(r"[0-9]{6}[A-Z0-9]{12}[0-9]{26}", key):
         return key
 
     return None
@@ -269,28 +259,40 @@ def extract_party(node, address_tag):
 # ============================================================
 
 def normalize_item(det):
-    prod = find_first(det, "prod")
-    imposto = find_first(det, "imposto")
+    # Index each group once, only for the lifetime of this item. Keep
+    # the first direct value and leave repeated children in the fiscal tree.
+    namespace = det.tag.removesuffix('det')
+    def index(node, text=False):
+        values = {}
+        if node is not None:
+            for el in node:
+                prefix, _, tag = el.tag.rpartition('}')
+                if (prefix + '}' if prefix else '') == namespace:
+                    values.setdefault(tag, ((el.text or '').strip() or None) if text else el)
+        return values
 
-    icms_container = find_first(imposto, "ICMS")
-    icms = find_tax_child(icms_container, ("ICMS",))
+    def tax(group, prefixes):
+        container = taxes.get(group)
+        if container is None:
+            return {}
+        return index(next((el for el in container if el.tag.startswith(prefixes)), container), True)
 
-    pis_container = find_first(imposto, "PIS")
-    pis = find_tax_child(pis_container, ("PIS",))
+    detail = index(det)
+    prod = index(detail.get('prod'), True)
+    taxes = index(detail.get('imposto'))
+    icms = tax('ICMS', (namespace+'ICMS',))
+    pis = tax('PIS', (namespace+'PIS',))
+    cofins = tax('COFINS', (namespace+'COFINS',))
+    ipi_container = index(taxes.get('IPI'), True)
+    ipi = tax('IPI', (namespace+'IPITrib',namespace+'IPINT'))
+    issqn = index(taxes.get('ISSQN'), True)
+    ii = index(taxes.get('II'), True)
+    difal = index(taxes.get('ICMSUFDest'), True)
+    regular = child(taxes.get('IBSCBS'),"gIBSCBS")
+    ibscbs = index(taxes.get('IBSCBS'), True)
 
-    cofins_container = find_first(imposto, "COFINS")
-    cofins = find_tax_child(cofins_container, ("COFINS",))
-
-    ipi_container = find_first(imposto, "IPI")
-    ipi = find_tax_child(ipi_container, ("IPITrib", "IPINT"))
-
-    issqn = find_first(imposto, "ISSQN")
-    ii = find_first(imposto, "II")
-    difal = find_first(imposto, "ICMSUFDest")
-    ibscbs = find_first(imposto, "IBSCBS")
-
-    cst = get_text(icms, "CST")
-    csosn = get_text(icms, "CSOSN")
+    cst = icms.get("CST")
+    csosn = icms.get("CSOSN")
 
     # --------------------------------------------------------
     # IDENTIFICAÇÃO / PRODUTO
@@ -298,186 +300,186 @@ def normalize_item(det):
 
     item = {
         "item": det.attrib.get("nItem"),
-        "codigoProduto": get_text(prod, "cProd"),
-        "descricaoProduto": get_text(prod, "xProd"),
-        "ean": get_text(prod, "cEAN"),
-        "ncm": get_text(prod, "NCM"),
-        "nve": get_text(prod, "NVE"),
-        "cest": get_text(prod, "CEST"),
-        "indEscala": get_text(prod, "indEscala"),
-        "cnpjFab": get_text(prod, "CNPJFab"),
-        "cBenef": get_text(prod, "cBenef"),
-        "cfop": get_text(prod, "CFOP"),
+        "codigoProduto": prod.get("cProd"),
+        "descricaoProduto": prod.get("xProd"),
+        "ean": prod.get("cEAN"),
+        "ncm": prod.get("NCM"),
+        "nve": prod.get("NVE"),
+        "cest": prod.get("CEST"),
+        "indEscala": prod.get("indEscala"),
+        "cnpjFab": prod.get("CNPJFab"),
+        "cBenef": prod.get("cBenef"),
+        "cfop": prod.get("CFOP"),
 
-        "pedido": get_text(prod, "xPed"),
-        "itemPedido": get_text(prod, "nItemPed"),
+        "pedido": prod.get("xPed"),
+        "itemPedido": prod.get("nItemPed"),
 
-        "unidade": get_text(prod, "uCom"),
-        "quantidade": get_text(prod, "qCom", "0"),
-        "valorUnitario": get_money(prod, "vUnCom"),
-        "valorProduto": get_money(prod, "vProd"),
+        "unidade": prod.get("uCom"),
+        "quantidade": prod.get("qCom"),
+        "valorUnitario": prod.get("vUnCom"),
+        "valorProduto": prod.get("vProd"),
 
-        "eanTributavel": get_text(prod, "cEANTrib"),
-        "unidadeTributavel": get_text(prod, "uTrib"),
-        "quantidadeTributavel": get_text(prod, "qTrib", "0"),
-        "valorUnitarioTributavel": get_money(prod, "vUnTrib"),
+        "eanTributavel": prod.get("cEANTrib"),
+        "unidadeTributavel": prod.get("uTrib"),
+        "quantidadeTributavel": prod.get("qTrib"),
+        "valorUnitarioTributavel": prod.get("vUnTrib"),
 
-        "valorFrete": get_money(prod, "vFrete"),
-        "valorSeguro": get_money(prod, "vSeg"),
-        "valorDesconto": get_money(prod, "vDesc"),
-        "valorOutro": get_money(prod, "vOutro"),
-        "compoeTotal": get_text(prod, "indTot"),
+        "valorFrete": prod.get("vFrete"),
+        "valorSeguro": prod.get("vSeg"),
+        "valorDesconto": prod.get("vDesc"),
+        "valorOutro": prod.get("vOutro"),
+        "compoeTotal": prod.get("indTot"),
 
         # ----------------------------------------------------
         # ICMS PRÓPRIO
         # ----------------------------------------------------
-        "origemMercadoria": get_text(icms, "orig"),
+        "origemMercadoria": icms.get("orig"),
         "cst": cst,
         "csosn": csosn,
         "cstCsosn": cst or csosn,
 
-        "modalidadeBC": get_text(icms, "modBC"),
-        "baseICMS": get_money(icms, "vBC"),
-        "percentualReducaoBC": get_percent(icms, "pRedBC"),
-        "aliquotaICMS": get_percent(icms, "pICMS"),
-        "valorICMS": get_money(icms, "vICMS"),
+        "modalidadeBC": icms.get("modBC"),
+        "baseICMS": icms.get("vBC"),
+        "percentualReducaoBC": icms.get("pRedBC"),
+        "aliquotaICMS": icms.get("pICMS"),
+        "valorICMS": icms.get("vICMS"),
 
-        "valorICMSOperacao": get_money(icms, "vICMSOp"),
-        "percentualDiferimento": get_percent(icms, "pDif"),
-        "valorICMSDiferido": get_money(icms, "vICMSDif"),
+        "valorICMSOperacao": icms.get("vICMSOp"),
+        "percentualDiferimento": icms.get("pDif"),
+        "valorICMSDiferido": icms.get("vICMSDif"),
 
-        "valorICMSDesonerado": get_money(icms, "vICMSDeson"),
-        "motivoDesoneracao": get_text(icms, "motDesICMS"),
+        "valorICMSDesonerado": icms.get("vICMSDeson"),
+        "motivoDesoneracao": icms.get("motDesICMS"),
 
         # ----------------------------------------------------
         # ICMS ST DA OPERAÇÃO
         # ----------------------------------------------------
-        "modalidadeBCST": get_text(icms, "modBCST"),
-        "percentualMVA": get_percent(icms, "pMVAST"),
-        "percentualReducaoBCST": get_percent(icms, "pRedBCST"),
-        "baseICMSST": get_money(icms, "vBCST"),
-        "aliquotaICMSST": get_percent(icms, "pICMSST"),
-        "valorICMSST": get_money(icms, "vICMSST"),
+        "modalidadeBCST": icms.get("modBCST"),
+        "percentualMVA": icms.get("pMVAST"),
+        "percentualReducaoBCST": icms.get("pRedBCST"),
+        "baseICMSST": icms.get("vBCST"),
+        "aliquotaICMSST": icms.get("pICMSST"),
+        "valorICMSST": icms.get("vICMSST"),
 
         # ----------------------------------------------------
         # ICMS ST RETIDO ANTERIORMENTE
         # ----------------------------------------------------
-        "baseICMSSTRetido": get_money(icms, "vBCSTRet"),
-        "aliquotaICMSSTRetido": get_percent(icms, "pST"),
-        "valorICMSSubstituto": get_money(icms, "vICMSSubstituto"),
-        "valorICMSSTRetido": get_money(icms, "vICMSSTRet"),
+        "baseICMSSTRetido": icms.get("vBCSTRet"),
+        "aliquotaICMSSTRetido": icms.get("pST"),
+        "valorICMSSubstituto": icms.get("vICMSSubstituto"),
+        "valorICMSSTRetido": icms.get("vICMSSTRet"),
 
         # ----------------------------------------------------
         # FCP
         # ----------------------------------------------------
-        "baseFCP": get_money(icms, "vBCFCP"),
-        "aliquotaFCP": get_percent(icms, "pFCP"),
-        "valorFCP": get_money(icms, "vFCP"),
+        "baseFCP": icms.get("vBCFCP"),
+        "aliquotaFCP": icms.get("pFCP"),
+        "valorFCP": icms.get("vFCP"),
 
-        "baseFCPST": get_money(icms, "vBCFCPST"),
-        "aliquotaFCPST": get_percent(icms, "pFCPST"),
-        "valorFCPST": get_money(icms, "vFCPST"),
+        "baseFCPST": icms.get("vBCFCPST"),
+        "aliquotaFCPST": icms.get("pFCPST"),
+        "valorFCPST": icms.get("vFCPST"),
 
-        "baseFCPSTRetido": get_money(icms, "vBCFCPSTRet"),
-        "aliquotaFCPSTRetido": get_percent(icms, "pFCPSTRet"),
-        "valorFCPSTRetido": get_money(icms, "vFCPSTRet"),
+        "baseFCPSTRetido": icms.get("vBCFCPSTRet"),
+        "aliquotaFCPSTRetido": icms.get("pFCPSTRet"),
+        "valorFCPSTRetido": icms.get("vFCPSTRet"),
 
         # ----------------------------------------------------
         # ICMS EFETIVO
         # ----------------------------------------------------
-        "percentualReducaoBCEfetiva": get_percent(icms, "pRedBCEfet"),
-        "baseICMSEfetivo": get_money(icms, "vBCEfet"),
-        "aliquotaICMSEfetivo": get_percent(icms, "pICMSEfet"),
-        "valorICMSEfetivo": get_money(icms, "vICMSEfet"),
+        "percentualReducaoBCEfetiva": icms.get("pRedBCEfet"),
+        "baseICMSEfetivo": icms.get("vBCEfet"),
+        "aliquotaICMSEfetivo": icms.get("pICMSEfet"),
+        "valorICMSEfetivo": icms.get("vICMSEfet"),
 
         # ----------------------------------------------------
         # SIMPLES NACIONAL
         # ----------------------------------------------------
-        "aliquotaCreditoSN": get_percent(icms, "pCredSN"),
-        "valorCreditoSN": get_money(icms, "vCredICMSSN"),
+        "aliquotaCreditoSN": icms.get("pCredSN"),
+        "valorCreditoSN": icms.get("vCredICMSSN"),
 
         # ----------------------------------------------------
         # DIFAL
         # ----------------------------------------------------
-        "baseDIFAL": get_money(difal, "vBCUFDest"),
-        "baseFCPUFDestino": get_money(difal, "vBCFCPUFDest"),
-        "aliquotaFCPUFDestino": get_percent(difal, "pFCPUFDest"),
-        "valorFCPUFDestino": get_money(difal, "vFCPUFDest"),
-        "aliquotaDestino": get_percent(difal, "pICMSUFDest"),
-        "aliquotaInterestadual": get_percent(difal, "pICMSInter"),
-        "percentualPartilhaDestino": get_percent(difal, "pICMSInterPart"),
-        "valorICMSDestino": get_money(difal, "vICMSUFDest"),
-        "valorICMSRemetente": get_money(difal, "vICMSUFRemet"),
+        "baseDIFAL": difal.get("vBCUFDest"),
+        "baseFCPUFDestino": difal.get("vBCFCPUFDest"),
+        "aliquotaFCPUFDestino": difal.get("pFCPUFDest"),
+        "valorFCPUFDestino": difal.get("vFCPUFDest"),
+        "aliquotaDestino": difal.get("pICMSUFDest"),
+        "aliquotaInterestadual": difal.get("pICMSInter"),
+        "percentualPartilhaDestino": difal.get("pICMSInterPart"),
+        "valorICMSDestino": difal.get("vICMSUFDest"),
+        "valorICMSRemetente": difal.get("vICMSUFRemet"),
 
         # ----------------------------------------------------
         # PIS
         # ----------------------------------------------------
-        "cstPIS": get_text(pis, "CST"),
-        "basePIS": get_money(pis, "vBC"),
-        "aliquotaPIS": get_percent(pis, "pPIS"),
-        "quantidadeBasePIS": get_text(pis, "qBCProd", "0"),
-        "aliquotaValorPIS": get_money(pis, "vAliqProd"),
-        "valorPIS": get_money(pis, "vPIS"),
+        "cstPIS": pis.get("CST"),
+        "basePIS": pis.get("vBC"),
+        "aliquotaPIS": pis.get("pPIS"),
+        "quantidadeBasePIS": pis.get("qBCProd"),
+        "aliquotaValorPIS": pis.get("vAliqProd"),
+        "valorPIS": pis.get("vPIS"),
 
         # ----------------------------------------------------
         # COFINS
         # ----------------------------------------------------
-        "cstCOFINS": get_text(cofins, "CST"),
-        "baseCOFINS": get_money(cofins, "vBC"),
-        "aliquotaCOFINS": get_percent(cofins, "pCOFINS"),
-        "quantidadeBaseCOFINS": get_text(cofins, "qBCProd", "0"),
-        "aliquotaValorCOFINS": get_money(cofins, "vAliqProd"),
-        "valorCOFINS": get_money(cofins, "vCOFINS"),
+        "cstCOFINS": cofins.get("CST"),
+        "baseCOFINS": cofins.get("vBC"),
+        "aliquotaCOFINS": cofins.get("pCOFINS"),
+        "quantidadeBaseCOFINS": cofins.get("qBCProd"),
+        "aliquotaValorCOFINS": cofins.get("vAliqProd"),
+        "valorCOFINS": cofins.get("vCOFINS"),
 
         # ----------------------------------------------------
         # IPI
         # ----------------------------------------------------
-        "cstIPI": get_text(ipi, "CST"),
-        "codigoEnquadramentoIPI": get_text(ipi_container, "cEnq"),
-        "baseIPI": get_money(ipi, "vBC"),
-        "aliquotaIPI": get_percent(ipi, "pIPI"),
-        "quantidadeBaseIPI": get_text(ipi, "qUnid", "0"),
-        "valorUnidadeIPI": get_money(ipi, "vUnid"),
-        "valorIPI": get_money(ipi, "vIPI"),
+        "cstIPI": ipi.get("CST"),
+        "codigoEnquadramentoIPI": ipi_container.get("cEnq"),
+        "baseIPI": ipi.get("vBC"),
+        "aliquotaIPI": ipi.get("pIPI"),
+        "quantidadeBaseIPI": ipi.get("qUnid"),
+        "valorUnidadeIPI": ipi.get("vUnid"),
+        "valorIPI": ipi.get("vIPI"),
 
         # ----------------------------------------------------
         # IMPOSTO DE IMPORTAÇÃO
         # ----------------------------------------------------
-        "baseII": get_money(ii, "vBC"),
-        "despesasAduaneiras": get_money(ii, "vDespAdu"),
-        "valorII": get_money(ii, "vII"),
-        "valorIOF": get_money(ii, "vIOF"),
+        "baseII": ii.get("vBC"),
+        "despesasAduaneiras": ii.get("vDespAdu"),
+        "valorII": ii.get("vII"),
+        "valorIOF": ii.get("vIOF"),
 
         # ----------------------------------------------------
         # ISSQN
         # ----------------------------------------------------
-        "baseISSQN": get_money(issqn, "vBC"),
-        "aliquotaISSQN": get_percent(issqn, "vAliq"),
-        "valorISSQN": get_money(issqn, "vISSQN"),
-        "codigoMunicipioISSQN": get_text(issqn, "cMunFG"),
-        "codigoListaServico": get_text(issqn, "cListServ"),
-        "indicadorISS": get_text(issqn, "indISS"),
-        "codigoServicoMunicipal": get_text(issqn, "cServico"),
+        "baseISSQN": issqn.get("vBC"),
+        "aliquotaISSQN": issqn.get("vAliq"),
+        "valorISSQN": issqn.get("vISSQN"),
+        "codigoMunicipioISSQN": issqn.get("cMunFG"),
+        "codigoListaServico": issqn.get("cListServ"),
+        "indicadorISS": issqn.get("indISS"),
+        "codigoServicoMunicipal": issqn.get("cServico"),
 
         # ----------------------------------------------------
         # IBS / CBS
         # ----------------------------------------------------
-        "cstIBSCBS": get_text(ibscbs, "CST"),
-        "classificacaoTributariaIBSCBS": get_text(ibscbs, "cClassTrib"),
-        "baseIBSCBS": get_money(ibscbs, "vBC"),
-        "aliquotaIBSUF": get_percent(ibscbs, "pIBSUF"),
-        "valorIBSUF": get_money(ibscbs, "vIBSUF"),
-        "aliquotaIBSMunicipio": get_percent(ibscbs, "pIBSMun"),
-        "valorIBSMunicipio": get_money(ibscbs, "vIBSMun"),
-        "aliquotaCBS": get_percent(ibscbs, "pCBS"),
-        "valorIBS": get_money(ibscbs, "vIBS"),
-        "valorCBS": get_money(ibscbs, "vCBS"),
+        "cstIBSCBS": ibscbs.get("CST"),
+        "classificacaoTributariaIBSCBS": ibscbs.get("cClassTrib"),
+        "baseIBSCBS": value(regular, "vBC"),
+        "aliquotaIBSUF": value(regular, "gIBSUF/pIBSUF"),
+        "valorIBSUF": value(regular, "gIBSUF/vIBSUF"),
+        "aliquotaIBSMunicipio": value(regular, "gIBSMun/pIBSMun"),
+        "valorIBSMunicipio": value(regular, "gIBSMun/vIBSMun"),
+        "aliquotaCBS": value(regular, "gCBS/pCBS"),
+        "valorIBS": value(regular, "vIBS"),
+        "valorCBS": value(regular, "gCBS/vCBS"),
 
         # ----------------------------------------------------
         # OUTRAS INFORMAÇÕES
         # ----------------------------------------------------
-        "valorTributosAproximados": get_money(imposto, "vTotTrib"),
-        "informacaoAdicional": get_text(det, "infAdProd"),
+        "valorTributosAproximados": value(detail.get("imposto"), "vTotTrib"),
+        "informacaoAdicional": value(det, "infAdProd"),
     }
 
     return item
@@ -493,9 +495,12 @@ def extract_payments(inf_nfe):
     pag = find_first(inf_nfe, "pag")
 
     if pag is None:
-        return payments, "0.00"
+        return payments, None
 
-    for det_pag in find_all(pag, "detPag"):
+    details = find_all(pag, "detPag")
+    if inf_nfe.get("versao") == "3.10":
+        details = [p for p in inf_nfe if local_name(p.tag) == "pag"]
+    for det_pag in details:
         payments.append({
             "indicadorPagamento": get_text(det_pag, "indPag"),
             "tipoPagamento": get_text(det_pag, "tPag"),
@@ -542,7 +547,7 @@ def extract_transport(inf_nfe):
 # ============================================================
 
 def normalize_nfe(root, filename):
-    inf_nfe = find_first(root, "infNFe")
+    inf_nfe = child(root, "NFe/infNFe") if root.tag.endswith("nfeProc") else child(root,"infNFe")
 
     if inf_nfe is None:
         return None
@@ -608,14 +613,8 @@ def normalize_nfe(root, filename):
     # Totais calculados a partir dos itens, úteis para a leitura individual.
     base_pis_itens = sum_item_field(itens, "basePIS")
     base_cofins_itens = sum_item_field(itens, "baseCOFINS")
-    base_icms_diferido_itens = decimal_to_text(sum(
-        (
-            decimal_value(item.get("baseICMS"))
-            if decimal_value(item.get("valorICMSDiferido")) > 0
-            else Decimal("0")
-        )
-        for item in itens
-    ))
+    base_icms_diferido_itens = sum_item_field(
+        [i for i in itens if (amount(i.get("valorICMSDiferido")) or 0)>0], "baseICMS")
     valor_icms_diferido_itens = sum_item_field(itens, "valorICMSDiferido")
     credito_sn_itens = sum_item_field(itens, "valorCreditoSN")
 
@@ -742,13 +741,17 @@ def normalize_nfe(root, filename):
         # ====================================================
         "vServ": get_money(issqn_tot, "vServ"),
         "vBCISSQN": get_money(issqn_tot, "vBC"),
-        "vISSQN": get_money(issqn_tot, "vISSQN"),
+        "vISSQN": value(issqn_tot, "vISS"),
 
         # ====================================================
         # REFORMA TRIBUTÁRIA
         # ====================================================
-        "vIBS": get_money(total, "vIBS"),
-        "vCBS": get_money(total, "vCBS"),
+        "vIBS": value(total,"IBSCBSTot/gIBS/vIBS"),
+        "vIBSUF": value(total,"IBSCBSTot/gIBS/gIBSUF/vIBSUF"),
+        "vIBSMun": value(total,"IBSCBSTot/gIBS/gIBSMun/vIBSMun"),
+        "vNFTot": value(total,"vNFTot"),
+        "vProdLiqTot": value(total,"vProdLiqTot"),
+        "vCBS": value(total,"IBSCBSTot/gCBS/vCBS"),
 
         # ====================================================
         # TOTAIS CALCULADOS DOS ITENS
@@ -786,44 +789,13 @@ def normalize_nfe(root, filename):
         "itens": itens,
     }
 
+    from app.fiscal.document import valid_key
+    result["chaveValida"] = valid_key(result["chave"])
+    result["ambiente"] = value(ide,"tpAmb")
+    if result["status"] in ("AUTORIZADA","CANCELADA","DENEGADA") and (
+        not result["chaveValida"] or result["chave"] != value(root,"protNFe/infProt/chNFe")
+        or not result["numeroProtocolo"] or result["ambiente"] not in ("1","2")
+        or result["ambiente"] != value(root,"protNFe/infProt/tpAmb")
+        or result["modelo"] not in ("55","65") or result["modelo"] != result["chave"][20:22]):
+        result["status"] = "DESCONHECIDA"
     return result
-
-
-# ============================================================
-# EVENTO DE CANCELAMENTO
-# ============================================================
-
-def extract_cancellation_event(root, filename):
-    inf_evento = find_first(root, "infEvento")
-
-    if inf_evento is None:
-        return None
-
-    tipo_evento = get_text(inf_evento, "tpEvento")
-    descricao = get_text(root, "descEvento", "")
-
-    cancelamento = (
-        tipo_evento == "110111"
-        or "CANCELAMENTO" in descricao.upper()
-    )
-
-    if not cancelamento:
-        return None
-
-    det_evento = find_first(root, "detEvento")
-    ret_evento = find_first(root, "retEvento")
-
-    return {
-        "arquivo": filename,
-        "chave": get_text(inf_evento, "chNFe"),
-        "tipoEvento": tipo_evento,
-        "descricao": descricao or "Cancelamento",
-        "dataEvento": get_text(inf_evento, "dhEvento"),
-        "numeroProtocolo": (
-            get_text(det_evento, "nProt")
-            or get_text(ret_evento, "nProt")
-        ),
-        "justificativa": get_text(det_evento, "xJust"),
-        "cStat": get_text(ret_evento, "cStat"),
-        "motivo": get_text(ret_evento, "xMotivo"),
-    }

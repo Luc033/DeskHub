@@ -1,0 +1,4 @@
+docker run --rm --init --network none --user pwuser --shm-size=512m -v "${PWD}/report/311/screen:/screen:ro" -v "${PWD}/frontend/tests/orca311.sh:/qa.sh:ro" dh311-orca:qa bash -c 'Xvfb :96 -screen 0 1440x960x24 -nolisten tcp & export DISPLAY=:96; sleep 1; timeout 50s dbus-run-session -- bash /qa.sh' 2>&1 | Tee-Object report/311/orca9.log | Select-Object -Last 22
+if($LASTEXITCODE){throw "Orca"}
+docker run --rm --init -e QA_PAGE=?batch --network none --user pwuser --shm-size=512m -v "${PWD}/report/311/screen:/screen:ro" -v "${PWD}/frontend/tests/orca311.sh:/qa.sh:ro" dh311-orca:qa bash -c 'Xvfb :96 -screen 0 1440x960x24 -nolisten tcp & export DISPLAY=:96; sleep 1; timeout 50s dbus-run-session -- bash /qa.sh' 2>&1 | Tee-Object report/311/orca-batch9.log | Select-Object -Last 22
+if($LASTEXITCODE){throw "Orca"}

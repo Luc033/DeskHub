@@ -308,7 +308,7 @@ function Catalog({ items, mode, admin, open, run }) {
         </p>
         {item.items.map((r, i) => (
           <div className="resource-item" key={i}>
-            {types[r.kind][0]}
+            {r.kind==='nfeAnalysis'?'Modelo fiscal':types[r.kind][0]}
             <strong>{r.name}</strong>
             <small>{r.dynamic ? 'Consulta dinâmica' : r.dependencies + ' dependências'}</small>
           </div>
@@ -323,7 +323,11 @@ function Catalog({ items, mode, admin, open, run }) {
           >
             Voltar
           </button>
-          {mode === 'browse' ? (
+          {item.kinds.includes('nfeAnalysis') ? (
+            <button className="dh-btn dh-primary" onClick={()=>mode==='browse'?run('copyFiscal',{packageId:item.id}):run('withdraw',{id:item.id,publication:true})}>
+              {mode==='browse'?'Adicionar à minha biblioteca':'Retirar publicação'}
+            </button>
+          ) : mode === 'browse' ? (
             <button className="dh-btn dh-primary" onClick={() => open({ mode: 'load', base })}>
               Adicionar à minha biblioteca
             </button>

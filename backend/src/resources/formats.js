@@ -5,6 +5,7 @@ const { randomUUID, createHash } = require('node:crypto');
 const { ensure } = require('../lib/engine.mjs');
 const { manifest, verify, tables } = require('./transfer');
 const names = {
+  nfeAnalysis: 'Análise fiscal',
   message: 'Mensagens',
   shortcut: 'Rotas',
   emoji: 'Emojis',
@@ -155,7 +156,7 @@ function rels(items) {
     '</Relationships>'
   );
 }
-function xlsx(items) {
+function xlsx(items, fiscalRows) {
   const kinds = [...new Set(items.map((i) => i.kind))];
   const parts = {},
     extra = {},
@@ -164,7 +165,7 @@ function xlsx(items) {
     const path = 'worksheets/sheet' + (i + 1) + '.xml';
     links.push(['worksheet', path]);
     extra['xl/' + path] = 'spreadsheetml.worksheet';
-    const rows = [cols, ...items.filter((r) => r.kind === k).map(cells)];
+    const rows = fiscalRows || [cols, ...items.filter((r) => r.kind === k).map(cells)];
     parts['xl/' + path] =
       '<worksheet xmlns="' +
       sheet +
@@ -409,4 +410,4 @@ async function write(format, m, options = {}, index) {
       .join('\n\n---\n\n'),
   );
 }
-module.exports = { read, write };
+module.exports = { read, write, fiscalSheet: rows => xlsx([{kind:'nfeAnalysis'}],rows) };

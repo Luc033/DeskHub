@@ -1,9 +1,10 @@
 import zipfile
+from app.fiscal.document import inventory, summary, reconcile, name, NS, child
+from app.fiscal.events import event
 
 from defusedxml import ElementTree as ET
 
 from app.nfe_normalizer import (
-    extract_cancellation_event,
     normalize_nfe,
 )
 
@@ -53,13 +54,23 @@ def parse_single_nfe(xml_content, filename="nfe.xml"):
         )
 
     try:
-        root = ET.fromstring(xml_content)
+        root = ET.fromstring(xml_content, forbid_dtd=True)
+        if root.tag not in (name(root), "{"+NS+"}"+name(root)):
+            raise ValueError()
+        stack = [(root,1)]
+        count = 0
+        while stack:
+            el, depth = stack.pop()
+            count += 1
+            if depth>48 or count>160000:
+                raise ValueError()
+            stack.extend((x,depth+1) for x in el)
     except Exception as error:
         raise SingleNfeParseError(
             "O arquivo XML está malformado ou não pôde ser interpretado."
         ) from error
 
-    cancellation = extract_cancellation_event(
+    cancellation = event(
         root,
         filename,
     )
@@ -70,6 +81,8 @@ def parse_single_nfe(xml_content, filename="nfe.xml"):
             "cancellation": cancellation,
         }
 
+    if name(root) not in ("NFe","nfeProc"):
+        raise NotNfeDocumentError("XML de outro tipo.")
     nfe = normalize_nfe(
         root,
         filename,
@@ -80,6 +93,12 @@ def parse_single_nfe(xml_content, filename="nfe.xml"):
             "O XML informado não contém uma NF-e reconhecida."
         )
 
+    if nfe.get("modelo") not in (None,"55","65") or not nfe.get("numero"):
+        raise NotNfeDocumentError("Modelo ou identificação fiscal não reconhecido.")
+    data = inventory(root)
+    nfe["fiscal"] = data
+    nfe["summary"] = summary(data["infNFe"])
+    nfe["checks"] = reconcile(data["infNFe"])
     return {
         "documentType": "NFE",
         "nfe": nfe,
@@ -95,6 +114,7 @@ def parse_nfe_zip(
     max_xml_files=2000,
     max_uncompressed_bytes=250 * 1024 * 1024,
     max_single_xml_bytes=10 * 1024 * 1024,
+    sink=None,
 ):
     """
     Abre e processa todas as NF-es do ZIP.
@@ -153,6 +173,8 @@ def parse_nfe_zip(
                 )
 
             nfes_by_key = {}
+            variants = {}
+            conflicts = {}
             nfes_without_key = []
             duplicates = []
             cancellations = []
@@ -193,10 +215,10 @@ def parse_nfe_zip(
                         valid_xml_count += 1
                         other_xmls.append(filename)
                         continue
-                    except SingleNfeParseError as error:
+                    except (SingleNfeParseError, TypeError, AttributeError, KeyError) as error:
                         errors.append({
                             "arquivo": filename,
-                            "erro": str(error),
+                            "erro": "XML inválido ou não suportado.",
                         })
                         continue
 
@@ -207,8 +229,8 @@ def parse_nfe_zip(
                         cancellations.append(cancellation)
 
                         key = cancellation.get("chave")
-                        if key:
-                            cancelled_keys.add(key)
+                        if key and cancellation["confirmado"]:
+                            cancelled_keys.add((cancellation["ambiente"],key))
 
                         continue
 
@@ -230,23 +252,28 @@ def parse_nfe_zip(
 
                         continue
 
-                    if key in nfes_by_key:
-                        duplicates.append({
-                            "arquivo": filename,
-                            "chave": key,
-                            "arquivoOriginal": (
-                                nfes_by_key[key]["arquivo"]
-                            ),
-                        })
-
+                    key = (nfe["ambiente"], key)
+                    import hashlib, json
+                    fingerprint = hashlib.sha256(json.dumps([nfe["fiscal"]["infNFe"],nfe["status"],nfe.get("numeroProtocolo")], sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+                    versions = variants.setdefault(key,{})
+                    if fingerprint in versions:
+                        duplicates.append(dict(arquivo=filename,chave=key[1],arquivoOriginal=versions[fingerprint]["arquivo"]))
                         continue
-
+                    if sink:
+                        nfe = sink(nfe,xml_content)
+                    versions[fingerprint] = nfe
+                    if len(versions)>1:
+                        conflicts[key] = list(versions.values())
+                        nfes_by_key.pop(key,None)
+                        continue
                     nfes_by_key[key] = nfe
 
+                except (BatchInspectionError,OSError):
+                    raise
                 except Exception as error:
                     errors.append({
                         "arquivo": filename,
-                        "erro": str(error),
+                        "erro": "XML inválido ou não suportado.",
                     })
 
             nfes = list(nfes_by_key.values())
@@ -255,7 +282,7 @@ def parse_nfe_zip(
             for nfe in nfes:
                 key = nfe.get("chave")
 
-                if key in cancelled_keys:
+                if (nfe["ambiente"],key) in cancelled_keys:
                     nfe["status"] = "CANCELADA"
                     nfe["canceladaPorEvento"] = True
                 else:
@@ -267,6 +294,7 @@ def parse_nfe_zip(
                 "DENEGADA": 0,
                 "REJEITADA": 0,
                 "PENDENTE": 0,
+                "DESCONHECIDA": 0,
             }
 
             for nfe in nfes:
@@ -284,7 +312,7 @@ def parse_nfe_zip(
                     "nfesUnicas": len(nfes),
                     "nfesDuplicadas": len(duplicates),
                     "nfesSemChave": len(nfes_without_key),
-                    "eventosCancelamento": len(cancellations),
+                    "eventosCancelamento": sum(e["tipoEvento"] in ("110111","110112") for e in cancellations),
                     "chavesCanceladasIdentificadas": len(cancelled_keys),
                     "outrosXmls": len(other_xmls),
                     "erros": len(errors),
@@ -292,6 +320,7 @@ def parse_nfe_zip(
                     "status": status_counts,
                 },
                 "nfes": nfes,
+                "conflicts": list(conflicts.values()),
                 "duplicates": duplicates,
                 "cancellations": cancellations,
                 "errors": errors,

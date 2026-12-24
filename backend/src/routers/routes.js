@@ -81,6 +81,7 @@ routes.get(['/cep','/cep/:cep'],limit(20), async(req,res)=>{
   return res.status(status).json(data ?? {error});
 });
 routes.get('/settings/global',requireAdmin,SettingController.getGlobal);
+routes.use('/nfe/workspace',limit(100),require('./fiscal'));
 routes.use('/resources',limit(30),require('./resources'));
 routes.use('/console',limit(60),require('./console'));
 routes.put('/settings/global',requireAdmin,SettingController.updateGlobal);

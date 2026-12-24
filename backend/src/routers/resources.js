@@ -108,7 +108,7 @@ router.get(
   '/catalog',
   action(async (req, res, user) => {
     const list = await db.resourcePackage.findMany({
-      where: visible(user),
+      where: { ...visible(user), AND: [{OR:[{publication:true},{NOT:{kinds:{has:'nfeAnalysis'}}}]}] },
       select: {
         id: true,
         name: true,
@@ -143,7 +143,7 @@ router.post(
       name: r.name,
       description: r.description,
       version: r.version,
-      items: verify(r.manifest).map((i) => ({
+      items: r.kinds.includes('nfeAnalysis') ? [{kind:'nfeAnalysis',name:r.name,dependencies:0}] : verify(r.manifest).map((i) => ({
         name: i.data.title || i.data.name,
         kind: i.kind,
         dynamic: i.dynamic,
@@ -199,6 +199,14 @@ for (const route of ['save', 'publish'])
       }),
     ),
   );
+router.post('/copyFiscal', action(async (req,res,user) => {
+  const from = await db.resourcePackage.findFirstOrThrow({
+    where:{...visible(user), id:z.uuid().parse(req.body.packageId),publication:true,available:true,kinds:{has:'nfeAnalysis'}}
+  });
+  const {name,description,version,kinds,categories,itemCount,manifest}=from;
+  await db.resourcePackage.create({data:{name,description,version,kinds,categories,itemCount,manifest,ownerId:user,audience:[]}});
+  return {ok:true};
+}));
 router.post(
   '/withdraw',
   action(async (req, res, user) => {

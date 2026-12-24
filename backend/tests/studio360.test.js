@@ -499,7 +499,12 @@ for (const firefox of [false, true])
     await shot('361-bar');
     await p.click('[aria-label="Ocultar recuperação"]');
     await p.click('button .lucide-bell');
-    await click('Recuperar atendimentos (1)');
+    const recoveryAction = await p.waitForFunction(() =>
+      [...document.querySelectorAll('button')].find(el =>
+        el.innerText.trim() === 'Recuperar atendimentos (1)' && !el.closest('[inert]') && el.getClientRects().length));
+    await recoveryAction.asElement().focus();
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('dialog[open]', { visible: true });
     await click('Recuperar depois');
     await p.waitForSelector('dialog[open]', { hidden: true });
     await click('Atendimentos');

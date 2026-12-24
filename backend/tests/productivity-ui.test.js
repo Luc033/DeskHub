@@ -121,7 +121,14 @@ for (const firefox of [false, true])
       await p.waitForSelector('button .lucide-target');
       await click('Atendimentos', true);
       await p.waitForSelector('.ds-settings [role=alert]');
-      await p.click('.ds-settings [role=alert] button');
+      // Await the actual retry after the synthetic 503. Coordinate clicks
+      // during the settings entrance could hit a moving element in Firefox.
+      const retry = p.waitForResponse(r =>
+        r.url().endsWith('/api/settings/description-shortcuts') && r.request().method()==='GET');
+      await p.focus('.ds-settings [role=alert] button');
+      await p.keyboard.press('Enter');
+      assert.equal((await retry).status(),200);
+      await p.waitForSelector('.ds-settings [role=alert]',{hidden:true});
       await click('Novo atalho');
       await p.waitForSelector('dialog[open] input');
       await p.type('dialog input[maxlength="80"]', 'Emissão de NF-e');
@@ -314,7 +321,9 @@ for (const firefox of [false, true])
       assert.equal(await p.evaluate(() => window.copied.length), 0);
       async function checkDescriptionCopy(expected, focused = field) {
         const before = await p.evaluate(() => window.copied.length);
+        const feedback = p.waitForFunction(() => document.body.innerText.includes('Copiado com sucesso!'));
         await p.click('[title="Copiar Descrição Completa"]');
+        await feedback;
         await p.$eval(focused, el => {
           el.focus();
           el.setSelectionRange(1, 4, 'backward');
@@ -331,7 +340,6 @@ for (const firefox of [false, true])
           assert.deepEqual(await snapshot(), original);
         }
         assert.deepEqual(await p.evaluate(n => window.copied.slice(n), before), [expected, expected, expected]);
-        await p.waitForFunction(() => document.body.innerText.includes('Copiado com sucesso!'));
       }
       await checkDescriptionCopy('Auxílio referente configuração de IBS e CBS');
       await p.keyboard.press('F2');

@@ -153,7 +153,10 @@ for (const firefox of [false, true])
         document.querySelectorAll('.dh-history input[type=checkbox]').forEach((el) => el.click()),
       );
       await p.type('[aria-label="Perdidas por dia"]', '2');
-      await p.click('.dh-history [aria-label="Aumentar Horas"]');
+      const incrementHours = '.dh-history button[aria-label="Aumentar Horas"]';
+      await p.waitForSelector(incrementHours, { visible: true });
+      await p.focus(incrementHours);
+      await p.keyboard.press('Enter');
       await shots('historico', '.dh-history');
       await click('Revisar e salvar');
       await p.waitForSelector('dialog[open]');
@@ -197,8 +200,18 @@ for (const firefox of [false, true])
           }
         });
       });
+      // Resolve the visible card after each list transition, including after
+      // deleting a selection and restoring the search results.
+      const clickCard = async selector => {
+        await p.waitForFunction(css => {
+          const card=document.querySelector(css);
+          return card?.getClientRects().length && !card.closest('[inert]') &&
+            !document.querySelector('dialog[open], [data-workspace-phase="minimizing"]');
+        },{},selector);
+        await p.click(selector);
+      };
       for (const finalized of [true, false]) {
-        await p.click(finalized ? '.dh-results article:not(.progress) h4' : '.dh-results article.progress h4');
+        await clickCard(finalized ? '.dh-results article:not(.progress) h4' : '.dh-results article.progress h4');
         await checkEntrance('card', finalized);
         await p.waitForSelector('[data-workspace-phase="open"]');
         if (finalized) await p.click('.ws-tab[data-active=true] button[aria-label^="Fechar aba"]');
@@ -209,7 +222,7 @@ for (const firefox of [false, true])
       assert.deepEqual(await p.evaluate(() => window.exits), [[true, '0.62s'], [true, '0.62s']]);
       if (!firefox) {
         await p.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-        await p.click('.dh-results article:not(.progress) h4');
+        await clickCard('.dh-results article:not(.progress) h4');
         await p.waitForSelector('[data-workspace-phase="open"] #attendance-form');
         await click('Copiar e fechar');
         await p.waitForSelector('#attendance-form', {hidden:true});
@@ -224,7 +237,7 @@ for (const firefox of [false, true])
       assert.ok(await p.$eval('.dh-delete', (b) => b.disabled));
       await p.focus('.dh-check input');
       await p.keyboard.press(' ');
-      await p.click('.dh-results article:nth-child(2) h4');
+      await clickCard('.dh-results article:nth-child(2) h4');
       await p.waitForSelector('.dh-results article:nth-child(2)[data-picked=true]');
       await shots('selecao');
       await click('Excluir selecionados (2)');
@@ -234,19 +247,19 @@ for (const firefox of [false, true])
       await p.waitForSelector('dialog', { hidden: true });
       assert.equal((await p.$$('.dh-check input:checked')).length, 2);
       await click('Limpar seleção');
-      await p.click('.dh-results article h4');
+      await clickCard('.dh-results article h4');
       await p.select('[aria-label="Ordenação"]', 'old');
       await p.waitForSelector('.dh-results mark');
       assert.equal((await p.$$('.dh-check')).length, 0);
-      await p.click('.dh-results article h4');
+      await clickCard('.dh-results article h4');
       await p.waitForSelector('[data-workspace-phase="open"] .ws-minimize');
       await p.click('.ws-minimize');
       await p.waitForSelector('.ws-dock');
       assert.deepEqual(await p.evaluate(()=>window.exits.at(-1)),[true,'0.62s']);
       assert.equal(await p.evaluate(()=>window.exits.length),3);
       await click('Selecionar atendimentos');
-      await p.click('.dh-results article h4');
-      await p.click('.dh-results article:nth-child(2) h4');
+      await clickCard('.dh-results article h4');
+      await clickCard('.dh-results article:nth-child(2) h4');
       await click('Excluir selecionados (2)');
       await p.type('dialog input', 'EXCLUIR');
       const draftKey = 'deskhub:attendance-draft:v2:' + id;

@@ -8,13 +8,21 @@ from fastapi import HTTPException
 _slots = BoundedSemaphore(2)
 
 
+def reserve():
+    if not _slots.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="Aguarde as análises em andamento.")
+
+
+def release():
+    _slots.release()
+
+
 def limited(fn):
     @wraps(fn)
     def execute(*args, **kwargs):
-        if not _slots.acquire(blocking=False):
-            raise HTTPException(status_code=429, detail="Aguarde as análises em andamento.")
+        reserve()
         try:
             return fn(*args, **kwargs)
         finally:
-            _slots.release()
+            release()
     return execute

@@ -171,19 +171,34 @@ for (const firefox of [false, true])
     const activeTitle = () =>
       p.$eval('.ws-tab [aria-selected=true] .truncate', (el) => el.textContent);
     const settled = () => p.waitForSelector('[data-workspace-phase="open"]');
+    // Observe short-lived phases before dispatch. Firefox can finish the
+    // animation before the next automation protocol round trip.
+    const observePhase = phase => p.evaluate(expected => {
+      window.observedPhase = false;
+      const observer = new MutationObserver(records => {
+        if (records.some(r=>r.oldValue===expected) ||
+            document.querySelector('[data-workspace-phase="'+expected+'"]')) {
+          window.observedPhase = true;
+          observer.disconnect();
+        }
+      });
+      observer.observe(document.body,{subtree:true,childList:true,attributeOldValue:true,attributeFilter:['data-workspace-phase']});
+    },phase);
     const minimize = async () => {
+      await observePhase('minimizing');
       await p.evaluate(() => {
         const b = document.querySelector('.ws-minimize');
         b.click();
         b.click();
       });
-      await p.waitForSelector('[data-workspace-phase="minimizing"]');
+      await p.waitForFunction(()=>window.observedPhase);
       await p.waitForSelector('.ws-dock');
       assert.equal(await p.$('[data-attendance-open]'), null);
     };
     const restore = async () => {
+      await observePhase('opening');
       await p.click('.ws-dock');
-      await p.waitForSelector('[data-workspace-phase="opening"]');
+      await p.waitForFunction(()=>window.observedPhase);
       await settled();
     };
     const initialTop = await checkBar(1);
