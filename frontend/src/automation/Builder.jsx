@@ -153,7 +153,11 @@ export default function Builder({ lib, preset, save, guard, busy }) {
   function change(changes) {
     back([...past.slice(-39), flow]);
     forward([]);
-    put({ ...flow, ...changes });
+    const next = { ...flow, ...changes };
+    // Restoring the default must not dirty a legacy flow or invalidate a pending confirmation.
+    if (next.autoUpdateVariables === true && row?.draft.autoUpdateVariables === undefined)
+      delete next.autoUpdateVariables;
+    put(next);
   }
   function choose(f, force = false) {
     if (preset?.pending) return alert('Salve o atalho e a automação antes de trocar de fluxo.');

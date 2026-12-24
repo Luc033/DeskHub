@@ -115,7 +115,15 @@ test('HTTPS '+port+', login, CSRF, duas sessões, abas, clipboard e autosave',
   await one.waitForSelector('[data-internal-id]');
   await one.click('[title="Copiar Descrição Completa"]');
   await one.waitForFunction(async()=> (await navigator.clipboard.readText()).includes('teste seguro'));
-  assert.equal((await db.attendance.findFirstOrThrow({where:{userId:id}})).descricao,'teste seguro');
+  // The internal ID acknowledges creation, not the later debounced save.
+  const saved = await db.attendance.findFirstOrThrow({where:{userId:id}});
+  const deadline = performance.now() + 5000;
+  let description = saved.descricao;
+  while (description !== 'teste seguro' && performance.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    description = (await db.attendance.findUniqueOrThrow({where:{id:saved.id}})).descricao;
+  }
+  assert.equal(description,'teste seguro');
   async function action(p,target){
     return p.evaluate(async target=>{
       const me=await fetch('/api/me');

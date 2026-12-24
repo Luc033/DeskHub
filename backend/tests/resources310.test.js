@@ -173,6 +173,7 @@ test(
     delete lookup.slot;
     delete lookup.name;
     const draft = {
+      autoUpdateVariables: false,
       id: 'dynamic',
       name: 'Dinâmica',
       type: 'both',
@@ -204,6 +205,7 @@ test(
     const { lib } = await inventory(db, b);
     const flow = lib.flows[0];
     assert.equal(flow.live, null);
+    assert.equal(flow.draft.autoUpdateVariables, false);
     assert.equal(flow.draft.shortcut, lib.presets[0].id);
     assert.notEqual(flow.draft.shortcut, preset.id);
     assert.equal(flow.draft.nodes[5].results[1].slot, lib.vars[2].id);

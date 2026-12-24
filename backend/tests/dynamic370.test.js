@@ -10,12 +10,17 @@ const db = require('../src/lib/prisma');
 const { issue } = require('../src/lib/sessions');
 const { headers, signIn } = require('./browserSession');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-for (const { firefox, multi } of [
+for (const { firefox, multi, auto, reverse } of [
   { firefox: false, multi: false },
   { firefox: true, multi: false },
   { firefox: false, multi: true },
+  { firefox: false, auto: true },
+  { firefox: true, auto: false },
+  ...[true, false].flatMap(auto => [false, true].map(reverse => ({
+    firefox: reverse, auto, reverse,
+  }))),
 ])
-  test('Dinâmicas · ' + (multi ? 'Hub múltiplo' : firefox ? 'Firefox' : 'Chromium'), async (t) => {
+  test('Dinâmicas · ' + (auto !== undefined ? 'NF-e automática=' + auto + (reverse === undefined ? '' : ' 539 invertida=' + reverse) : multi ? 'Hub múltiplo' : firefox ? 'Firefox' : 'Chromium'), async (t) => {
     const id = randomUUID(),
       other = randomUUID();
     const app = express().use(express.json()).use(express.static('../frontend/dist'));
@@ -66,7 +71,8 @@ for (const { firefox, multi } of [
           defaultTratativaPhone: 'Olá, ',
         },
       });
-    const first = multi ? '481' : '528';
+    const fiscal = reverse !== undefined;
+    const first = fiscal ? '539' : multi ? '481' : '528';
     const description = (code) =>
       multi ? 'rejeição ' + code + ' em nota fiscal' : 'Rejeição ' + code + ' em NF-e';
     const prefix = multi ? 'rej-' : 'rejeicao-';
@@ -112,7 +118,7 @@ Se precisar de qualquer coisa, estamos à disposição!`
     const msg = (title, content, command, userId = id) =>
       db.message.create({ data: { userId, title, topic: 'QA', content, command } });
     const base = await msg('Modelo', text, null);
-    const title = (code) => '[REJEIÇÃO] ' + code + ' - Teste';
+    const title = (code) => fiscal ? 'Duplicidade' : '[REJEIÇÃO] ' + code + ' - Teste';
     const expected = (code, letter) =>
       (multi
         ? text
@@ -120,8 +126,9 @@ Se precisar de qualquer coisa, estamos à disposição!`
             .replace('{{titulo_rejeicao}}', title(code))
             .replace('{{resolucao_rejeicao}}', 'Mensagem ' + letter)
         : 'Código ' + code + ' - Mensagem ' + letter) + ' manual';
-    await msg(title(first), 'Mensagem A', prefix + first);
-    await msg(title('539'), 'Mensagem B', prefix + '539');
+    const content = fiscal ? 'Ver {{codigo_rejeicao}}' : auto === undefined ? 'Mensagem A' : 'Mensagem A {{codigo_rejeicao}}';
+    const message = await msg(title(first), content, prefix + first);
+    await msg(title(fiscal ? '528' : '539'), 'Mensagem B', prefix + (fiscal ? '528' : '539'));
     await msg('Privada', 'Não mostrar', prefix + first, other);
     const draft = {
       id: 'dynamic',
@@ -136,11 +143,14 @@ Se precisar de qualquer coisa, estamos à disposição!`
     if (multi) {
       draft.nodes[3].method = 'between';
       draft.nodes[4].parts[0].text = prefix;
+    }
+    if (multi || auto !== undefined) {
       const lookup = draft.nodes[5];
       lookup.results = [
         { id: 'content', property: 'value', slot: vars[1].id, name: 'orientacao' },
-        { id: 'title', property: 'title', slot: vars[2].id, name: 'titulo' },
+        { id: 'title', property: 'title', slot: vars[multi ? 2 : 0].id, name: 'titulo' },
       ];
+      if (reverse) lookup.results.reverse();
       delete lookup.slot;
       delete lookup.name;
     }
@@ -160,6 +170,10 @@ Se precisar de qualquer coisa, estamos à disposição!`
         },
       },
     };
+    if (auto !== undefined) {
+      draft.autoUpdateVariables = auto;
+      body.bindings[message.id] = { text: content, spans: [link(vars[0], content.indexOf('{{'))] };
+    }
     const saved = await request('studio', body);
     assert.equal(saved.status, 200);
     assert.equal((await saved.json()).hub.length, 3);
@@ -207,6 +221,7 @@ Se precisar de qualquer coisa, estamos à disposição!`
       window.qaCommits=0;
       window.__REACT_DEVTOOLS_GLOBAL_HOOK__={supportsFiber:true,inject:()=>1,onCommitFiberRoot:()=>{window.qaCommits++},onCommitFiberUnmount:()=>{},onPostCommitFiberRoot:()=>{}};
     });
+    if (fiscal && !auto) await p.evaluateOnNewDocument(() => localStorage.setItem('deskhub_theme', 'dark'));
     await p.goto(origin);
     await p.evaluate(() => {
       window.copied = [];
@@ -238,16 +253,40 @@ Se precisar de qualquer coisa, estamos à disposição!`
       await wait(350);
       await p.screenshot({ path: process.env.EVIDENCE + '/' + name + '.png' });
     }
-    await p.waitForSelector('button .lucide-chevron-down');
-    await p.evaluate(() =>
-      [...document.querySelectorAll('button')]
-        .find((b) => b.textContent.includes('Operador'))
-        .click(),
-    );
-    await click('Configuracoes');
-    await click('Automações e Hub');
-    await p.waitForSelector('[data-node=select]');
+    async function openStudio() {
+      await p.waitForSelector('button .lucide-chevron-down');
+      await p.evaluate(() =>
+        [...document.querySelectorAll('button')]
+          .find((b) => b.textContent.includes('Operador'))
+          .click(),
+      );
+      await click('Configuracoes');
+      await click('Automações e Hub');
+      await p.waitForSelector('[data-node=select]');
+    }
+    await openStudio();
     p.on('dialog', async (d) => d.accept());
+    const toggle = '[role="switch"][aria-label="Atualizar variáveis automaticamente"]';
+    await p.waitForSelector(toggle);
+    const checked = () => p.$eval(toggle, el => el.getAttribute('aria-checked'));
+    assert.equal(await checked(), String(auto !== false));
+    assert.equal((await p.$$(toggle)).length, 1);
+    const capture = async (name) => {
+      if (!fiscal || !process.env.QA_3111) return;
+      await wait(300);
+      await p.screenshot({path: process.env.QA_3111 + '/' + name + '-' + auto + '-' + reverse + '.png'});
+    };
+    await p.focus(toggle);
+    if (fiscal) {
+      await resize(reverse ? 1280 : 1440, reverse ? 800 : 900);
+      await p.$eval(toggle, el => el.scrollIntoView({ block: 'center' }));
+      await capture('switch');
+      await resize(1680, 960);
+    }
+    await p.keyboard.press('Space');
+    assert.equal(await checked(), String(auto === false));
+    await p.keyboard.press('Space');
+    assert.equal(await checked(), String(auto !== false));
     for (const node of ['gate', 'number', 'command', 'message']) {
       await p.click('[data-node=' + node + ']');
       await shot('370-' + node);
@@ -282,13 +321,15 @@ Se precisar de qualquer coisa, estamos à disposição!`
     await click('Testar');
     await p.type('.dh-config [data-confirmation]', description(first));
     await click('Simular');
-    await p.waitForFunction(() =>
-      document.querySelector('.dh-config').textContent.includes('Mensagem A'),
+    await p.waitForFunction(s =>
+      document.querySelector('.dh-config').textContent.includes(s), {},
+      fiscal ? (auto ? 'Ver Duplicidade' : 'Ver 539') : 'Mensagem A',
     );
     await p.evaluate(() => document.querySelectorAll('.sim-step > button').item(5).click());
     await p.evaluate(() =>
       document.querySelectorAll('.sim-step').item(5).scrollIntoView({ block: 'center' }),
     );
+    await capture('simulador');
     await shot('370-simulador');
     if(multi && process.env.EVIDENCE){
       await click('Cenário');
@@ -456,6 +497,37 @@ Se precisar de qualquer coisa, estamos à disposição!`
         throw Error('Cópia não corresponde ao resultado - '+await stateOfRun(),{cause});
       });
     };
+    if (auto !== undefined) {
+      const value = auto ? title(first) : first;
+      await copy('Código ' + value + (fiscal ? ' - Ver ' : ' - Mensagem A ') + value + ' manual');
+      await capture('atendimento');
+      if (fiscal) {
+        await click('Finalizar');
+        await p.waitForSelector('.ws-bar', { hidden: true });
+        const closed = await db.attendance.findFirstOrThrow({where:{userId:id,status:'finalized'}});
+        const expectedText = 'Código ' + value + ' - Ver ' + value + ' manual';
+        assert.equal(JSON.parse(closed.automationMeta).snapshot.tratativa, expectedText);
+        await db.message.update({where:{id:message.id},data:{content:'Conteúdo posterior'}});
+        await p.reload();
+        await openStudio();
+        await p.waitForSelector(toggle);
+        await p.focus(toggle);
+        await p.keyboard.press('Space');
+        const savedResponse = p.waitForResponse(r =>
+          new URL(r.url()).pathname === '/api/studio' && r.request().method() === 'PUT');
+        await click('Salvar automação');
+        assert.equal((await savedResponse).status(), 200);
+        await p.reload();
+        await openStudio();
+        await p.waitForSelector(toggle);
+        assert.equal(await checked(), String(!auto));
+        const history = await db.attendance.findUniqueOrThrow({where:{id:closed.id}});
+        assert.equal(history.automationMeta, closed.automationMeta);
+        assert.equal(history.tratativa, closed.tratativa);
+      }
+      assert.deepEqual(errors, []);
+      return;
+    }
     await copy(expected(first, 'A'));
     if (multi) {
       await p.waitForSelector('[data-run-state="completed"]');

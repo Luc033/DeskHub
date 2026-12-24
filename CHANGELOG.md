@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.11.1] — Motor de automações (em homologação)
+
+- [Sobrescrita por etapa, referências do Hub e atualização automática por fluxo](RELEASE-3.11.1.md).
+
+## [3.11.0] — Leitor e analisador fiscal
+
+- [NF-e e NFC-e, análise em lote, exportações e modelos compartilhados](docs/3.11-final.md).
+
 ## [3.9.1] — Simulação e diagnóstico de automações
 
 - [Simulador com comparação por campo e diagnóstico de atividade do motor](RELEASE-3.9.1.md).

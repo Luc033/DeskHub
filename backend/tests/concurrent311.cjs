@@ -45,16 +45,16 @@ async function run(){
       }
       throw Error('Tempo de ensaio excedido');
     }));
-    const key='infNFe/det/prod/vProd';
+    const productValuePath='infNFe/det/prod/vProd';
     const reports=await Promise.all(clients.map(async({post},i)=>{
       const {id,ms,polls}=ready[i];
       const {revision}=await post('confirm',{id});
-      const result=await post('query',{id,revision,scope:'item',columns:[key],size:25,page:4000});
+      const result=await post('query',{id,revision,scope:'item',columns:[productValuePath],size:25,page:4000});
       assert.equal(result.count,100091);
       assert.equal(result.rows.length,25);
-      assert.equal(result.totals[key],'125113.75');
+      assert.equal(result.totals[productValuePath],'125113.75');
       await post('close',{id});
-      return {ms,polls,rows:result.count,total:result.totals[key],overallMs:performance.now()-start};
+      return {ms,polls,rows:result.count,total:result.totals[productValuePath],overallMs:performance.now()-start};
     }));
     fs.writeFileSync('../report/311/concurrent.json',JSON.stringify(reports));
     console.log(reports);

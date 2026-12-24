@@ -1,5 +1,5 @@
-const { checkSpans, resolve, ensure, editors, idOK } = require('./engine.mjs');
-module.exports = function validMeta(data, previous, finalize = false) {
+const { pendingBindings, checkSpans, resolve, ensure, editors, idOK } = require('./engine.mjs');
+module.exports = function validMeta(data, previous, finalize = false, inspect) {
   try {
     if (data.clientName != null)
       ensure(
@@ -65,7 +65,8 @@ module.exports = function validMeta(data, previous, finalize = false) {
         ids.add(v.id);
         checkSpans(v.text, v.spans);
       }
-      ensure(d.values.every((v) => v.spans.every((s) => !ids.has(s.id))));
+      pendingBindings(d.values);
+      if (d.values.some((v) => v.spans.length)) inspect?.(d.values);
     }
     if (meta.models)
       ensure(
@@ -87,6 +88,23 @@ module.exports = function validMeta(data, previous, finalize = false) {
         ensure(resolve(text, meta[key], frozen.values) === frozen[key]);
       } else ensure(!meta.snapshot);
     }
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// Only linked publications need the Studio definitions to trace composed variables.
+module.exports.forUser = async function (db, userId, data, previous, finalize) {
+  let entries;
+  if (!module.exports(data, previous, finalize, (values) => { entries = values; })) return false;
+  if (!entries) return true;
+  const studio = await db.automationStudio.findUnique({
+    where: { userId },
+    select: { configuration: true },
+  });
+  try {
+    pendingBindings(entries, studio?.configuration?.vars || []);
     return true;
   } catch {
     return false;

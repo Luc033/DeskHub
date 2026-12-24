@@ -375,6 +375,7 @@ for (const firefox of [false, true])
     await p.keyboard.press('Tab');
     assert.equal(await p.evaluate(()=>document.activeElement.title),'Copiar Descrição Completa');
     await p.click('[title="Atalhos de descrição"]');
+    await p.waitForSelector('#ds-menu:popover-open [role=option]:enabled');
     await p.click('#ds-menu [role=option]:enabled');
     const selection = () =>
       p.waitForFunction(() => {

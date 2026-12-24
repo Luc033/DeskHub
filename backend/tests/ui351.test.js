@@ -157,8 +157,13 @@ for (const firefox of [false, true])
       await p.waitForSelector(incrementHours, { visible: true });
       await p.focus(incrementHours);
       await p.keyboard.press('Enter');
+      async function reviewHistory() {
+        const submit = await p.waitForSelector('.dh-history form button.dh-primary:not(:disabled)', { visible: true });
+        assert.equal(await submit.evaluate(el => el.textContent.trim()), 'Revisar e salvar');
+        await submit.evaluate(el => el.click());
+      }
       await shots('historico', '.dh-history');
-      await click('Revisar e salvar');
+      await reviewHistory();
       await p.waitForSelector('dialog[open]');
       await shots('previa');
       assert.match(await p.$eval('dialog', (d) => d.innerText), /12 perdidas/);
@@ -166,7 +171,7 @@ for (const firefox of [false, true])
       await p.waitForSelector('dialog', { hidden: true });
       const kpis = () => db.dailyKpi.count({ where: { userId: id } });
       assert.equal(await kpis(), 0);
-      await click('Revisar e salvar');
+      await reviewHistory();
       await click('Confirmar ajuste');
       await p.waitForSelector('dialog', { hidden: true });
       assert.equal(await kpis(), 6);
