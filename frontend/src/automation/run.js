@@ -11,6 +11,7 @@ import {
   clock,
   within,
   valuesFor,
+  pendingBindings,
   validate,
   ensure,
   fields,
@@ -110,6 +111,55 @@ export function compose(parts, lib, values, model, key, type) {
   );
   const output = resolve(text, spans, values);
   return editors.includes(key) ? { text, spans, output } : { text: output, spans: [] };
+}
+
+// Materialize only resolved occurrences. Keep pending tokens editable across confirmation.
+function freeze(content, values, pending, flow, resuming = false) {
+  let text = '', offset = 0;
+  const spans = [];
+  for (const span of content.spans) {
+    text += content.text.slice(offset, span.from);
+    const owned = !resuming || span.freezeFlow === flow;
+    if (owned && !pending.has(span.id)) {
+      ensure(Object.hasOwn(values, span.id), 'Variável indisponível.');
+      text = bounded(text + values[span.id]);
+    } else {
+      const from = text.length;
+      text += span.token;
+      spans.push({ ...span, ...(owned ? { freezeFlow: flow } : {}), from, to: text.length });
+    }
+    offset = span.to;
+  }
+  return { ...content, text: bounded(text + content.text.slice(offset)), spans };
+}
+
+function publish(meta, form, flow, publications, current, vars, now) {
+  const previous = meta.dynamic.values;
+  const fixed = flow.autoUpdateVariables === false;
+  const pending = fixed && pendingBindings(previous, vars);
+  const next = new Map(previous.map((v) => [v.id, v]));
+  for (const item of publications) {
+    next.set(item.id, fixed ? freeze(item, current, pending, flow.id) : item);
+  }
+  const entries = [...next.values()];
+  ensure(entries.length <= 50, 'Limite de 50 vínculos por atendimento.');
+  const waiting = pendingBindings(entries, vars);
+  if (!fixed) {
+    meta.dynamic.values = entries;
+    return;
+  }
+  // Evaluate all simultaneous results against the same state, regardless of their UI order.
+  const state = { ...meta, dynamic: { ...meta.dynamic, values: entries } };
+  const values = valuesFor(form, state, vars, now);
+  meta.dynamic.values = entries.map((v) => v.spans.length ? freeze(v, values, waiting, flow.id) : v);
+  for (const key of editors) {
+    if (!meta[key].some((s) => s.freezeFlow === flow.id)) continue;
+    const content = { text: form[key], spans: meta[key] };
+    const frozen = freeze(content, values, waiting, flow.id, true);
+    if (meta.models?.[key] === form[key]) meta.models[key] = frozen.text;
+    form[key] = frozen.text;
+    meta[key] = frozen.spans;
+  }
 }
 
 export function* program({
@@ -274,10 +324,6 @@ export function* program({
             item = hit.item?.id || '';
             command = hit.command;
             checkSpans(text, spans);
-            ensure(
-              !spans.some((s) => lib.vars.some((v) => v.id === s.id && v.kind === 'slot')),
-              'Consulta depende de outro vínculo dinâmico.',
-            );
           }
           const found = n.kind === 'lookup' ? !!item : text !== '';
           if (!found) {
@@ -307,10 +353,15 @@ export function* program({
             ports.title = record?.title ?? '';
             ports.registered = record?.command ?? '';
             if (n.entity === 'Mensagem') ports.topic = record?.topic ?? '';
+            // O modelo existe mesmo quando toda a saída depende de uma publicação futura.
+            const pending = spans.length && !output
+              ? pendingBindings(m.dynamic?.values || [], lib.vars)
+              : null;
+            const waiting = pending && spans.some((span) => pending.has(span.id));
             for (const r of hubResults(n)) {
               const property = hubProperties(n.entity)[r.property];
               const raw = !found && r.property === 'value' && n.results ? '' : ports[r.property];
-              const missing = raw == null || raw === '';
+              const missing = !(r.property === 'value' && waiting) && (raw == null || raw === '');
               const value = missing ? r.fallback || '' : raw;
               ensure(
                 !n.results || !missing || r.optional || value,
@@ -345,7 +396,7 @@ export function* program({
               m.dynamic = { flow: flow.id, values: [] };
             }
             cache = null;
-            m.dynamic.values.push(...publications);
+            publish(m, form, flow, publications, current, lib.vars, now);
           }
           continue;
         }
@@ -452,7 +503,9 @@ export function* program({
           k,
           type,
         );
-        let { text, spans } = content;
+        let { text, spans } = flow.autoUpdateVariables === false && content.spans.length
+          ? freeze(content, values(), pendingBindings(m.dynamic?.values || [], lib.vars), flow.id)
+          : content;
         if (!text) {
           entry.state = 'skipped';
           warn('Conteúdo vazio. Campo preservado.');

@@ -544,6 +544,15 @@ export function Inspector({ flow, set, selected, lib, describe }) {
           Uma vez por atendimento
         </label>
         <small>Desmarque para repetir a cada nova execução.</small>
+        <label>
+          <Switch
+            label="Atualizar variáveis automaticamente"
+            value={flow.autoUpdateVariables !== false}
+            on={(autoUpdateVariables) => set({ autoUpdateVariables })}
+          />
+          Atualizar variáveis automaticamente
+        </label>
+        <small>Ao desativar, o conteúdo mantém o valor atual ou o primeiro que receber.</small>
       </>
     );
   lib = { ...lib, available: prior(flow, n.id) };
