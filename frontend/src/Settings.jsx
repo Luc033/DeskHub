@@ -1,3 +1,4 @@
+import './settings-nav.css';
 import { usePendingAction } from './shared/usePendingAction';
 import { LoadingIndicator, SkeletonList } from './shared/components/LoadingIndicator';
 import {PasswordInput} from './FormFeedback';
@@ -247,33 +248,33 @@ export default function Settings({navigate,onGuard,initialTab="account",system,s
 
         <button
           onClick={() => navigate(()=>setActiveTab("account"))}
-          className={`flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition-all ${activeTab === "account" ? "bg-white text-[#175676] shadow-sm border border-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:text-[#1FA697]" : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-200"}`}
+          aria-current={activeTab === "account" ? "page" : undefined} className="settings-nav-item"
         >
           <User size={18} /> Minha Conta
         </button>
 
         <button
           onClick={() => navigate(()=>setActiveTab("attendances"))}
-          className={`flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition-all ${activeTab === "attendances" ? "bg-white text-[#175676] shadow-sm border border-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:text-[#1FA697]" : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-200"}`}
+          aria-current={activeTab === "attendances" ? "page" : undefined} className="settings-nav-item"
         >
           <MessageSquareText size={18} /> Atendimentos
         </button>
 
         <button
           onClick={() => navigate(()=>setActiveTab("kpi"))}
-          className={`flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition-all ${activeTab === "kpi" ? "bg-teal-50 text-teal-800 shadow-sm border border-teal-100 dark:bg-slate-800 dark:border-slate-700 dark:text-[#1FA697]" : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-200"}`}
+          aria-current={activeTab === "kpi" ? "page" : undefined} className="settings-nav-item"
         >
           <Target size={18} /> KPI
         </button>
 
-        <button type="button" onClick={()=>navigate(()=>automate(null))} className={`flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition-all ${activeTab === "studio" ? "bg-teal-50 text-teal-800 shadow-sm border border-teal-100 dark:bg-slate-800 dark:border-slate-700 dark:text-[#1FA697]" : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-200"}`}><Bot size={18}/>Automações e Hub</button>
+        <button type="button" onClick={()=>navigate(()=>automate(null))} aria-current={activeTab === "studio" ? "page" : undefined} className="settings-nav-item"><Bot size={18}/>Automações e Hub</button>
         <button type="button" onClick={()=>navigate(()=>setActiveTab("securityCenter"))}
-          className={'flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm text-left '+(activeTab==='securityCenter'?'bg-teal-50 text-teal-800 dark:bg-slate-800 dark:text-teal-300':'text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800')}>
+          aria-current={activeTab === "securityCenter" ? "page" : undefined} className="settings-nav-item">
           <Shield size={18} className="shrink-0"/> Segurança e infraestrutura
         </button>
           <button
             onClick={() => !system && navigate(()=>selectSystem(user.role === "admin" ? "geral" : "console"))}
-            className={`flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition-all ${activeTab === "system" ? "bg-white text-[#175676] shadow-sm border border-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:text-[#1FA697]" : "text-slate-600 hover:bg-slate-200/50 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-200"}`}
+            aria-current={activeTab === "system" ? "page" : undefined} className="settings-nav-item"
           >
             <Cpu size={18} /> Sistema
           </button>

@@ -83,7 +83,7 @@ async function run() {
     };
     const settings = origin + '/?sistema=';
     await page.goto(settings + 'geral');
-    await page.getByText('Configurações gerais').waitFor();
+    await page.getByText('Portabilidade de dados').waitFor();
     assert.equal(requests.includes('/api/users'), false);
     assert.equal(requests.includes('/api/settings/ai'), false);
     await shot('01-geral');

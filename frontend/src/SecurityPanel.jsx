@@ -1,3 +1,4 @@
+import HostMonitor from './features/system/HostMonitor';
 import AutomationHealth from './automation/AutomationHealth';
 import { SkeletonList, LoadingIndicator } from './shared/components/LoadingIndicator';
 import { useEffect, useState } from 'react';
@@ -48,6 +49,9 @@ const labels = {
   revoke: 'Revogação de sessão',
   password: 'Alteração de senha',
   reset: 'Redefinição',
+  'resource-import':'Importação de recursos',
+  'resource-publish':'Publicação na biblioteca',
+  'resource-withdraw':'Retirada da biblioteca',
   'admin-user': 'Administração de contas',
   'ai-settings': 'Configuração de IA',
   'global-settings': 'Configuração global',
@@ -60,6 +64,8 @@ const states = {
   critical: 'Crítico',
   unknown: 'Indisponível',
   unchecked: 'Não verificado',
+  cacheUnavailable:'O Docker não conseguiu calcular o uso do cache de build. Confira o diagnóstico do Docker Desktop.',
+  timeout:'A leitura do Docker excedeu o tempo disponível.',
   missing: 'Sem cópia',
   late: 'Atrasado',
   failed: 'Falha',
@@ -130,7 +136,7 @@ function Client({ s }) {
     </>
   );
 }
-const status = { ok: 'Operacional', warning: 'Atenção', error: 'Falha', unknown: 'Não verificado' };
+const status = { ok: 'Operacional', warning: 'Atenção', error: 'Falha', unknown: 'Não verificado', stale:'Desatualizado' };
 function Health({ title, icon, state, reason, time }) {
   const Icon = icon;
   const [show, set] = useState(false);
@@ -171,10 +177,10 @@ function Diagnostics({ report }) {
     time = report?.checked;
   const state = (k) =>
     !valid
-      ? 'unknown'
+      ? o?.stale?'stale':'unknown'
       : o[k] === 'ok'
         ? 'ok'
-        : ['failed', 'invalid', 'critical'].includes(o[k])
+        : ['failed', 'invalid', 'critical','cacheUnavailable','timeout'].includes(o[k])
           ? 'error'
           : ['warning', 'late', 'missing'].includes(o[k])
             ? 'warning'
@@ -182,7 +188,7 @@ function Diagnostics({ report }) {
   const why = (k) =>
     !o
       ? 'Relatório local ausente, inválido ou inacessível. Confira o monitor.'
-      : (o.stale ? 'Relatório desatualizado. Último resultado - ' : 'Monitor local - ') + (states[o[k]] || states.unknown);
+      : (o.stale ? 'Relatório desatualizado. Último resultado - ' : 'Monitor local - ') + (states[o[k]] || states.unknown) + (o.success?.[k] ? ' Último sucesso em ' + date(o.success[k]) : '');
   const tls = location.protocol === 'https:';
   return (
     <>
@@ -499,6 +505,8 @@ export default function SecurityPanel({ admin, userId }) {
           <>
             <article>
               <Diagnostics report={report} />
+            </article><article>
+              <HostMonitor />
             </article>
             <article>
               <h3>

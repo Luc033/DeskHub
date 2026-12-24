@@ -84,6 +84,20 @@ jobs:
           docker exec pg pg_isready -h 127.0.0.1 -U postgres
           npx prisma migrate deploy
           sh ../scripts/ci-tests.sh
+      - name: Console and resource integration tests
+        working-directory: backend
+        run: |
+          set -eu
+          export POSTGRES_PASSWORD=$(openssl rand -hex 32)
+          docker run --rm --name pg-resources -d --tmpfs /var/lib/postgresql/data:rw,size=256m -p 127.0.0.1:55431:5432 -e POSTGRES_PASSWORD -e POSTGRES_DB=console390_test deskhub-postgres:16.16-r1
+          trap 'docker stop pg-resources' EXIT
+          for i in {1..30}; do
+            if docker exec pg-resources pg_isready -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          export DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:55431/console390_test"
+          npx prisma migrate deploy
+          CONSOLE_QA=1 RESOURCES_QA=1 node --test --test-concurrency=1 tests/console390.test.js tests/resources310.test.js
   images:
     runs-on: ubuntu-24.04
     timeout-minutes: 35

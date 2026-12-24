@@ -9,7 +9,11 @@ $ErrorActionPreference='Stop'
 $Config=(Resolve-Path -LiteralPath $Config).Path
 $cfg=Get-Content -Raw -LiteralPath $Config | ConvertFrom-Json
 if($cfg.project -notmatch '^[a-z0-9][a-z0-9_-]+$' -or $cfg.recipient -notmatch '^age1[a-z0-9]+$'){throw 'Configuracao invalida'}
-foreach($path in $cfg.directory,$cfg.credential,$cfg.reportDirectory){
+$socket=$cfg.connection -ceq 'container-socket'
+$root=if($cfg.projectRoot){(Resolve-Path -LiteralPath $cfg.projectRoot).Path}else{Split-Path $PSScriptRoot -Parent}
+$paths=@($cfg.directory,$cfg.reportDirectory)
+if(!$socket){$paths+=$cfg.credential}
+foreach($path in $paths){
  if(![IO.Path]::IsPathFullyQualified($path)){throw 'Caminhos absolutos obrigatorios'}
 }
 if($Register){
@@ -25,16 +29,18 @@ if($Register){
 if(!$PSCmdlet.ShouldProcess($cfg.project,'Backup cifrado')){return}
 $previous=$env:BACKUP_DB_PASSWORD
 $failed=$true
-Push-Location (Split-Path $PSScriptRoot -Parent)
+Push-Location $root
 try{
  $project=docker compose config --format json | ConvertFrom-Json
  if($LASTEXITCODE -or $project.name -cne $cfg.project){throw 'Projeto incorreto'}
+ if(!$socket){
  $secret=Get-Content -LiteralPath $cfg.credential -Raw | ConvertTo-SecureString
  $env:BACKUP_DB_PASSWORD=[pscredential]::new('deskhub_backup',$secret).GetNetworkCredential().Password
- & "$PSScriptRoot/protected-backup.ps1" -Directory $cfg.directory -Recipient $cfg.recipient -EnvironmentName $cfg.project | Out-Null
+ }
+ & "$PSScriptRoot/protected-backup.ps1" -ContainerSocket:$socket -ProjectRoot $root -Directory $cfg.directory -Recipient $cfg.recipient -EnvironmentName $cfg.project | Out-Null
  $failed=$false
 }finally{
  $env:BACKUP_DB_PASSWORD=$previous
  Pop-Location
- if(Test-Path -LiteralPath $cfg.directory){ & "$PSScriptRoot/operations-report.ps1" -Directory $cfg.directory -EnvironmentName $cfg.project -ReportDirectory $cfg.reportDirectory -BackupFailed:$failed -Address $cfg.address -RootCertificate $cfg.rootCertificate }
+ if(Test-Path -LiteralPath $cfg.reportDirectory){ & "$PSScriptRoot/operations-report.ps1" -Directory $cfg.directory -EnvironmentName $cfg.project -ReportDirectory $cfg.reportDirectory -BackupFailed:$failed -LegacyReport:($cfg.legacyReport -eq $true) -Address $cfg.address -RootCertificate $cfg.rootCertificate }
 }

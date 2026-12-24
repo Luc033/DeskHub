@@ -9,6 +9,7 @@ import {
   SquareTerminal,
   SlidersHorizontal,
   CloudOff,
+  ChevronDown,
 } from 'lucide-react';
 import PanelDialog from '../../shared/components/PanelDialog';
 import { InlineAlert } from '../../FormFeedback';
@@ -35,7 +36,7 @@ const results = {
   added: 'Versículo adicionado.',
   duplicate: 'Nenhum conteúdo novo. A referência já existe.',
   failed: 'Consulta indisponível.',
-  limited: 'Limite atingido.',
+  limited: 'Limitação externa. Aquisição temporariamente suspensa.',
   budget: 'Limite diário atingido.',
   wait: 'Aguarde o intervalo entre consultas.',
   off: 'Configure um provedor.',
@@ -227,7 +228,8 @@ function Editor({ user, admin, onGuard, showToast, data, replace }) {
                   disabled={
                     config.primary === 'none' ||
                     config.attempts === 1 ||
-                    config.translation === 'blivre' || !!data.books[config.scope]
+                    config.translation === 'blivre' ||
+                    !!data.books[config.scope]
                   }
                   on={(secondary) => update({ secondary })}
                 />
@@ -256,6 +258,7 @@ function Editor({ user, admin, onGuard, showToast, data, replace }) {
         <Advanced
           config={config}
           books={data.books}
+          counts={data.counts}
           diagnostic={data.diagnostic}
           close={() => open('')}
           apply={(next) => {
@@ -279,40 +282,97 @@ function Editor({ user, admin, onGuard, showToast, data, replace }) {
 }
 
 function ProviderStatus({ data, config, busy }) {
+  const states = {
+    limited: 'Limitação externa',
+    wait: 'Aguardando intervalo',
+    suspended: 'Suspenso',
+    budget: 'Limite diário atingido',
+  };
   return (
-    <div className="sys-row">
+    <div className="sys-stack">
       {[config.primary, config.secondary].map((id, i) => {
-        if (i && id === 'none') return null;
-        const state = data.diagnostic.stats[id];
-        const success = ['added', 'duplicate'].includes(state?.result);
+        if (id === 'none') return i ? null : <span className="sys-chip">Desativado</span>;
+        const s = data.diagnostic.stats[id] || {};
         const label =
-          id === 'none'
-            ? 'Não configurado'
-            : busy === 'acquire' || data.diagnostic.busy
-              ? 'Consultando'
-              : data.diagnostic.calls >= config.daily
-                ? 'Limite atingido'
-                : !state
-                  ? 'Não verificado'
-                  : state.suspended
-                    ? 'Temporariamente suspenso'
-                    : success
-                      ? 'Disponível'
-                      : results[state.result] || 'Indisponível';
+          busy === 'acquire' || data.diagnostic.busy
+            ? 'Consultando'
+            : states[s.reason] ||
+              (!s.at
+                ? 'Não verificado'
+                : s.limited
+                  ? 'Aguardando recuperação'
+                  : ['added', 'duplicate'].includes(s.result)
+                    ? 'Disponível'
+                    : 'Indisponível');
         const Icon = label === 'Disponível' ? Cloud : CloudOff;
         return (
-          <span key={id} className="sys-chip" data-ok={label === 'Disponível'}>
-            <Icon size={14} />
-            {sources[id]} · {label}
-            {state && ' · ' + date(state.at)}
-          </span>
+          <section key={id} className="sys-stack">
+            <div className="sys-row">
+              <strong>{sources[id]}</strong>
+              <span className="sys-chip" data-ok={label === 'Disponível'}>
+                <Icon size={14} />
+                {label}
+              </span>
+            </div>
+            <div className="sys-row">
+              <span>{s.requests ?? 0} de 60 consultas em 24 h</span>
+              <strong>{s.remaining ?? 0} disponíveis</strong>
+            </div>
+            {
+              {
+                auth: 'Autorização recusada pelo provedor.',
+                license: 'Licença incompatível.',
+                invalid: 'Resposta inválida.',
+                incompatible: 'Tradução incompatível.',
+                failed: 'Falha na consulta externa.',
+              }[s.result]
+            }
+            <progress
+              aria-label="Consultas em 24 horas"
+              className="w-full accent-teal-600 h-2"
+              value={s.requests || 0}
+              max={60}
+            />
+            <dl className="grid gap-2 sm:grid-cols-2 text-xs">
+              {[
+                ['Última tentativa', date(s.at)],
+                ['Última aquisição', date(s.lastSuccess)],
+                ['Próxima consulta', s.reason ? date(s.next) : 'Liberada'],
+                ['Novos versículos', s.added || 0],
+                ['Duplicados', s.duplicates || 0],
+              ].map(([key, value]) => (
+                <div key={key}>
+                  <dt>{key}</dt>
+                  <dd className="font-semibold">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         );
       })}
     </div>
   );
 }
-
-function Advanced({ config, books, diagnostic, apply, close }) {
+function AdvancedGroup({ title, children, initial = false }) {
+  const [expanded, toggle] = useState(initial);
+  return (
+    <section className="sys-card sys-stack">
+      <h3>
+        <button
+          type="button"
+          className="flex w-full items-center gap-2 text-left"
+          aria-expanded={expanded}
+          onClick={() => toggle(!expanded)}
+        >
+          <ChevronDown size={16} className={expanded ? '' : '-rotate-90'} />
+          {title}
+        </button>
+      </h3>
+      {expanded && children}
+    </section>
+  );
+}
+function Advanced({ config, books, diagnostic, counts, apply, close }) {
   const [c, set] = useState(config);
   const single = c.scope === 'single' || !!books[c.scope];
   const edit = (key) => (value) => set({ ...c, [key]: value });
@@ -326,78 +386,105 @@ function Advanced({ config, books, diagnostic, apply, close }) {
     >
       {(dismiss) => (
         <div className="sys sys-stack">
-          <div className="sys-grid">
-            <Field
-              label="Tradução"
-              options={translations}
-              value={c.translation}
-              on={(translation) => set({ ...c, translation, primary: 'bible', secondary: 'none' })}
-            />
-            <Field
-              label="Livros elegíveis"
-              options={scopes}
-              value={single ? 'single' : c.scope}
-              on={(scope) => set({
-                ...c,
-                scope,
-                ...(scope === 'single' && c.primary !== 'none' && { primary: 'bible', secondary: 'none' }),
-              })}
-            />
-            {single && (
-              <Field
-                label="Livro da Bíblia"
-                options={{ single: 'Selecione um livro', ...books }}
-                value={c.scope}
-                on={edit('scope')}
-              />
-            )}
-            <Field
-              label="Consultas por dia"
-              options={choices([1, 5, 10, 25, 50, 100], 'consulta')}
-              value={c.daily}
-              on={(v) => edit('daily')(+v)}
-            />
-            <Field
-              label="Tempo máximo por consulta"
-              options={choices([1, 2, 3, 4, 5], 'segundo')}
-              value={c.timeout}
-              on={(v) => edit('timeout')(+v)}
-            />
-            <Field
-              label="Intervalo mínimo"
-              options={choices([5, 10, 30, 60, 300], 'segundo')}
-              value={c.gap}
-              on={(v) => edit('gap')(+v)}
-            />
-            <Field
-              label="Tentativas por ciclo"
-              options={{ 1: 'Somente principal', 2: 'Até duas' }}
-              value={c.attempts}
-              on={(v) => set({ ...c, attempts: +v, secondary: +v === 1 ? 'none' : c.secondary })}
-            />
-          </div>
-          <Toggle
-            label="Expandir sob demanda quando restarem até dois inéditos"
-            value={c.expand}
-            on={edit('expand')}
-          />
-          <p>
-            A expansão requer aquisição automática. A Bíblia Livre usa apenas Bible API. Midvash
-            está habilitado somente para BPM em grupos de livros. Livro específico usa apenas Bible API. O ciclo termina em até 12 segundos.
-          </p>
-          <h3>Diagnóstico</h3>
-          <p>
-            {diagnostic.calls} consultas hoje (UTC) · {diagnostic.localHits} seleções locais (
-            {diagnostic.ratio}%) · {diagnostic.misses} sem conteúdo elegível
-          </p>
-          {Object.entries(diagnostic.stats).map(([id, s]) => (
-            <p key={id}>
-              {sources[id]} · {s.calls} consultas · {s.added} aquisições · {s.duplicates} duplicadas
-              · {s.errors} falhas · média {s.average} ms · p95 {s.p95} ms · última aquisição{' '}
-              {date(s.lastSuccess)}
-              {s.suspended && ' · suspenso até ' + date(s.until)}
+          <AdvancedGroup title="Limites de requisições" initial>
+            <p>
+              Proteções obrigatórias - uma consulta por vez, intervalo mínimo de 60 segundos e até
+              60 consultas por provedor em 24 horas.
             </p>
-          ))}
+            <div className="sys-grid">
+              <Field
+                label="Tradução"
+                options={translations}
+                value={c.translation}
+                on={(translation) =>
+                  set({ ...c, translation, primary: 'bible', secondary: 'none' })
+                }
+              />
+              <Field
+                label="Livros elegíveis"
+                options={scopes}
+                value={single ? 'single' : c.scope}
+                on={(scope) =>
+                  set({
+                    ...c,
+                    scope,
+                    ...(scope === 'single' &&
+                      c.primary !== 'none' && { primary: 'bible', secondary: 'none' }),
+                  })
+                }
+              />
+              {single && (
+                <Field
+                  label="Livro da Bíblia"
+                  options={{ single: 'Selecione um livro', ...books }}
+                  value={c.scope}
+                  on={edit('scope')}
+                />
+              )}
+              <Field
+                label="Consultas por dia"
+                options={choices([1, 5, 10, 25, 50, 100], 'consulta')}
+                value={c.daily}
+                on={(v) => edit('daily')(+v)}
+              />
+              <Field
+                label="Tempo máximo por consulta"
+                options={choices([1, 2, 3, 4, 5], 'segundo')}
+                value={c.timeout}
+                on={(v) => edit('timeout')(+v)}
+              />
+              <Field
+                label="Intervalo mínimo"
+                options={choices([60, 120, 300, 600, 1800, 3600], 'segundo')}
+                value={c.gap}
+                on={(v) => edit('gap')(+v)}
+              />
+              <Field
+                label="Tentativas por ciclo"
+                options={{ 1: 'Somente principal', 2: 'Até duas' }}
+                value={c.attempts}
+                on={(v) => set({ ...c, attempts: +v, secondary: +v === 1 ? 'none' : c.secondary })}
+              />
+            </div>
+          </AdvancedGroup>
+          <AdvancedGroup title="Estratégia de expansão">
+            <p>
+              Seleção salva - {counts.total} armazenados / {counts.newCount} inéditos
+            </p>
+            <Toggle
+              label="Expandir sob demanda conforme a frequência de exibição"
+              value={c.expand}
+              on={edit('expand')}
+            />
+            <p>
+              A expansão requer aquisição automática. A reserva considera de 2 a 10 inéditos
+              conforme o intervalo. A Bíblia Livre usa apenas Bible API. Midvash está habilitado
+              somente para BPM em grupos de livros. Livro específico usa apenas Bible API. O ciclo
+              termina em até 12 segundos.
+            </p>
+          </AdvancedGroup>
+          <AdvancedGroup title="Recuperação de falhas">
+            <p>
+              Após limitação externa, a pausa obrigatória começa em 15 minutos, aumenta em caso de
+              reincidência e respeita o prazo do provedor.
+            </p>
+            <p>
+              {diagnostic.calls} consultas hoje (UTC) / {diagnostic.localHits} seleções locais (
+              {diagnostic.ratio}%) / {diagnostic.misses} sem conteúdo elegível
+            </p>
+            {Object.entries(diagnostic.stats)
+              .filter(([id]) => [c.primary, c.secondary].includes(id))
+              .map(([id, s]) => (
+                <p key={id}>
+                  {sources[id]} / {s.calls} consultas / {s.added} aquisições / {s.duplicates}{' '}
+                  duplicadas / {s.errors} falhas / média {s.average} ms / p95 {s.p95} ms / última
+                  aquisição {date(s.lastSuccess)}
+                  {s.suspended && ' / suspenso até ' + date(s.until)}
+                  <br />
+                  Próxima consulta permitida - {s.reason ? date(s.next) : 'Liberada'}
+                </p>
+              ))}
+          </AdvancedGroup>
           <div className="sys-row justify-end">
             <button className="dh-btn" onClick={dismiss}>
               Cancelar

@@ -60,7 +60,7 @@ async function selectLocal(tx, userId, c, days, now) {
   return eligible.length ? eligible[randomInt(eligible.length)].verseId : null;
 }
 
-async function reserve(userId, afterAcquisition = false) {
+async function reserve(userId) {
   return db.$transaction(async (tx) => {
     const [p] =
       await tx.$queryRaw`SELECT * FROM "ConsolePreference" WHERE "userId"=${userId} FOR UPDATE`;
@@ -80,14 +80,13 @@ async function reserve(userId, afterAcquisition = false) {
         };
     }
     const id = await selectLocal(tx, userId, c, p.days, now);
-    if (!afterAcquisition)
-      await tx.bibleControl.update({
-        where: { id: 1 },
-        data: { [id ? 'localHits' : 'misses']: { increment: 1 } },
-      });
-    if (!id && !afterAcquisition && c.automatic) return { missing: true };
+    await tx.bibleControl.update({
+      where: { id: 1 },
+      data: { [id ? 'localHits' : 'misses']: { increment: 1 } },
+    });
+
     const token = id ? randomUUID() : null,
-      until = new Date(now + p.minutes * 60000);
+      until = new Date(now + (id ? p.minutes : 1) * 60000);
     const verse = id ? await find(id) : null;
     await tx.consolePreference.update({
       where: { userId },
@@ -98,28 +97,26 @@ async function reserve(userId, afterAcquisition = false) {
       token,
       until,
       abbreviated: p.abbreviated,
-      expand: !afterAcquisition && id && c.automatic && c.expand ? c : null,
+      missing: !id && c.automatic,
+      expand: id && c.automatic && c.expand ? { ...c, minutes: p.minutes } : null,
     };
   });
 }
 async function next(userId) {
   const result = await reserve(userId);
-  if (result.missing) {
-    await acquire().catch(() => null);
-    const retry = await reserve(userId, true);
-    delete retry.expand;
-    return retry;
-  }
+  if (result.missing) void acquire().catch(() => null);
+  delete result.missing;
   if (result.expand) {
     const c = result.expand;
-    // One extra request on real demand only, when at most two unseen items remain.
+    // One opportunistic acquisition at most, scaled to the next half hour.
+    const threshold = Math.min(10, Math.max(2, Math.ceil(30 / c.minutes)));
     db.bibleVerse
       .findMany({
         where: { ...scope(c), history: { none: { userId } } },
         select: { id: true },
-        take: 3,
+        take: threshold + 1,
       })
-      .then((items) => items.length < 3 && acquire())
+      .then((items) => items.length <= threshold && acquire())
       .catch(() => {});
   }
   delete result.expand;

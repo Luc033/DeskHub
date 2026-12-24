@@ -17,7 +17,8 @@ const {
   operators,
   triggers,
 } = require('../lib/engine.mjs');
-async function library(tx, userId) {
+async function library(tx, userId, inventoryRows) {
+  const bounds = inventoryRows ? { take: 2001, orderBy: { id: 'asc' } } : {};
   const where = { userId };
   const saved = await tx.automationStudio.findUnique({ where });
   const hub = [];
@@ -29,7 +30,9 @@ async function library(tx, userId) {
   ]) {
     const rows = await tx[table].findMany({
       where: table === 'emoji' ? { userId, archivedAt: null } : where,
+      ...bounds,
     });
+    inventoryRows?.set(table, rows);
     for (const r of rows)
       hub.push({
         id: r.id,
@@ -44,7 +47,8 @@ async function library(tx, userId) {
     where: { id: userId },
     select: { defaultTratativaPhone: true, defaultTratativaTicket: true },
   });
-  const presets = await tx.descriptionShortcut.findMany({ where });
+  const presets = await tx.descriptionShortcut.findMany({ where, ...bounds });
+  inventoryRows?.set('descriptionShortcut', presets);
   return {
     version: 1,
     vars: [],
@@ -290,3 +294,5 @@ router.put('/', async (req, res) => {
   }
 });
 module.exports = router;
+module.exports.library=library;
+module.exports.parse=parse;

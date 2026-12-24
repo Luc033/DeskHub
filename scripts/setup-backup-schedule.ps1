@@ -1,53 +1,15 @@
-# ============================================================
-# DeskHub - Registrar tarefa agendada de backup diário
-# Executa como o usuário atual, todo dia às 02:00 da manhã
-# EXECUTAR COMO ADMINISTRADOR
-# ============================================================
-
-$ErrorActionPreference = "Stop"
-
-$TaskName   = "DeskHub_Backup_Diario"
-$ScriptPath = Join-Path $PSScriptRoot "backup-db.ps1"
-
-if (-not (Test-Path $ScriptPath)) {
-    Write-Error "Script de backup nao encontrado: $ScriptPath"
-    exit 1
+#requires -Version 7.4
+[CmdletBinding(SupportsShouldProcess)]
+param([Parameter(Mandatory)][string]$Config,
+ [ValidatePattern('^([01][0-9]|2[0-3]):[0-5][0-9]$')][string]$At='18:15')
+$ErrorActionPreference='Stop'
+$cfg=Get-Content -LiteralPath $Config -Raw | ConvertFrom-Json
+foreach($folder in $cfg.directory,$cfg.reportDirectory){
+ if(!(Test-Path -LiteralPath $folder -PathType Container)){throw 'Confira as pastas de backup e relatório'}
 }
-
-# Remove tarefa anterior se existir (ignora erro se não existir)
-$ErrorActionPreference = "SilentlyContinue"
-schtasks /delete /tn $TaskName /f 2>&1 | Out-Null
-$ErrorActionPreference = "Stop"
-
-# Registra a tarefa usando schtasks.exe (mais confiável com permissões)
-$command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$ScriptPath`""
-
-try {
-    schtasks /create `
-        /tn $TaskName `
-        /tr $command `
-        /sc daily `
-        /st 18:15 `
-        /rl HIGHEST `
-        /f
-
-    if ($LASTEXITCODE -ne 0) {
-        throw "schtasks retornou codigo $LASTEXITCODE"
-    }
-
-    Write-Host ""
-    Write-Host "Tarefa '$TaskName' registrada com sucesso!" -ForegroundColor Green
-    Write-Host "Horario: Todo dia as 18:15" -ForegroundColor Cyan
-    Write-Host "Script:  $ScriptPath" -ForegroundColor Cyan
-    Write-Host ""
-    Write-Host "Para testar agora: Start-ScheduledTask -TaskName '$TaskName'" -ForegroundColor Yellow
-}
-catch {
-    Write-Host ""
-    Write-Host "ERRO ao registrar tarefa: $_" -ForegroundColor Red
-    Write-Host ""
-    Write-Host "Verifique se voce esta executando como Administrador:" -ForegroundColor Yellow
-    Write-Host "  1. Clique direito no PowerShell -> Executar como administrador" -ForegroundColor Yellow
-    Write-Host "  2. Execute: .\scripts\setup-backup-schedule.ps1" -ForegroundColor Yellow
-    exit 1
+if((Resolve-Path -LiteralPath $cfg.directory).Path -eq (Resolve-Path -LiteralPath $cfg.reportDirectory).Path){throw 'Separe as pastas'}
+if($cfg.connection -cne 'container-socket' -and !(Test-Path -LiteralPath $cfg.credential -PathType Leaf)){throw 'Credencial protegida ausente'}
+if($cfg.address -and !(Test-Path -LiteralPath $cfg.rootCertificate -PathType Leaf)){throw 'Raiz TLS ausente'}
+if($PSCmdlet.ShouldProcess($cfg.project,'Registrar backup protegido sem substituir tarefas existentes')){
+ & "$PSScriptRoot/daily-backup.ps1" -Config $Config -Register -At $At
 }

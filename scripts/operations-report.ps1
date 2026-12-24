@@ -4,17 +4,21 @@ param(
  [Parameter(Mandatory)][string]$ReportDirectory,
  [ValidatePattern('^[a-zA-Z0-9_-]{1,32}$')][string]$EnvironmentName='local',
  [ipaddress]$Address,[string]$RootCertificate,
- [switch]$BackupFailed
+ [switch]$LegacyReport,[switch]$BackupFailed
 )
 $ErrorActionPreference='Stop'
 $destination=(Resolve-Path -LiteralPath $ReportDirectory).Path
-if($destination -eq (Resolve-Path -LiteralPath $Directory).Path){throw 'Use pastas distintas'}
+if($destination -eq [IO.Path]::GetFullPath($Directory).TrimEnd([IO.Path]::DirectorySeparatorChar)){throw 'Use pastas distintas'}
 $now=[datetime]::UtcNow
 $report=[ordered]@{
  checked=$now.ToString('o');backup='missing';latest=$null;restored=$null
  storage='unknown';docker='unknown';tls='unchecked'
 }
+$previous=$null
+$file=Join-Path $destination 'status.json'
+try{if((Get-Item -LiteralPath $file).Length -le 4096){$previous=Get-Content -Raw -LiteralPath $file|ConvertFrom-Json}}catch{}
 $invalid=$false
+try{
 foreach($item in Get-ChildItem -LiteralPath $Directory -Filter 'DeskHub_*.dump.age.json' -File){
  try{
   $m=Get-Content -Raw -LiteralPath $item.FullName | ConvertFrom-Json
@@ -34,6 +38,7 @@ foreach($item in Get-ChildItem -LiteralPath $Directory -Filter 'DeskHub_*.dump.a
   }
  } catch {$invalid=$true}
 }
+}catch{$invalid=$true}
 if($invalid){$report.backup='invalid'}
 if($BackupFailed){$report.backup='failed'}
 try {
@@ -42,8 +47,14 @@ try {
  $report.disks=@(foreach($v in $volumes){
   @{scope=$v.Scope;free=$v.GB;total=$v.Capacity;used=[math]::Round(100-$v.Percent,1)}
  })
+}catch{$report.storage="unknown"}
+try{
  $job=Start-ThreadJob {
-   $rows=docker system df --format json 2>$null
+   $rows=docker system df --format '{{json .}}' 2>&1
+   if($LASTEXITCODE -ne 0){
+     if(($rows -join ' ') -match 'build cache usage'){return 'cacheUnavailable'}
+     return 'failed'
+   }
    if($LASTEXITCODE -eq 0){
      foreach($row in $rows){
        $data=ConvertFrom-Json $row
@@ -56,8 +67,10 @@ try {
  try{
   if(Wait-Job $job -Timeout 8){
     $usage=@(Receive-Job $job)
-    if($usage.Count){$report.docker='ok';$report.usage=$usage}
-  }
+    if('cacheUnavailable' -in $usage){$report.docker='cacheUnavailable'}
+    elseif('failed' -in $usage){$report.docker='failed'}
+    elseif($usage.Count){$report.docker='ok';$report.usage=$usage}
+  }else{$report.docker="timeout"}
  }finally{Remove-Job $job -Force}
 } catch {}
 if($Address -and $RootCertificate){
@@ -65,6 +78,18 @@ if($Address -and $RootCertificate){
    $tls=@(& "$PSScriptRoot/check-https.ps1" -Address $Address -RootCertificate $RootCertificate)
    $report.tls=if($tls | Where-Object {$_.RenewalDue -or $_.RootExpires -lt (Get-Date).AddDays(30)}){'warning'}else{'ok'}
  }catch{$report.tls='failed'}
+}
+if($LegacyReport -and $report.docker -ne 'ok'){$report.docker='unknown'}
+$report.version=2
+$report.success=@{}
+foreach($key in 'backup','storage','docker','tls'){
+ if($report[$key] -eq 'ok'){$report.success[$key]=$report.checked}
+ elseif($previous.success.$key){
+  try{
+   $last=([datetime]$previous.success.$key).ToUniversalTime()
+   if($last -le $now){$report.success[$key]=$last.ToString('o')}
+  }catch{}
+ }
 }
 $temp=Join-Path $destination ([guid]::NewGuid().ToString('N')+'.tmp')
 $report | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $temp

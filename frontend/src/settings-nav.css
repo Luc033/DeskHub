@@ -1,0 +1,41 @@
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+  color: theme('colors.slate.600');
+  transition:
+    background-color 0.16s,
+    color 0.16s;
+}
+.settings-nav-item svg {
+  flex: none;
+}
+.settings-nav-item:hover {
+  background: theme('colors.slate.100');
+}
+.settings-nav-item[aria-current] {
+  background: theme('colors.teal.50');
+  border-color: theme('colors.teal.200');
+  color: theme('colors.teal.800');
+}
+.dark .settings-nav-item {
+  color: theme('colors.slate.300');
+}
+.dark .settings-nav-item:hover {
+  background: theme('colors.slate.800');
+}
+.dark .settings-nav-item[aria-current] {
+  background: #134e4a80;
+  color: theme('colors.teal.200');
+  border-color: theme('colors.teal.700');
+}
+.settings-nav-item:focus-visible {
+  outline: 2px solid theme('colors.teal.500');
+  outline-offset: 2px;
+}

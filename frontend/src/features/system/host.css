@@ -1,0 +1,77 @@
+.host-view {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--edge);
+}
+.host-view > .sys-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.host-view h3 {
+  margin-right: auto;
+}
+.host-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 178px), 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.host-cards button,
+.host-detail {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 12px;
+  text-align: left;
+  border: 1px solid #90a3b744;
+  border-radius: 12px;
+}
+.host-cards button:hover {
+  background: #0da78310;
+}
+.host-cards span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 650;
+}
+.host-cards small {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.76;
+}
+.host-cards strong {
+  font-size: 19px;
+}
+.host-cards progress,
+.host-detail progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  accent-color: #069e7d;
+}
+.host-gauge {
+  width: 64px;
+  fill: none;
+  stroke-linecap: round;
+  stroke-width: 9;
+}
+
+.host-cards[hidden] {
+  display: none;
+}
+.host-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: inherit;
+}
+.host-toggle[aria-expanded='false'] svg:first-child {
+  transform: rotate(-90deg);
+}
+.host-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}

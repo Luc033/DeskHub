@@ -18,10 +18,13 @@ test('Transporte rejeita HTML, redirecionamento, JSON inválido, timeout e exces
   const { Readable } = require('node:stream');
   const { EventEmitter } = require('node:events');
   const { download } = require('../src/services/bible/providers');
-  function mock(statusCode, content, body) {
+  function mock(statusCode, content, body, retry) {
     return (url, options, callback) => {
       const stream = Readable.from([Buffer.from(body)]);
-      Object.assign(stream, { statusCode, headers: { 'content-type': content } });
+      Object.assign(stream, {
+        statusCode,
+        headers: { 'content-type': content, 'retry-after': retry },
+      });
       callback(stream);
       return new EventEmitter();
     };
@@ -33,6 +36,12 @@ test('Transporte rejeita HTML, redirecionamento, JSON inválido, timeout e exces
     [200, 'application/json', JSON.stringify('x'.repeat(16385))],
   ]) {
     await assert.rejects(download('test', undefined, mock(...args)));
+  }
+  for (const retry of ['600', new Date(Date.now() + 600000).toUTCString()]) {
+    await assert.rejects(
+      download('test', undefined, mock(429, 'application/json', '{}', retry)),
+      (err) => err.status === 429 && err.retry > 595000 && err.retry <= 600000,
+    );
   }
   const controller = new AbortController();
   const result = consult('bible', defaults, controller.signal, async () => {
@@ -106,7 +115,7 @@ test('Suspensão após três falhas, Retry-After e recuperação', () => {
   for (let i = 0; i < 3; i++) state = record(state, 'failed', 10, 0, 1000);
   assert.equal(state.until, 301000);
   state = record(state, 'limited', 10, 7200000, 1000);
-  assert.equal(state.until, 7201000);
+  assert.ok(state.until >= 7201000 && state.until <= 7211000);
   for (let i = 0; i < 120; i++) state = record(state, 'duplicate', 5, 0, 1000);
   assert.equal(state.times.length, 100);
   assert.equal(state.until, 0);
@@ -141,7 +150,25 @@ test(
     };
     assert.equal(await acquire(false, fetchOne), 'off');
     const results = await Promise.all(Array.from({ length: 10 }, () => acquire(true, fetchOne)));
-    assert.ok(results.every((r) => r === 'added'));
+    assert.ok(results.every((r) => r === 'limited'));
+    assert.equal(tries, 1);
+    assert.equal(await acquire(true, fetchOne), 'suspended');
+    assert.equal(tries, 1);
+    const saved = await db.bibleControl.findUniqueOrThrow({ where });
+    saved.stats.bible.until = 0;
+    saved.stats.bible.at = Date.now() - 65000;
+    await db.bibleControl.update({ where, data: { stats: saved.stats, lastCall: null } });
+    assert.equal(await acquire(true, fetchOne), 'wait');
+    assert.equal(tries, 1);
+    saved.stats.bible.requests = [Date.now() - 65000];
+    await db.bibleControl.update({ where, data: { stats: saved.stats, lastCall: null } });
+    assert.equal(
+      await acquire(true, async (provider) => {
+        tries++;
+        return { ...sample, translationId: 'bpm', provider };
+      }),
+      'added',
+    );
     assert.equal(tries, 2);
     assert.equal(await db.bibleVerse.count(), 1);
     await db.bibleControl.update({ where, data: { lastCall: null } });
@@ -182,3 +209,13 @@ test(
     assert.equal(await db.bibleVerse.count(), 3);
   },
 );
+
+test('Janela móvel não libera uma rajada na mudança de dia', () => {
+  const { quota } = require('../src/services/bible/acquisition');
+  const now = Date.UTC(2026, 10, 11);
+  const requests = Array.from({ length: 60 }, (_, i) => now - (61 - i) * 60000);
+  const row = { config: { daily: 100 }, stats: { bible: { requests } } };
+  assert.equal(quota(row, 'bible', now).reason, 'budget');
+  assert.equal(quota(row, 'midvash', now).remaining, 40);
+  assert.equal(quota(row, 'bible', now + 86400000).remaining, 60);
+});

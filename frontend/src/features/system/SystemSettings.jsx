@@ -17,6 +17,7 @@ import { json, useGuard, useData } from './api';
 import { Card, Load, Pages, Field, SaveBar } from './Widgets';
 import './system.css';
 
+const General = lazy(() => import('../resources/Resources'));
 const ConsoleSettings = lazy(() => import('../console/ConsoleSettings'));
 const tabs = [
   ['geral', 'Geral', SlidersHorizontal, General],
@@ -27,7 +28,7 @@ const tabs = [
 
 export default function SystemSettings({ system, selectSystem, navigate, user, ...props }) {
   const admin = user.role === 'admin';
-  const visible = admin ? tabs : [tabs[2]];
+  const visible = admin ? tabs : [tabs[0],tabs[2]];
   const [active, , , Content] = visible.find(([key]) => key === system) || visible[0];
   return (
     <div className="dh sys">
@@ -49,16 +50,6 @@ export default function SystemSettings({ system, selectSystem, navigate, user, .
       <Suspense fallback={<LoadingIndicator block label="Abrindo configuração" />}>
         <Content {...{ user, admin, ...props }} />
       </Suspense>
-    </div>
-  );
-}
-
-function General() {
-  return (
-    <div className="sys-empty">
-      <SlidersHorizontal size={32} />
-      <h3>Configurações gerais</h3>
-      <p>Nenhum parâmetro global disponível no momento.</p>
     </div>
   );
 }

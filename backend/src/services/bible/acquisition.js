@@ -1,10 +1,55 @@
 const { randomUUID } = require('node:crypto');
-const { setTimeout: pause } = require('node:timers/promises');
+const { randomInt } = require('node:crypto');
 const db = require('../../lib/prisma');
 const { consult, translations, defaults } = require('./providers');
 const where = { id: 1 };
 const today = () => new Date().toISOString().slice(0, 10);
-const settings = (row) => ({ ...defaults, ...row.config });
+const settings = (row) => ({ ...defaults, ...row.config, gap: Math.max(60, row.config?.gap || 0) });
+const dayMs = 86400000;
+function quota(row, name, now = Date.now()) {
+  const c = settings(row);
+  const state = row.stats[name] || {};
+  const recent = (v) => (v.requests || []).filter((t) => t > now - dayMs);
+  const requests = recent(state);
+  const all = Object.values(row.stats)
+    .flatMap(recent)
+    .sort((a, b) => a - b);
+  const used = Math.max(
+    all.length,
+    row.day === new Date(now).toISOString().slice(0, 10) ? row.calls : 0,
+  );
+  const blocked = Object.values(row.stats)
+    .filter((v) => v.limited || v.result === 'limited')
+    .reduce((t, v) => Math.max(t, v.until), 0);
+  const budget = used >= c.daily || requests.length >= 60;
+  const next = Math.max(
+    blocked,
+    state.until || 0,
+    Math.max(state.at || 0, requests.at(-1) || 0, !all.length ? +row.lastCall || 0 : 0) +
+      c.gap * 1000,
+    requests.length >= 60 ? requests[0] + dayMs : 0,
+    all.length >= c.daily ? all[all.length - c.daily] + dayMs : 0,
+    row.calls >= c.daily && row.day === new Date(now).toISOString().slice(0, 10)
+      ? Math.floor(now / dayMs) * dayMs + dayMs
+      : 0,
+  );
+  return {
+    requests,
+    used,
+    remaining: Math.max(0, Math.min(60 - requests.length, c.daily - used)),
+    next,
+    reason:
+      blocked > now
+        ? 'limited'
+        : state.until > now
+          ? 'suspended'
+          : budget
+            ? 'budget'
+            : next > now
+              ? 'wait'
+              : null,
+  };
+}
 let running;
 
 async function store(tx, verse) {
@@ -33,10 +78,18 @@ function record(old = {}, result, elapsed, retry = 0, now = Date.now()) {
     ? 0
     : Math.max(
         Number.isFinite(retry) ? retry : 0,
-        result === 'limited' ? 300000 : 0,
+        result === 'limited' || old.limited
+          ? Math.max(
+              Number.isFinite(retry) ? retry : 0,
+              900000 * Math.min(8, 2 ** (old.backoffs || 0)),
+            ) + randomInt(10001)
+          : 0,
         failures >= 3 ? Math.min(3600000, 300000 * 2 ** Math.min(4, failures - 3)) : 0,
       );
   return {
+    requests: old.requests || [],
+    limited: !ok && (result === 'limited' || !!old.limited),
+    backoffs: ok ? 0 : (old.backoffs || 0) + Number(result === 'limited'),
     result,
     at: now,
     failures,
@@ -52,12 +105,20 @@ function record(old = {}, result, elapsed, retry = 0, now = Date.now()) {
 
 function diagnostic(row) {
   const stats = {};
-  for (const [provider, { times, ...state }] of Object.entries(row.stats)) {
+  for (const provider of ['bible', 'midvash']) {
+    const { times = [], ...state } = row.stats[provider] || {};
+    const { requests, ...limit } = quota(row, provider);
     const sorted = [...times].sort((a, b) => a - b);
     stats[provider] = {
+      calls: 0,
+      added: 0,
+      duplicates: 0,
+      errors: 0,
       ...state,
+      ...limit,
+      requests: requests.length,
       suspended: state.until > Date.now(),
-      average: Math.round(times.reduce((a, b) => a + b, 0) / times.length),
+      average: Math.round(times.reduce((a, b) => a + b, 0) / Math.max(1, times.length)),
       p95: sorted[Math.ceil(times.length * 0.95) - 1],
     };
   }
@@ -92,12 +153,15 @@ async function cycle(manual, fetchOne) {
   try {
     row = await db.bibleControl.findUniqueOrThrow({ where });
     for (const name of [c.primary, c.secondary].slice(0, c.attempts)) {
-      if (name === 'none' || row.stats[name]?.until > Date.now()) continue;
-      const delay = +row.lastCall + c.gap * 1000 - Date.now();
-      if (delay > 0) {
-        if (result === 'suspended' || Date.now() + delay + 250 > end)
-          return result === 'suspended' ? 'wait' : result;
-        await pause(delay);
+      if (name === 'none') continue;
+      const { reason, requests } = quota(row, name);
+      if (reason) {
+        if (reason === 'limited') return 'suspended';
+        if (reason === 'suspended' || (reason === 'budget' && requests.length >= 60)) {
+          result = reason;
+          continue;
+        }
+        return reason;
       }
       const day = today(),
         calls = row.day === day ? row.calls : 0;
@@ -106,7 +170,12 @@ async function cycle(manual, fetchOne) {
       if (start >= end) break;
       const reserved = await db.bibleControl.updateMany({
         where: { ...where, lease, revision: row.revision },
-        data: { calls: calls + 1, day, lastCall: new Date(start) },
+        data: {
+          calls: calls + 1,
+          day,
+          lastCall: new Date(start),
+          stats: { ...row.stats, [name]: { ...row.stats[name], requests: [...requests, start] } },
+        },
       });
       if (!reserved.count) return 'changed';
       let verse, retry;
@@ -122,17 +191,26 @@ async function cycle(manual, fetchOne) {
             ? 'limited'
             : ['license', 'incompatible'].includes(error.code)
               ? error.code
-              : 'failed';
+              : [401, 403].includes(error.status)
+                ? 'auth'
+                : error.code === 'invalid'
+                  ? 'invalid'
+                  : 'failed';
       }
       row = await db.$transaction(async (tx) => {
         if (verse) result = await store(tx, verse);
         const stats = {
           ...row.stats,
-          [name]: record(row.stats[name], result, Date.now() - start, retry),
+          [name]: record(
+            { ...row.stats[name], requests: [...requests, start] },
+            result,
+            Date.now() - start,
+            retry,
+          ),
         };
         return tx.bibleControl.update({ where: { ...where, lease }, data: { stats } });
       });
-      if (['added', 'duplicate', 'divergent'].includes(result)) break;
+      if (result !== 'failed') break;
     }
     return result;
   } finally {
@@ -149,4 +227,4 @@ function acquire(manual = false, fetchOne = consult) {
     });
   return running;
 }
-module.exports = { settings, diagnostic, acquire, record, store };
+module.exports = { quota, settings, diagnostic, acquire, record, store };

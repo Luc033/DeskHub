@@ -2,14 +2,20 @@ const fs = require('node:fs/promises');
 const schema = {
   backup: ['ok', 'late', 'failed', 'invalid', 'missing'],
   storage: ['ok', 'critical', 'warning', 'unknown'],
-  docker: ['ok', 'unknown'],
+  docker: ['ok', 'unknown','cacheUnavailable','timeout','failed'],
   tls: ['ok', 'warning', 'failed', 'unchecked'],
 };
 function summarize(input, now = Date.now()) {
+  if (!input || typeof input !== 'object') return null;
+  const independent = input.version === 2;
   const result = {};
+  if (independent) result.success = {};
   for (const [field, allowed] of Object.entries(schema)) {
-    if (!allowed.includes(input[field])) return null;
-    result[field] = input[field];
+    if (!allowed.includes(input[field]) && !independent) return null;
+    result[field] = allowed.includes(input[field]) ? input[field] : 'unknown';
+    const last = input.success?.[field];
+    if (independent && typeof last === 'string' && last.endsWith('Z') && Date.parse(last) <= Date.parse(input.checked))
+      result.success[field] = new Date(last).toISOString();
   }
   for (const field of ['checked', 'latest', 'restored']) {
     if (field !== 'checked' && input[field] === null) {
@@ -22,8 +28,11 @@ function summarize(input, now = Date.now()) {
       !value.endsWith('Z') ||
       !Number.isFinite(Date.parse(value)) ||
       Date.parse(value) > now
-    )
-      return null;
+    ) {
+      if (field === 'checked' || !independent) return null;
+      result[field] = null;
+      continue;
+    }
     result[field] = new Date(value).toISOString();
   }
   const scopes = { Windows: 'Windows', Projeto: 'Projeto', Backups: 'Backups' };

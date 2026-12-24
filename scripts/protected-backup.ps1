@@ -4,13 +4,15 @@ param(
  [Parameter(Mandatory,ParameterSetName='Create')][ValidatePattern('^age1[a-z0-9]+$')][string]$Recipient,
  [Parameter(Mandatory,ParameterSetName='Restore')][string]$Archive,
  [string]$Identity,
+ [switch]$ContainerSocket,
+ [string]$ProjectRoot=(Split-Path $PSScriptRoot -Parent),
  [string]$Directory=(Join-Path $env:LOCALAPPDATA 'DeskHub\Protected'),
  [ValidatePattern('^[a-zA-Z0-9_-]{1,32}$')][string]$EnvironmentName='local'
 )
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 $Directory=[IO.Path]::GetFullPath($Directory)
-$project=Split-Path $PSScriptRoot -Parent
+$project=(Resolve-Path -LiteralPath $ProjectRoot).Path
 if ($Directory.StartsWith($project,[StringComparison]::OrdinalIgnoreCase)) {throw 'Destino dentro do repositorio'}
 if ($Identity) {
   $Identity=(Resolve-Path -LiteralPath $Identity).Path
@@ -33,7 +35,7 @@ $temp=Join-Path $Directory ([guid]::NewGuid().ToString('N'))
 try {
  Set-PrivateDirectory $temp
  if(!$Archive){
-   $plain=& "$PSScriptRoot/backup-db.ps1" -Directory $temp
+   $plain=& "$PSScriptRoot/backup-db.ps1" -Directory $temp -ContainerSocket:$ContainerSocket -ProjectRoot $project
    $meta=Get-Content -Raw -LiteralPath "$plain.json"|ConvertFrom-Json
    $name="DeskHub_$($meta.version)_$([IO.Path]::GetFileName($plain)).age"
    $Archive=Join-Path $Directory $name

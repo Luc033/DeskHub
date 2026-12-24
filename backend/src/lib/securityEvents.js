@@ -1,5 +1,6 @@
 const db=require('./prisma');
 const actions=[
+  [/^\/resources\/apply$/,'resource-import'],[/^\/resources\/publish$/,'resource-publish'],[/^\/resources\/withdraw$/,'resource-withdraw'],
   [/^\/login$/,'login'],[/^\/logout$/,'logout'],[/^\/me\/password$/,'password'],
   [/^\/users\/[^/]+\/reset-password$/,'reset'],[/^\/users(\/|$)/,'admin-user'],
   [/^\/security\/sessions/,'revoke'],[/^\/settings\/ai$/,'ai-settings'],

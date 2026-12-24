@@ -92,6 +92,7 @@ router.get('/events', requireAdmin, async (req, res) => {
   );
   res.json(result);
 });
+router.get('/telemetry',requireAdmin,async(req,res)=>res.json({host:await require('../lib/telemetry').readTelemetry()}))
 router.get('/diagnostics', requireAdmin, async (req, res) => {
   const [status, postgres, operations] = await Promise.all([
     fetch((process.env.NFE_ANALYZER_URL || 'http://nfe-analyzer:8000') + '/health', {

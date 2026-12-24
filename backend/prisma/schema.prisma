@@ -10,6 +10,7 @@ datasource db {
 // ================= USUÁRIOS E SEGURANÇA =================
 
 model User {
+  packages ResourcePackage[]
   consolePreference ConsolePreference?
   verseHistory BibleHistory[]
   studio AutomationStudio?
@@ -389,4 +390,22 @@ model BibleControl {
   lastCall DateTime?
   localHits Int @default(0)
   misses Int @default(0)
+}
+
+model ResourcePackage {
+ id String @id @default(uuid())
+ ownerId String
+ owner User @relation(fields:[ownerId],references:[id],onDelete:Cascade)
+ name String
+ description String
+ version String
+ publication Boolean @default(false)
+ audience String[] @default([])
+ available Boolean @default(true)
+ kinds String[] @default([])
+ categories String[] @default([])
+ itemCount Int @default(0)
+ manifest Json
+ updatedAt DateTime @updatedAt
+ @@index([ownerId,publication])
 }

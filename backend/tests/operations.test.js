@@ -37,3 +37,55 @@ test('Diagnóstico não expõe dados extras e identifica relatório antigo ou in
   assert.equal(summarize({ ...input, tls: 'other' }), null);
   assert.equal(summarize({ ...input, latest: null }).backup, 'missing');
 });
+
+test('v2 preserva verificações independentes sem aceitar dados privados', () => {
+  const checked = new Date().toISOString();
+  const data = summarize({
+    version: 2,
+    checked,
+    latest: 'erro',
+    backup: 'ok',
+    storage: 'critical',
+    tls: 'ok',
+    docker: 'privado',
+    success: { tls: checked, docker: 'privado' },
+  });
+  assert.equal(data.backup, 'missing');
+  assert.equal(data.docker, 'unknown');
+  assert.equal(data.storage, 'critical');
+  assert.equal(data.tls, 'ok');
+  assert.deepEqual(data.success, { tls: checked });
+  assert.equal(summarize(null), null);
+});
+
+test('Telemetria sanitizada, com expiração e falhas isoladas', () => {
+  const { telemetry } = require('../src/lib/telemetry');
+  const now = Date.now(),
+    at = new Date(now).toISOString();
+  const input = {
+    version: 1,
+    checked: at,
+    metrics: {
+      cpu: { at, value: { percent: 150 } },
+      network: { at, value: { rx: 1, tx: 2, path: 'private' } },
+    },
+  };
+  assert.deepEqual(telemetry(input, now).metrics, { network: { at, value: { rx: 1, tx: 2 } } });
+  assert.equal(telemetry(input, now + 180001).stale, true);
+  assert.equal(telemetry({}), null);
+});
+
+test('Falha de cache Docker não invalida os demais serviços', () => {
+  const checked = new Date().toISOString();
+  const o = summarize({
+    checked,
+    version: 2,
+    docker: 'cacheUnavailable',
+    tls: 'ok',
+    storage: 'warning',
+    backup: 'missing',
+  });
+  assert.equal(o.docker, 'cacheUnavailable');
+  assert.equal(o.tls, 'ok');
+  assert.equal(o.storage, 'warning');
+});

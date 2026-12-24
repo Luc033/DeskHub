@@ -55,7 +55,7 @@ const defaults = {
   expand: false,
   daily: 100,
   timeout: 5,
-  gap: 5,
+  gap: 60,
   attempts: 2,
 };
 const provider = z.enum(['bible', 'midvash', 'none']);
@@ -69,7 +69,7 @@ const configSchema = z
     expand: z.boolean(),
     daily: z.int().min(1).max(100),
     timeout: z.int().min(1).max(5),
-    gap: z.int().min(5).max(3600),
+    gap: z.int().min(60).max(3600),
     attempts: z.int().min(1).max(2),
   })
   .refine(
