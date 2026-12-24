@@ -10,12 +10,14 @@ const db = require('../src/lib/prisma');
 const { issue } = require('../src/lib/sessions');
 const { headers, signIn } = require('./browserSession');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-for (const { firefox, multi } of [
+for (const { firefox, multi, auto } of [
   { firefox: false, multi: false },
   { firefox: true, multi: false },
   { firefox: false, multi: true },
+  { firefox: false, auto: true },
+  { firefox: true, auto: false },
 ])
-  test('Dinâmicas · ' + (multi ? 'Hub múltiplo' : firefox ? 'Firefox' : 'Chromium'), async (t) => {
+  test('Dinâmicas · ' + (auto !== undefined ? 'NF-e automática=' + auto : multi ? 'Hub múltiplo' : firefox ? 'Firefox' : 'Chromium'), async (t) => {
     const id = randomUUID(),
       other = randomUUID();
     const app = express().use(express.json()).use(express.static('../frontend/dist'));
@@ -120,7 +122,8 @@ Se precisar de qualquer coisa, estamos à disposição!`
             .replace('{{titulo_rejeicao}}', title(code))
             .replace('{{resolucao_rejeicao}}', 'Mensagem ' + letter)
         : 'Código ' + code + ' - Mensagem ' + letter) + ' manual';
-    await msg(title(first), 'Mensagem A', prefix + first);
+    const content = auto === undefined ? 'Mensagem A' : 'Mensagem A {{codigo_rejeicao}}';
+    const message = await msg(title(first), content, prefix + first);
     await msg(title('539'), 'Mensagem B', prefix + '539');
     await msg('Privada', 'Não mostrar', prefix + first, other);
     const draft = {
@@ -136,10 +139,12 @@ Se precisar de qualquer coisa, estamos à disposição!`
     if (multi) {
       draft.nodes[3].method = 'between';
       draft.nodes[4].parts[0].text = prefix;
+    }
+    if (multi || auto !== undefined) {
       const lookup = draft.nodes[5];
       lookup.results = [
         { id: 'content', property: 'value', slot: vars[1].id, name: 'orientacao' },
-        { id: 'title', property: 'title', slot: vars[2].id, name: 'titulo' },
+        { id: 'title', property: 'title', slot: vars[multi ? 2 : 0].id, name: 'titulo' },
       ];
       delete lookup.slot;
       delete lookup.name;
@@ -160,6 +165,10 @@ Se precisar de qualquer coisa, estamos à disposição!`
         },
       },
     };
+    if (auto !== undefined) {
+      draft.autoUpdateVariables = auto;
+      body.bindings[message.id] = { text: content, spans: [link(vars[0], content.indexOf('{{'))] };
+    }
     const saved = await request('studio', body);
     assert.equal(saved.status, 200);
     assert.equal((await saved.json()).hub.length, 3);
@@ -248,6 +257,15 @@ Se precisar de qualquer coisa, estamos à disposição!`
     await click('Automações e Hub');
     await p.waitForSelector('[data-node=select]');
     p.on('dialog', async (d) => d.accept());
+    const toggle = '[role="switch"][aria-label="Atualizar variáveis automaticamente"]';
+    await p.waitForSelector(toggle);
+    const checked = () => p.$eval(toggle, el => el.getAttribute('aria-checked'));
+    assert.equal(await checked(), String(auto !== false));
+    await p.focus(toggle);
+    await p.keyboard.press('Space');
+    assert.equal(await checked(), String(auto === false));
+    await p.keyboard.press('Space');
+    assert.equal(await checked(), String(auto !== false));
     for (const node of ['gate', 'number', 'command', 'message']) {
       await p.click('[data-node=' + node + ']');
       await shot('370-' + node);
@@ -456,6 +474,12 @@ Se precisar de qualquer coisa, estamos à disposição!`
         throw Error('Cópia não corresponde ao resultado - '+await stateOfRun(),{cause});
       });
     };
+    if (auto !== undefined) {
+      const value = auto ? title(first) : first;
+      await copy('Código ' + value + ' - Mensagem A ' + value + ' manual');
+      assert.deepEqual(errors, []);
+      return;
+    }
     await copy(expected(first, 'A'));
     if (multi) {
       await p.waitForSelector('[data-run-state="completed"]');

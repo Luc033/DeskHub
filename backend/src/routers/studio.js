@@ -70,6 +70,7 @@ const list = (a, n) => Array.isArray(a) && a.length <= n;
 const own = (a, k) => typeof k === 'string' && Object.hasOwn(a, k);
 function validateShape(d) {
   ensure(d.description == null || typeof d.description === 'string');
+  ensure(d.autoUpdateVariables === undefined || typeof d.autoUpdateVariables === 'boolean');
   ensure(d.once == null || typeof d.once === 'boolean');
   ensure(['both', 'phone', 'ticket'].includes(d.type));
   ensure(Number.isInteger(d.order) && d.order >= 0 && d.order <= 999);

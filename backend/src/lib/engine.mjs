@@ -179,6 +179,7 @@ export function checkSpans(text, spans = []) {
   for (const s of spans) {
     ensure(
       idOK(s.id) &&
+        (s.freezeFlow === undefined || idOK(s.freezeFlow)) &&
         Number.isInteger(s.from) &&
         Number.isInteger(s.to) &&
         s.from >= end &&
@@ -224,8 +225,42 @@ export const compare = (a, op, b = '') =>
     starts: a.startsWith(b),
     ends: a.endsWith(b),
   })[op];
+// A presença de uma publicação vazia é diferente de um vínculo ainda pendente.
+// O servidor também usa esta verificação para as referências entre publicações salvas.
+export function pendingBindings(entries, vars = []) {
+  const refs = new Map(), pending = new Set(), depth = new Map(), active = new Set();
+  for (const v of vars) {
+    if (v.kind === 'slot') pending.add(v.id);
+    if (v.kind === 'compose') refs.set(v.id, v.parts.map((p) => p.ref).filter(Boolean));
+    if (v.kind === 'transform') refs.set(v.id, [v.ref]);
+  }
+  for (const v of entries) {
+    pending.delete(v.id);
+    refs.set(v.id, v.spans.map((s) => s.id));
+  }
+  function visit(id) {
+    if (depth.has(id)) return depth.get(id);
+    if (!refs.has(id)) return native.includes(id) ? 0 : 1;
+    ensure(!active.has(id), 'Ciclo de vínculo entre variáveis.');
+    ensure(active.size < limits.depth, 'Profundidade excessiva.');
+    active.add(id);
+    let d = 1;
+    for (const ref of refs.get(id)) {
+      d = Math.max(d, 1 + visit(ref));
+      if (pending.has(ref)) pending.add(id);
+    }
+    ensure(d <= limits.depth, 'Profundidade excessiva.');
+    active.delete(id);
+    depth.set(id, d);
+    return d;
+  }
+  for (const id of refs.keys()) visit(id);
+  return pending;
+}
+
 export function valuesFor(form, meta, vars = [], now = new Date()) {
   if (meta.snapshot) return meta.snapshot.values;
+  if (meta.dynamic?.values?.length) pendingBindings(meta.dynamic.values, vars);
   const opened = new Date(meta.opened);
   const zone = { timeZone: meta.zone || 'America/Sao_Paulo' };
   const vals = Object.assign(Object.create(null), {
@@ -354,24 +389,27 @@ export const destinations = (n) => [
   n.next,
   ...(n.kind === 'if' ? [n.no] : n.kind === 'switch' ? n.cases.map((c) => c.to) : []),
 ];
-export function prior(flow, target) {
-  // A producer must dominate its consumer. Confirmed edits begin a new event.
+// Confirmation starts another event. A result must exist on every path to its consumer.
+function reachesWithout(flow, target, skip) {
   const nodes = new Map(flow.nodes.map((n) => [n.id, n]));
-  function reaches(skip) {
-    const seen = new Set(),
-      todo = [flow.first, ...flow.nodes.filter((n) => n.kind === 'await').map((n) => n.next)];
-    while (todo.length) {
-      const id = todo.pop(),
-        n = nodes.get(id);
-      if (!n || seen.has(id) || id === skip) continue;
-      if (id === target) return true;
-      seen.add(id);
-      if (n.kind !== 'await') todo.push(...destinations(n));
-    }
-    return false;
+  const seen = new Set();
+  const todo = [flow.first, ...flow.nodes.filter((n) => n.kind === 'await').map((n) => n.next)];
+  while (todo.length) {
+    const id = todo.pop(),
+      n = nodes.get(id);
+    if (!n || seen.has(id)) continue;
+    if (id === target) return true;
+    seen.add(id);
+    if (n.kind !== 'await' && !skip?.(n)) todo.push(...destinations(n));
   }
-  return reaches(null)
-    ? flow.nodes.filter((n) => produces(n) && n.id !== target && !reaches(n.id))
+  return false;
+}
+
+export function prior(flow, target) {
+  return reachesWithout(flow, target)
+    ? flow.nodes.filter(
+        (n) => produces(n) && n.id !== target && !reachesWithout(flow, target, (p) => p === n),
+      )
     : [];
 }
 function inspectData(flow, lib, fail) {
@@ -420,7 +458,7 @@ function inspectData(flow, lib, fail) {
         bad('Configure de 1 a 8 resultados.');
         continue;
       }
-      const ids = new Set();
+      const ids = new Set(), blockSlots = new Set();
       for (const r of outputs) {
         if (n.kind === 'lookup') {
           if (!r || !idOK(r.id) || ids.has(r.id)) {
@@ -439,8 +477,10 @@ function inspectData(flow, lib, fail) {
           bad('Use um nome de saída único em minúsculas.');
         names.add(r.name);
         if (r.slot) {
-          if (slots.has(r.slot) || !lib.vars.some((v) => v.kind === 'slot' && v.id === r.slot))
-            bad('Escolha um vínculo disponível, sem escrita duplicada.');
+          if (!lib.vars.some((v) => v.kind === 'slot' && v.id === r.slot))
+            bad('Vínculo indisponível. Escolha uma variável de saída.');
+          if (blockSlots.has(r.slot)) bad('Escrita duplicada no mesmo bloco. Escolha destinos diferentes.');
+          blockSlots.add(r.slot);
           slots.add(r.slot);
           if (waits.length && !after.has(n.id)) bad('Publique vínculos depois da confirmação.');
         }
@@ -511,24 +551,38 @@ function inspectData(flow, lib, fail) {
         bad('Origem inválida.');
     }
   }
-  const depends = (id, seen = new Set()) => {
-    if (slots.has(id)) return true;
+  const depends = (id, available, seen = new Set()) => {
+    if (slots.has(id)) return !available.has(id);
     if (seen.has(id)) return false;
     seen.add(id);
     const v = lib.vars.find((x) => x.id === id);
     return v?.kind === 'compose'
-      ? v.parts.some((p) => p.ref && depends(p.ref, seen))
-      : v?.kind === 'transform' && depends(v.ref, seen);
+      ? v.parts.some((p) => p.ref && depends(p.ref, available, seen))
+      : v?.kind === 'transform' && depends(v.ref, available, seen);
   };
-  for (const n of flow.nodes)
-    if (produces(n) && n.parts?.some((p) => p.kind === 'variable' && depends(p.ref)))
-      fail(n.id, 'Ciclo de vínculo. Use a saída do bloco anterior.');
+  for (const n of flow.nodes) {
+    if (!produces(n) || !n.parts?.some((p) => p.kind === 'variable')) continue;
+    // Different branches may publish the same slot without sharing a single producer.
+    const available = new Set();
+    for (const id of slots) {
+      const writes = (src) => {
+        if (src.kind !== 'lookup') return produces(src) && src.slot === id;
+        const outputs = hubResults(src);
+        return Array.isArray(outputs) && outputs.some((r) => r?.slot === id);
+      };
+      if (!reachesWithout(flow, n.id, writes)) available.add(id);
+    }
+    if (n.parts.some((p) => p.kind === 'variable' && depends(p.ref, available)))
+      fail(n.id, 'Ciclo de vínculo. Use uma variável já publicada ou a saída do bloco anterior.');
+  }
 }
 export function validate(flow, lib) {
   const issues = [];
   const fail = (node, message, field = '') => issues.push({ node, message, field });
   const { nodes = [], trigger } = flow;
   if (nodes.length > limits.nodes) return [{ node: 'root', message: 'Limite de 50 blocos.' }];
+  if (flow.autoUpdateVariables !== undefined && typeof flow.autoUpdateVariables !== 'boolean')
+    fail('root', 'Configuração de atualização de variáveis inválida.');
   inspectData(flow, lib, fail);
   const ids = new Map(nodes.map((n) => [n.id, n]));
   const variable = (k) => native.includes(k) || lib.vars.some((v) => v.id === k);

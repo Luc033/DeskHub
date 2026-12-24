@@ -40,7 +40,7 @@ function change(finalize) {
         const [row] =
           await tx.$queryRaw`SELECT * FROM "Attendance" WHERE id=${where.id} AND "userId"=${req.userId} AND status='in_progress' FOR UPDATE`;
         if (!row || (type && type !== row.type)) return null;
-        if(!validMeta(data,row,finalize))return 'metadata';
+        if (!(await validMeta.forUser(tx, req.userId, data, row, finalize))) return 'metadata';
         if (base) {
           // Uma repetição só é idempotente quando o formulário completo já coincide.
           // Clientes v2 antigos omitem a referência. Não podem apagar um vínculo novo.
@@ -94,7 +94,7 @@ module.exports = {
       return res.sendStatus(400);
     if (Object.values(pick(req.body)).some((v) => v !== null && typeof v !== 'string'))
       return res.sendStatus(400);
-    if(!validMeta(req.body))return res.sendStatus(400);
+    if (!(await validMeta.forUser(prisma, req.userId, req.body))) return res.sendStatus(400);
     const data = { ...pick(req.body), type, userId: req.userId, id: draftId, status: 'in_progress' };
     try {
       const row = await prisma.$transaction(async (tx) =>
