@@ -1,12 +1,9 @@
+import {BatchEntry,ImportSummary} from './Import';
+import {pack} from './pack';
 import { useState, useRef, useEffect } from 'react';
 import {
   ArrowLeft,
   LayoutTemplate,
-  Files,
-  FileCheck,
-  Copy,
-  Ban,
-  CalendarDays,
   Upload,
   Layers3,
   FileArchive,
@@ -21,7 +18,7 @@ import {
 } from 'lucide-react';
 import { LoadingIndicator } from '../../../shared/components/LoadingIndicator';
 import PanelDialog from '../../../shared/components/PanelDialog';
-import { Section, Metric } from '../components/Fiscal';
+import { Section } from '../components/Fiscal';
 import Reader from '../Reader';
 import { call, initial, titles } from './config';
 import Models from './Models';
@@ -36,7 +33,7 @@ function Issues({ s }) {
     </p>
   );
 }
-export default function Workspace({ onBack }) {
+export default function Workspace({ onBack,change: switchMode }) {
   const [s, save] = useState(null),
     [pending, hold] = useState(null),
     [busy, wait] = useState(false),
@@ -51,8 +48,10 @@ export default function Workspace({ onBack }) {
   const origin = useRef(null),
     position = useRef(0);
   const change = (patch) => configure({ ...cfg, ...patch });
+  const running=useRef(false);
   async function job(fn) {
-    if (busy) return;
+    if (running.current) return;
+    running.current=true;
     fail('');
     wait(true);
     try {
@@ -60,6 +59,8 @@ export default function Workspace({ onBack }) {
     } catch (e) {
       fail(e.message);
     } finally {
+      running.current=false;
+      setSelection([]);
       wait(false);
     }
   }
@@ -74,17 +75,18 @@ export default function Workspace({ onBack }) {
       filters: prev.filters.map((f) => (f.parameter ? { ...f, value: '', end: '' } : f)),
     }));
   }
+  const [selection,setSelection]=useState([]);
   const polling = useRef(null);
   useEffect(() => () => polling.current?.abort(), []);
-  function upload(e) {
-    const input = e.target,
-      f = input.files[0];
-    if (!f) return;
-    const data = new FormData();
-    data.append('file', f);
-    data.append('staged', '1');
-    input.value = '';
+  function upload(files) {
+    if (!files.length||busy||pending) return;
+    const sources=files.map(({name,size})=>({name,size}));
     job(async () => {
+      setSelection(sources);
+      const {file:f,entries}=await pack(files,sources);
+      const data = new FormData();
+      data.append('file', f);
+      data.append('staged', '1');
       const controller = new AbortController();
       polling.current = controller;
       let next = await call('import', data);
@@ -101,13 +103,14 @@ export default function Workspace({ onBack }) {
       }
       if (controller.signal.aborted) return;
       polling.current = null;
+      next.sources=entries;
       next.filename = f.name;
       if (next.active) accept(next);
       else if (next.errors.length) hold(next);
       else {
         // Only swap the active analysis after the browser receives the import.
         const activated = await call('confirm', { id: next.id });
-        accept({ ...activated, filename: f.name });
+        accept({ ...activated, sources:entries, filename: f.name });
       }
     });
   }
@@ -173,9 +176,10 @@ export default function Workspace({ onBack }) {
     <>
       {reader && <Reader {...reader} back={back} />}
       <div ref={origin} hidden={!!reader}>
+        {!s ? <BatchEntry busy={busy||!!pending} back={onBack} change={switchMode} selection={selection} upload={upload} error={err}/> :
         <div className="nf nf-stack">
           <div className="nf-row">
-            <button onClick={onBack}>
+            <button disabled={busy} onClick={onBack}>
               <ArrowLeft />
               Voltar
             </button>
@@ -207,8 +211,8 @@ export default function Workspace({ onBack }) {
                   {s && <p className="mb-2 break-all">{s.filename}</p>}
                   <label className="nf-upload">
                     <Upload />
-                    {s ? 'Substituir ZIP' : 'Importar ZIP'}
-                    <input className="sr-only" type="file" accept=".zip" disabled={busy} onChange={upload} />
+                    Substituir lote
+                    <input className="sr-only" type="file" multiple accept=".zip,.xml" disabled={busy} onChange={e=>{upload([...e.target.files]);e.target.value=''}} />
                   </label>
                   {s && (
                     <button
@@ -302,13 +306,13 @@ export default function Workspace({ onBack }) {
               </button>
             </aside>
             <div className="nf-stack">
-              {s ? (
                 <>
+                  <ImportSummary key={s.id} session={s} selection={s.sources}/>
                   <div className="nf-box nf-import-summary space-y-4">
                     <div className="nf-row">
                       <h3 className="mr-auto">Resumo da importação</h3>
                       <button
-                        onClick={() => {
+                        disabled={busy} onClick={() => {
                           select('Documentos');
                           dialog('details');
                         }}
@@ -317,30 +321,12 @@ export default function Workspace({ onBack }) {
                         Detalhes da importação
                       </button>
                     </div>
-                    <div className="nf-metrics nf-summary">
-                      {['XMLs', 'Documentos únicos', 'Duplicidades', 'Canceladas', 'Eventos', 'Erros'].map(
-                        (t, i) => (
-                          <Metric
-                            icon={[Files, FileCheck, Copy, Ban, CalendarDays, AlertTriangle][i]}
-                            key={t}
-                            title={t}
-                            value={
-                              [
-                                s.metadata.arquivosXml,
-                                s.documents.length,
-                                s.duplicates.length,
-                                s.documents.filter((d) => d.status === 'CANCELADA').length,
-                                s.cancellations.length,
-                                s.errors.length,
-                              ][i]
-                            }
-                          />
-                        ),
-                      )}
-                    </div>
+                    <p className="text-sm">
+                      {s.metadata.arquivosXml} XMLs · Documentos únicos: {s.documents.length} · Canceladas: {s.documents.filter(d=>d.status==='CANCELADA').length} · Eventos: {s.cancellations.length} · Erros de leitura: {s.errors.length}
+                    </p>
                     {Object.keys(s.conflicts).length > 0 && (
                       <button
-                        onClick={() => {
+                        disabled={busy} onClick={() => {
                           select('Duplicidades');
                           dialog('details');
                         }}
@@ -361,14 +347,11 @@ export default function Workspace({ onBack }) {
                     />
                   )}
                 </>
-              ) : (
-                <div className="nf-box">
-                  Importe um arquivo ZIP com até 2.000 XMLs para iniciar a análise.
-                </div>
-              )}
+
             </div>
           </div>
         </div>
+        }
         {modal === 'models' && (
           <Models
             config={cfg}
@@ -420,7 +403,7 @@ export default function Workspace({ onBack }) {
                       job(async () =>
                         accept({
                           ...(await call('confirm', { id: pending.id })),
-                          filename: pending.filename,
+                          sources: pending.sources, filename: pending.filename,
                         }),
                       )
                     }
@@ -486,7 +469,7 @@ export default function Workspace({ onBack }) {
                             onClick={() =>
                               job(async () => {
                                 const next = await call('resolve', { ...info, group, ref: ref.id });
-                                save({ ...next, filename: s.filename });
+                                save({ ...next,sources:s.sources, filename: s.filename });
                                 dialog('');
                                 update(null);
                                 if (query) {

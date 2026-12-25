@@ -35,14 +35,14 @@ async function run(){
    p.on('response',r=>{if(r.status()>=400)console.log(i,r.status(),new URL(r.url()).pathname)});
    const click=async text=>{
      console.log(i,text);
-     const b=await p.waitForFunction(t=>[...document.querySelectorAll('button')].find(e=>e.offsetWidth&&!e.disabled&&(e.innerText.trim()===t||(t==='Analisar lote'&&e.innerText.includes(t)))),{},text);
+     const b=await p.waitForFunction(t=>[...document.querySelectorAll('button')].find(e=>e.offsetWidth&&!e.disabled&&(e.innerText.trim()===t||(t==='Análise em lote'&&e.innerText.includes(t)))),{},text);
      await b.asElement().click();
    };
    await p.goto(origin);await p.waitForSelector('input[type=email]');
    await p.type('input[type=email]',email);await p.type('input[type=password]',password);await p.keyboard.press('Enter');
-   await click('Leitor NF-e');await click('Analisar lote');
-   const input=await p.waitForSelector('input[accept=".zip"]');
-   await click('Itens');
+   await click('Leitor NF-e');await click('Análise em lote');
+   const input=await p.waitForSelector('input[accept^=".zip"]');
+
    return {p,input,click};
   }));
   const start=performance.now();
@@ -55,6 +55,7 @@ async function run(){
     const imported=performance.now()-start;
     console.log('prepared',i,imported);
     const data=p.waitForResponse(r=>route(r,'query'),{timeout:125000});
+    await click('Itens');
     await click('Analisar');
     const result=await (await data).json();
     assert.equal(result.items,100091);

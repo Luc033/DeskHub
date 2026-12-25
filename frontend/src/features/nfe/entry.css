@@ -1,0 +1,464 @@
+.fe-shell {
+  background: #f6f8fa;
+  padding: clamp(16px, 2vw, 32px);
+  min-height: 100%;
+  container-type: inline-size;
+}
+.fe {
+  --paper: #fff;
+  --ink: #203444;
+  --muted: #50657a;
+  --edge: #dce4e9;
+  --blue: #205773;
+  --soft: #e8f1f5;
+  --field: #f8fafb;
+  --green: #00735e;
+  --mint: #e4f6f1;
+  --warn: #904600;
+  --bad: #b42330;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 1320px;
+  margin: auto;
+  gap: 22px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dark .fe-shell {
+  background: #0f172a;
+}
+.dark .fe {
+  --paper: #182435;
+  --ink: #edf5fa;
+  --muted: #b6c9dc;
+  --edge: #3a5064;
+  --blue: #a0dafa;
+  --soft: #263e53;
+  --field: #101d2e;
+  --green: #5ce5bc;
+  --mint: #123f3a;
+  --warn: #ffc182;
+  --bad: #ffacb7;
+}
+.fe header,
+.fe-heading,
+.fe nav,
+.fe h1,
+.fe-actions,
+.fe-note,
+.fe-alert,
+.fe-overview [role='status'] {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.fe h1 {
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 650;
+  gap: 9px;
+}
+.fe h1 svg {
+  color: var(--blue);
+}
+.fe p,
+.fe small {
+  color: var(--muted);
+}
+.fe small {
+  font-size: 12px;
+  display: block;
+}
+.fe h2,
+.fe summary {
+  font-size: 17px;
+  font-weight: 650;
+}
+.fe summary {
+  cursor: pointer;
+  padding-block: 10px;
+}
+.fe .fe-card,
+.fe nav {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.fe nav {
+  padding: 6px;
+  gap: 6px;
+}
+.fe button,
+.fe input,
+.fe textarea,
+.fe-drop {
+  transition:
+    background-color 0.18s,
+    color 0.18s,
+    border-color 0.18s,
+    box-shadow 0.18s;
+}
+.fe button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--blue);
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+}
+.fe button:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+.fe header button {
+  width: 44px;
+  flex: none;
+  background: var(--paper);
+  border-color: var(--edge);
+}
+.fe button svg,
+.fe p svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.fe nav button {
+  min-width: 215px;
+  justify-content: start;
+  padding-inline: 18px;
+  color: var(--muted);
+}
+.fe button:hover:enabled {
+  background: var(--soft);
+}
+.fe nav button[aria-pressed='true'],
+.fe nav button[aria-pressed='true']:hover {
+  background: var(--mint);
+  color: var(--green);
+}
+.fe .fe-primary {
+  background: #205773;
+  color: white;
+  padding-inline: 26px;
+}
+.fe .fe-primary:hover:enabled {
+  background: #153e56;
+}
+.fe :is(input, textarea, button, summary):focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.fe-grid {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+}
+.fe .fe-card {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.fe-heading > span,
+.fe-cloud {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  color: var(--blue);
+  border-radius: 10px;
+  background: var(--soft);
+}
+.fe-heading p {
+  font-size: 13px;
+}
+.fe-upload {
+  grid-row: span 2;
+}
+.fe-drop {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border: 2px dashed #99b7c7;
+  border-radius: 12px;
+  padding: 26px;
+  background: var(--field);
+  text-align: center;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+}
+.fe-drop:hover,
+.fe-drop:focus-within {
+  border-color: var(--blue);
+  background: var(--soft);
+}
+.fe .fe-drag {
+  background: var(--mint);
+  border-color: var(--green);
+}
+.fe-drag > * {
+  pointer-events: none;
+}
+.fe-drop strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+.fe-cloud {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+}
+.fe-cloud svg {
+  width: 46px;
+  height: 46px;
+  stroke-width: 1.6;
+}
+.fe-drop .fe-primary {
+  min-height: 48px;
+  padding-inline: 40px;
+}
+.fe .fe-note,
+.fe .fe-alert {
+  font-size: 13px;
+  gap: 9px;
+}
+.fe .fe-alert,
+.fe .bad {
+  color: var(--bad);
+}
+.fe .warn {
+  color: var(--warn);
+}
+.fe .ok {
+  color: var(--green);
+}
+.fe textarea,
+.fe input[type='text'] {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--field);
+  padding: 11px 14px;
+  color: var(--ink);
+  font:
+    13px/1.55 ui-monospace,
+    Consolas,
+    monospace;
+}
+.fe textarea {
+  height: 130px;
+  min-height: 110px;
+  max-height: 55vh;
+  resize: vertical;
+}
+.fe :is(input, textarea)::placeholder {
+  color: var(--muted);
+}
+.fe [aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.fe-actions {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.fe-actions button:last-child:not(:first-child),
+.fe-actions .fe-primary {
+  margin-left: auto;
+}
+.fe form .fe-actions {
+  margin-top: -10px;
+}
+.fe-track {
+  height: 3px;
+  background: var(--soft);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+.fe-track span {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+  transition: width 0.2s;
+}
+.fe-batch .fe-drop {
+  flex-direction: row;
+  justify-content: space-between;
+  text-align: left;
+}
+.fe-overview {
+  margin: 0 auto;
+  width: 100%;
+  container-type: inline-size;
+  gap: 14px;
+  animation: fe-in 0.18s ease-out;
+}
+.fe-summary {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  font-size: 13px;
+}
+.fe-summary .fe-card {
+  flex-direction: row;
+  align-items: center;
+  padding: 16px;
+  gap: 10px;
+}
+.fe-summary svg {
+  color: var(--blue);
+  flex: none;
+}
+.fe-summary :nth-child(2) > svg {
+  color: var(--green);
+}
+.fe-summary :nth-child(3) > svg {
+  color: var(--warn);
+}
+.fe-summary :nth-child(4) > svg {
+  color: var(--bad);
+}
+.fe-summary strong {
+  display: block;
+  font-size: 21px;
+}
+.fe details.fe-card {
+  display: block;
+  padding-block: 8px;
+}
+.fe-overview li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--edge);
+}
+.fe-overview li span {
+  flex: 1;
+}
+.fe-overview [role='status'] {
+  flex-wrap: wrap;
+}
+.fe [role='alert'],
+.fe-overview li {
+  animation: fe-in 0.18s ease-out;
+}
+.fe-spin {
+  animation: fe-turn 1s linear infinite;
+}
+@keyframes fe-in {
+  from {
+    opacity: 0.3;
+    transform: translateY(3px);
+  }
+}
+@keyframes fe-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@container (max-width:960px) {
+  .fe-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fe-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width:700px) {
+  .fe-batch .fe-drop {
+    flex-direction: column;
+  }
+  .fe .fe-card {
+    padding: 16px;
+  }
+  .fe nav button {
+    min-width: 0;
+    flex: 1;
+    padding-inline: 4px;
+    justify-content: center;
+    font-size: 13px;
+  }
+  .fe h1 {
+    font-size: 21px;
+  }
+  .fe h1 svg {
+    display: none;
+  }
+  .fe-drop {
+    padding: 18px;
+  }
+  .fe-drop .fe-primary {
+    padding-inline: 14px;
+  }
+  .fe header {
+    align-items: start;
+  }
+  .fe {
+    gap: 16px;
+  }
+  .fe-heading {
+    gap: 10px;
+  }
+  .fe-actions button {
+    padding-inline: 6px;
+  }
+}
+@container (max-width:460px) {
+  .fe-summary {
+    grid-template-columns: 1fr;
+  }
+  .fe-actions .fe-primary {
+    width: 100%;
+  }
+  .fe nav button {
+    flex-direction: column;
+    gap: 4px;
+  }
+}
+@media (max-height: 800px) and (min-width: 1000px) {
+  .fe-shell {
+    padding-block: 14px;
+  }
+  .fe,
+  .fe-grid {
+    gap: 14px;
+  }
+  .fe-grid .fe-card {
+    padding: 16px 20px;
+    gap: 12px;
+  }
+  .fe textarea {
+    height: 110px;
+  }
+}
+.fe-overview summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  list-style: none;
+}
+.fe-overview details[open] > summary svg {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fe,
+  .fe * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

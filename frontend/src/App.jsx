@@ -582,7 +582,7 @@ function App() {
             onDefer={center.reload} />}
           <Suspense fallback={<LoadingIndicator label="Carregando módulo" />} >
           {["settings", "automationSettings"].includes(activeMainTab) && <SettingsPage system={system} selectSystem={selectSystem} key={activeMainTab} initialTab={activeMainTab === "automationSettings" ? "studio" : "account"} navigate={navigate} onGuard={setGuard} />}
-          {activeMainTab === "leitor" && <LeitorNfe />}
+          {activeMainTab === "leitor" && <LeitorNfe onExit={() => navigate(()=>setActiveMainTab("hub"))} />}
           {activeMainTab === "notes" && (
             <Notes
               alerts={alerts} alertState={alertState}

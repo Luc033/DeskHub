@@ -20,7 +20,7 @@ async function main() {
       role: 'admin',
     },
   });
-  const app = express().use(express.json()).use(express.static('../frontend/dist'));
+  const app = express().use(express.json()).use(express.static(process.env.QA_BASELINE || '../frontend/dist'));
   app.use('/api', require('../src/routers/routes'));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -69,7 +69,7 @@ async function main() {
             b.offsetWidth &&
             !b.disabled &&
             (b.innerText.trim() === t ||
-              (b.innerText.includes(t) && ['Analisar lote', 'Leitura individual'].includes(t))),
+              (b.innerText.includes(t) && ['Análise em lote', 'Analisar lote', 'Leitura individual'].includes(t))),
         ),
       {},
       t,
@@ -83,6 +83,7 @@ async function main() {
     await p.type('input[type=password]', password);
     await p.keyboard.press('Enter');
     await click('Leitor NF-e');
+    if (process.env.QA_ENTRY) return await require('./entry.browser.cjs')({p,folder,click,xml,errors,firefox});
     if (process.env.QA_A11Y) {
       const fixtures = {...JSON.parse(fs.readFileSync('../report/311/history.json')),
         ...JSON.parse(fs.readFileSync('../report/311/schema-fixtures.json'))};
@@ -133,9 +134,9 @@ async function main() {
     await p.waitForFunction(()=>document.body.innerText.includes('<det nItem="26"'));
     assert.ok(!(await p.evaluate(()=>document.body.innerText)).includes('<det nItem="25"'));
     await click('Voltar');
-    await click('Analisar lote');
+    await click('Análise em lote');
     const batchStart = performance.now();
-    await (await p.waitForSelector('input[accept=".zip"]')).uploadFile(folder + 'qa.zip');
+    await (await p.waitForSelector('input[accept^=".zip"]')).uploadFile(folder + 'qa.zip');
     await click('Analisar');
     await click('Consultar registros');
     metrics.importQueryRenderMs = Math.round(performance.now()-batchStart);
@@ -281,7 +282,7 @@ async function main() {
       folder + 'partial.zip',
       zipSync({ 'qa.xml': strToU8(xml), 'bad.xml': strToU8('invalid') }),
     );
-    await (await p.waitForSelector('input[accept=".zip"]')).uploadFile(folder + 'partial.zip');
+    await (await p.waitForSelector('input[accept^=".zip"]')).uploadFile(folder + 'partial.zip');
     await click('Usar novo lote');
     await p.waitForSelector('dialog', { hidden: true });
     await click('Notas fiscais');
@@ -293,6 +294,7 @@ async function main() {
       const columns=table.querySelectorAll('thead th[scope=col]').length;
       return columns>0 && [...table.querySelectorAll('tbody tr,tfoot tr')].every(row=>row.cells.length===columns);
     })), 'Cabeçalhos e células do lote');
+    if (process.env.QA_ENTRY) return await require('./entry.browser.cjs')({p,folder,click,xml,errors,firefox});
     if (process.env.QA_A11Y) {
       assert.equal(audits.length,20);
       assert.ok(audits.every(a=>!a.violations.length),'Verificar axe.json');
@@ -342,7 +344,7 @@ async function main() {
 main().then(
   () => process.exit(0),
   (e) => {
-    console.error(e.message.slice(-320));
+    console.error(e.stack.split('\n').slice(0,5).join('\n'));
     process.exit(1);
   },
 );
