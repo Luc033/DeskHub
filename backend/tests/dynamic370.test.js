@@ -672,6 +672,9 @@ Se precisar de qualquer coisa, estamos à disposição!`
     await ready();
     assert.equal(await stateOfRun(), 'completed', 'O recálculo iniciado na primeira aba deve terminar antes da finalização.');
     await click('Finalizar');
+    await p.waitForSelector('.ws-dock');
+    assert.equal(await p.$('[data-attendance-open]'), null);
+    await p.click('.ws-dock');
     await p.waitForFunction(
       () =>
         document.querySelectorAll('.ws-tab').length === 1 &&
