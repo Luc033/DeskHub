@@ -1,5 +1,10 @@
 # Changelog
 
+## [3.11.3] — Atendimentos
+
+- Finalizar copia a tratativa da aba ativa no clique e retorna à listagem após a gravação. As demais abas ficam minimizadas.
+- Se a cópia falhar, o atendimento concluído permanece disponível para uma nova tentativa com Copiar e fechar.
+
 ## [3.11.2] — Leitor individual de NF-e
 
 - [Inspetor fiscal, comparação, agrupamentos e pesquisa em segundo plano](RELEASE-3.11.2.md).

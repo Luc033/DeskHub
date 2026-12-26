@@ -16,14 +16,17 @@ export async function writeText(text) {
     }
   }
   // Não transferir o foco para um textarea auxiliar durante uma edição.
+  let supplied = false;
   const copy = (event) => {
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (!event.clipboardData) return;
     event.clipboardData.setData('text/plain', text);
+    supplied = true;
   };
   document.addEventListener('copy', copy, true);
   try {
-    return document.execCommand('copy');
+    return document.execCommand('copy') && supplied;
   } catch {
     return false;
   } finally {

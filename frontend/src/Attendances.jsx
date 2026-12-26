@@ -21,7 +21,7 @@ import DeleteAttendance from './features/attendances/DeleteAttendance';
 import DescriptionShortcutPicker from './features/attendances/description/DescriptionShortcutPicker';
 import AttendanceEditor from './features/attendances/editor/AttendanceEditor';
 import EditorToolbar from './features/attendances/editor/EditorToolbar';
-import {insert} from './automation/bindings'
+import {insert,spans} from './automation/bindings'
 import {resolve,binding} from './automation/engine'
 import {snapshot as freeze,readMeta,withMeta,contextFor} from './automation/run'
 import useAutomation from './automation/useAutomation'
@@ -750,7 +750,7 @@ function AttendancePanel({tab,w,active,onManage,user,attendances,setAttendances,
       const {defer} = closing;
       setIsModalOpen(false);
       setClosing(null);
-      w.remove([tab.id],defer===true ? context.id||context.draftId : defer||null);
+      w.remove([tab.id],defer===true ? context.id||context.draftId : defer||null, finishing || isCurrentlyFinalized);
     } else if (minimizing) {
       w.setPhase('minimized');
       if (manageAfterExit.current) {
@@ -777,11 +777,43 @@ function AttendancePanel({tab,w,active,onManage,user,attendances,setAttendances,
     return () => {live = false;};
   }, [active, closing, exiting, isModalOpen, w.phase]);
 
+  function treatmentForm(id) {
+    const editor = tratativaRef.current;
+    if (!active || id !== tab.id || !editor || editor.detached)
+      throw Error('Confira o atendimento aberto antes de copiar.');
+    const {state} = editor;
+    return withMeta({...form,tratativa:state.doc.toString()}, {
+      ...readMeta(form), tratativa:state.field(spans),
+    });
+  }
+
+  async function copyAndClose() {
+    if (closing || submitting.current || !isCurrentlyFinalized) return;
+    submitting.current=true;
+    try {
+      const current = treatmentForm(context.id);
+      const text = resolve(current.tratativa,readMeta(current).tratativa,auto.currentValues());
+      if (await copyToClipboard(text, 'Copiado e fechado!')) closeAttendance();
+    } catch (err) {
+      showToast(err.message,'error');
+    } finally {
+      submitting.current=false;
+    }
+  }
+
   async function finish(finalize) {
     if (closing || submitting.current || isSubmitting || (finalize && isCurrentlyFinalized)) return;
-    if (finalize && !form.tratativa) return setSaveError('Preencha a tratativa final.');
     const active = session.current;
     if (!active || (!finalize && (pristine.current===form || saveState==="Salvo"&&!saveError))) return closeAttendance();
+    let frozen, text;
+    try {
+      frozen=finalize?freeze(treatmentForm(active.identity().id),auto.currentValues()):null;
+      text=frozen && readMeta(frozen).snapshot.tratativa;
+      if (finalize && !text.trim()) return setSaveError('Preencha a tratativa final.');
+    } catch (err) {
+      showToast(err.message,'error');
+      return;
+    }
     auto.cancel();
     submitting.current=true;
     clearTimeout(timerRef.current);
@@ -789,12 +821,15 @@ function AttendancePanel({tab,w,active,onManage,user,attendances,setAttendances,
     setFinishing(finalize);
     setIsSubmitting(true);
     try {
-      const frozen=finalize?freeze(form,auto.currentValues()):null
-      const saved = await active.persist(finalize,frozen);
+      // Inicie a cópia no gesto do usuário, antes da fila de gravação.
+      const copying=finalize && writeText(text);
+      const [saved,copied] = await Promise.all([active.persist(finalize,frozen), copying]);
       session.current=null;
       if(frozen)setForm(frozen)
-      const copied = !finalize || await copyToClipboard(readMeta(frozen).snapshot.tratativa,'Atendimento finalizado e tratativa copiada!');
-      if (copied) {
+      setAttendances(rows=>rows.map(row=>row.id===saved.id ? {...row,...saved} : row));
+      void reloadAttendances(selectedDate);
+      if (!finalize || copied) {
+        if(finalize) showToast('Atendimento finalizado e tratativa copiada!');
         closeAttendance();
       } else {
         setLookup(false);
@@ -803,16 +838,20 @@ function AttendancePanel({tab,w,active,onManage,user,attendances,setAttendances,
         close();
         setContext(prev=>({...prev,id:saved.id}));
         setReadOnly(true);
-        setSaveError('Atendimento finalizado. Copie a tratativa manualmente.');
+        setSaveError('Atendimento finalizado. Tente novamente em Copiar e fechar.');
+        showToast('Atendimento finalizado, mas não foi possível copiar.','error');
       }
-      await reloadAttendances(selectedDate);
-    } catch (err) { setSaveError(err.message + ' Confira o rascunho antes de sair.'); }
+    } catch (err) {
+      setSaveError(err.message + ' Confira o rascunho antes de sair.');
+      showToast(err.message,'error');
+      setFinishing(false);
+    }
     finally { submitting.current=false; setIsSubmitting(false); }
   }
   const handleCloseModal = () => finish(false);
   const handleFinalize = () => {
     if (isQuickAddOpen || document.querySelector('dialog[open]')) return;
-    if (document.getElementById('attendance-form')?.reportValidity()) finish(true);
+    if (active && modalBackdrop.current?.querySelector('#attendance-form')?.reportValidity()) finish(true);
   };
 
 
@@ -1256,9 +1295,7 @@ function AttendancePanel({tab,w,active,onManage,user,attendances,setAttendances,
               {isCurrentlyFinalized ? (
                 <button
                   type="button"
-                  onClick={async () => {
-                    if (await copyToClipboard(auto.output('tratativa'), "Copiado e fechado!")) closeAttendance();
-                  }}
+                  onClick={copyAndClose}
                   className="px-6 py-2.5 rounded-xl font-bold text-white bg-[#1FA697] hover:bg-[#188075] flex items-center gap-2 shadow-sm transition-colors text-sm dark:bg-[#175676] dark:hover:bg-[#114058]"
                 >
                   <Copy size={18} /> Copiar e fechar

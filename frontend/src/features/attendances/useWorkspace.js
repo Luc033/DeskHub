@@ -135,13 +135,13 @@ export function useWorkspace(user, onDefer, notify) {
     choose(id);
   }
   const update = useCallback((id, data) => report((old) => ({ ...old, [id]: data })), []);
-  function remove(ids, defer) {
+  function remove(ids, defer, returnToList = false) {
     const keys = new Set(ids);
     set((old) => old.filter((t) => !keys.has(t.id)));
     select((current) => (keys.has(current) ? tabs.find((t) => !keys.has(t.id))?.id : current));
     report((old) => Object.fromEntries(Object.entries(old).filter(([k]) => !keys.has(k))));
     show(null);
-    if (defer) setPhase('minimized');
+    if (defer || (returnToList && keys.has(active))) setPhase('minimized');
     onDefer(defer || null);
   }
   function close(ids) {
