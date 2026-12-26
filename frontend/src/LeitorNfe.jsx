@@ -3,7 +3,7 @@ import {useState,useRef} from 'react';
 import {Key,Info,FileX2,ArrowLeft} from 'lucide-react';
 import {EntryHeader,Individual} from './features/nfe/Entry';
 import BatchNfeAnalyzer from './features/nfe/batch/Workspace';
-import Reader from './features/nfe/Reader'
+import IndividualReader from './features/nfe/individual/IndividualReader'
 const codigosUF = { '11': 'RO', '12': 'AC', '13': 'AM', '14': 'RR', '15': 'PA', '16': 'AP', '17': 'TO', '21': 'MA', '22': 'PI', '23': 'CE', '24': 'RN', '25': 'PB', '26': 'PE', '27': 'AL', '28': 'SE', '29': 'BA', '31': 'MG', '32': 'ES', '33': 'RJ', '35': 'SP', '41': 'PR', '42': 'SC', '43': 'RS', '50': 'MS', '51': 'MT', '52': 'GO', '53': 'DF' };
 const codigosMod = { '55': 'NF-e', '65': 'NFC-e', '57': 'CT-e', '67': 'CT-e OS', '59': 'CF-e (SAT)' };
 const tpEmissaoDict = { '1': 'Normal', '2': 'Contingência FS', '3': 'Contingência SCAN', '4': 'Contingência DPEC', '5': 'Contingência FSDA', '6': 'Contingência SVC-AN', '7': 'Contingência SVC-RS', '9': 'Contingência Offline' };
@@ -33,7 +33,7 @@ const formatarChave = (chave) => {
   return chave.match(/.{1,4}/g).join(' ');
 };
 
-export default function LeitorNfe({onExit}) {
+export default function LeitorNfe({onExit,owner}) {
   const [view, setView] = useState(() => location.hash.startsWith('#fiscal/') ? 'batch' : 'menu');
   const [xmlText, setXmlText] = useState('');
   const [chaveInput, setChaveInput] = useState('');
@@ -125,7 +125,7 @@ export default function LeitorNfe({onExit}) {
         );
       }
 
-      setNfeData({...data.nfe,source:await file.text()});
+      setNfeData({...data.nfe,source:await file.text(),original:file});
 
       setView("nfe");
 
@@ -172,14 +172,14 @@ export default function LeitorNfe({onExit}) {
   };
 
   return (
-  <div className={'w-full max-w-none min-w-0 mx-0 h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain '+(view==='menu'||view==='batch'?'bg-[#f6f8fa] dark:bg-slate-900':'space-y-6 px-1 sm:px-2 pb-12')}>
+  <div className={'w-full max-w-none min-w-0 mx-0 h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain '+(view==='menu'||view==='batch'||view==='nfe'?'bg-[#f6f8fa] dark:bg-slate-900':'space-y-6 px-1 sm:px-2 pb-12')}>
       
       {view==='menu'&&<div className="fe-shell"><div className="fe">
         <EntryHeader busy={!!processing} back={onExit} change={change}/>
         <Individual text={xmlText} setText={setXmlText} access={chaveInput} setAccess={setChaveInput}
           processing={processing} error={error} clear={()=>setError(null)} decode={handleAnalisarChave}
           upload={files=>processXMLFile(files.length===1?files[0]:null,'file')}
-          analyze={()=>processXMLFile(new File([xmlText.trim()],'nfe-colada.xml',{type:'application/xml'}),'text')}/>
+          analyze={()=>processXMLFile(new File([xmlText],'nfe-colada.xml',{type:'application/xml'}),'text')}/>
       </div></div>}
       {visited&&<div hidden={view!=='batch'}><BatchNfeAnalyzer onBack={resetarApp} change={change}/></div>}
       {(view==='chave'||view==='cancelamento')&&<button aria-label="Voltar" onClick={resetarApp} className="inline-flex items-center gap-2 p-3 dark:text-white"><ArrowLeft/>Voltar</button>}
@@ -245,7 +245,7 @@ export default function LeitorNfe({onExit}) {
         </div>
       )}
 
-      {view==='nfe'&&nfeData&&<Reader note={nfeData} back={resetarApp}/>}
+      {view==='nfe'&&nfeData&&<IndividualReader owner={owner} note={nfeData} back={resetarApp}/>}
     </div>
   )
 }

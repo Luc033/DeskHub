@@ -1,5 +1,6 @@
 import os
 from app.capacity import limited
+from fastapi.responses import JSONResponse
 
 from fastapi import (
     FastAPI,
@@ -243,7 +244,8 @@ def normalize_single_nfe(
         "sizeBytes": file_size,
     }
 
-    return parsed
+    # The parser already returns JSON primitives. Avoid a second recursive conversion.
+    return JSONResponse(content=parsed)
 
 
 # ============================================================

@@ -171,7 +171,7 @@ function manifest(items, ids, meta) {
   }
   const body = {
     schema: 1,
-    deskHub: '3.11.1',
+    deskHub: '3.11.2',
     id: randomUUID(),
     created: new Date().toISOString(),
     ...meta,
@@ -185,7 +185,7 @@ function verify(input) {
   ensure(Buffer.byteLength(JSON.stringify(input)) <= 2000000);
   safe(input);
   const { integrity, ...body } = input;
-  ensure(digest(body) === integrity && body.schema === 1 && ['3.10.0', '3.11.0', '3.11.1'].includes(body.deskHub));
+  ensure(digest(body) === integrity && body.schema === 1 && ['3.10.0', '3.11.0', '3.11.1', '3.11.2'].includes(body.deskHub));
   ensure(Array.isArray(body.items) && body.items.length && body.items.length <= 500);
   const rows = structuredClone(body.items);
   const ids = new Set(),

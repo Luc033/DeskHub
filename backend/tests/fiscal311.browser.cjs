@@ -20,7 +20,8 @@ async function main() {
       role: 'admin',
     },
   });
-  const app = express().use(express.json()).use(express.static(process.env.QA_BASELINE || '../frontend/dist'));
+  const app = express().use(express.json()).use(express.static(process.env.QA_DEPLOYED || process.env.QA_BASELINE || '../frontend/dist'));
+  if(process.env.PERF) app.use(require('./reader.timing.cjs'));
   app.use('/api', require('../src/routers/routes'));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -83,6 +84,8 @@ async function main() {
     await p.type('input[type=password]', password);
     await p.keyboard.press('Enter');
     await click('Leitor NF-e');
+    if(process.env.PERF)return await require('./reader.perf.cjs')({p,folder,xml,firefox});
+    if(process.env.QA_INDIVIDUAL)return await require('./individual.browser.cjs')({p,folder,click,xml,errors,firefox});
     if (process.env.QA_ENTRY) return await require('./entry.browser.cjs')({p,folder,click,xml,errors,firefox});
     if (process.env.QA_A11Y) {
       const fixtures = {...JSON.parse(fs.readFileSync('../report/311/history.json')),
@@ -93,10 +96,14 @@ async function main() {
         await click('Leitura individual');
         await (await p.waitForSelector('input[accept^=".xml"]')).uploadFile(path);
         await p.waitForSelector('nav[aria-label="Leitor de NF-e"]');
-        await click('Completa');
+        await p.select('select[aria-label="Nível de visualização"]','1');
         const text=await p.$eval('.nf',n=>n.innerText);
         assert.ok(text.includes(date),key+' emissão');
-        if(key.startsWith('p8i2'))assert.ok(await p.evaluate(()=>[...document.querySelectorAll('.nf-section')].some(e=>e.innerText.includes('Pagamentos')&&e.innerText.includes('100,00'))),'pagamento 3.10');
+        if(key.startsWith('p8i2')){
+          await click('Logística e financeiro');
+          await click('Pagamentos');
+          await p.waitForFunction(()=>document.querySelector('.fx-page').innerText.includes('100,00'));
+        }
         await p.screenshot({path:folder+key+'.png'});
         await click('Voltar');
       }
@@ -113,26 +120,20 @@ async function main() {
     p.on('request', r => { if (r.url().endsWith('/workspace/import')) metrics.uploads++; });
     const started = performance.now();
     await (await p.waitForSelector('input[accept^=".xml"]')).uploadFile(folder + 'many.xml');
-    await click('Detalhamento dos Itens');
+    await click('Itens (26)');
     metrics.open26ms = Math.round(performance.now()-started);
-    await click('Expandir itens');
-    await p.waitForFunction(() => document.querySelectorAll('.nf-inline').length === 25);
-    await p.click('button[aria-label="Próxima"]');
-    await p.waitForSelector('#item-25');
-    assert.equal(await p.$$eval('.nf-inline', (nodes) => nodes.length), 0);
-    await p.click('button[aria-label="Detalhar item 26"]');
-    await p.waitForSelector('.nf-inline');
+    assert.equal(await p.$$eval('.fx-products button', ns=>ns.length),26);
+    await p.click('.fx-products button:last-child');
+    await p.waitForFunction(()=>document.querySelector('.fx-right h3')?.innerText==='Amostra 26');
     await p.screenshot({ path: folder + 'item26.png' });
-    await p.click('th[title="@nItem"] button');
-    await p.waitForSelector('th[aria-sort="descending"]');
-    await p.waitForFunction(()=>document.querySelector('.nf tbody tr[id]')?.id==='item-25');
+    await click('Filtros');
+    await click('Crescente');
+    await p.waitForFunction(()=>document.querySelector('.fx-products button span')?.innerText==='26');
     await p.type('input[aria-label="Pesquisar itens"]','Amostra 26');
-    await p.waitForFunction(()=>document.querySelectorAll('tr[id^="item-"]').length===1);
-    const more=await p.waitForFunction(()=>[...document.querySelectorAll('.nf-inline summary')].find(el=>el.innerText.includes('Informações adicionais')));
-    await more.asElement().click();
-    await click('Visualizar XML do item');
-    await p.waitForFunction(()=>document.body.innerText.includes('<det nItem="26"'));
-    assert.ok(!(await p.evaluate(()=>document.body.innerText)).includes('<det nItem="25"'));
+    await p.waitForFunction(()=>document.querySelectorAll('.fx-products button').length===1);
+    await click('XML do item');
+    await p.waitForFunction(()=>document.querySelector('.fx-tree pre')?.innerText.includes('<det nItem="26"'));
+    assert.ok(!(await p.$eval('.fx-tree pre',e=>e.innerText)).includes('<det nItem="25"'));
     await click('Voltar');
     await click('Análise em lote');
     const batchStart = performance.now();
@@ -294,6 +295,8 @@ async function main() {
       const columns=table.querySelectorAll('thead th[scope=col]').length;
       return columns>0 && [...table.querySelectorAll('tbody tr,tfoot tr')].every(row=>row.cells.length===columns);
     })), 'Cabeçalhos e células do lote');
+    if(process.env.PERF)return await require('./reader.perf.cjs')({p,folder,xml,firefox});
+    if(process.env.QA_INDIVIDUAL)return await require('./individual.browser.cjs')({p,folder,click,xml,errors,firefox});
     if (process.env.QA_ENTRY) return await require('./entry.browser.cjs')({p,folder,click,xml,errors,firefox});
     if (process.env.QA_A11Y) {
       assert.equal(audits.length,20);
