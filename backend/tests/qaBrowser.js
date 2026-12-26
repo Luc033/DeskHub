@@ -6,6 +6,7 @@ async function launch(firefox) {
       close: () => browser.close(),
       async newPage() {
         const page = await browser.newPage();
+        page.evaluateOnNewDocument = (fn) => page.addInitScript(fn);
         page.setViewport = (size) => page.setViewportSize(size);
         page.browserContext = () => ({
           setCookie: (cookie) => page.context().addCookies([{ ...cookie, path: '/' }]),

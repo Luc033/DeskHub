@@ -948,7 +948,7 @@ test('histórico autenticado, isolamento, escrita diária e UI', async (t) => {
     const alert = '.ws-save-status[role="alert"] .ws-save-trigger';
     await page.waitForSelector(alert);
     await page.focus(alert);
-    await wait('Copie a tratativa manualmente');
+    await wait('Tente novamente em Copiar e fechar');
     await page.keyboard.press('Escape');
     await checkFinalizedLayout();
     await page.click('[aria-label="Mostrar Markdown bruto — tratativa"]');
