@@ -12,7 +12,7 @@ export function CopyValue({ text, title = 'Copiar', caption }) {
       aria-label={title}
       onClick={async () => {
         try {
-          await navigator.clipboard.writeText(text);
+          await navigator.clipboard.writeText(typeof text === 'function' ? text() : text);
           set(true);
           setTimeout(() => set(false), 1400);
         } catch {

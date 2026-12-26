@@ -1,6 +1,11 @@
 # Changelog
 
-## [3.11.1] — Motor de automações (em homologação)
+## [3.11.2] — Leitor individual de NF-e
+
+- [Inspetor fiscal, comparação, agrupamentos e pesquisa em segundo plano](RELEASE-3.11.2.md).
+- Otimização da abertura de documentos e da resposta do analisador individual.
+
+## [3.11.1] — Motor de automações
 
 - [Sobrescrita por etapa, referências do Hub e atualização automática por fluxo](RELEASE-3.11.1.md).
 
